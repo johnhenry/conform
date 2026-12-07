@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GSS vs CSS + JavaScript — same job, two implementations</title>
+<style>
+:root{font:14px/1.6 system-ui,sans-serif;color:#283f35;background:#f5f3eb}*{box-sizing:border-box}body{margin:0}header{display:flex;justify-content:space-between;padding:20px 32px;border-bottom:1px solid #d0d8c7;font-size:12px}a{color:inherit}main{max-width:1500px;margin:auto;padding:40px 32px}h1{font-size:clamp(34px,4.8vw,62px);font-weight:550;letter-spacing:-.05em;line-height:1.07;margin:12px 0 22px}h1 em{font-family:Georgia,serif;color:#758c6a;font-weight:400}.eyebrow{font:10px ui-monospace,monospace;letter-spacing:.13em;color:#839477}.intro{max-width:780px;color:#73866c}.controls{display:flex;flex-wrap:wrap;align-items:end;gap:16px;padding:20px 0}.controls label{font-size:11px}.controls input,.controls select{display:block;margin-top:7px}button,select,textarea,input{font:inherit}button,select{color:inherit;border:1px solid #c7d3be;background:#fffef7;border-radius:5px;padding:8px 12px}button{cursor:pointer}button:disabled{opacity:.5;cursor:wait}input[type=range]{accent-color:#557d58;width:170px}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #b16c39;outline-offset:3px}.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}.pair>*{min-width:0}.implementation{min-width:0}.implementation h2{font:24px Georgia,serif;margin:14px 0}.small{font-size:11px;color:#819175}.stage-window{overflow:auto;background:#e6ecdc;border:1px solid #c6d1ba;border-radius:7px;padding:12px}.region{display:grid;grid-template-columns:var(--nav,160px) minmax(0,1fr) var(--inspector,180px);gap:12px;width:560px;min-height:260px}.region>*{min-width:0;padding:16px 12px;background:#fdfcf5}.region nav{background:#d7e1c9}.region aside{background:#e8dcc4}.region h3{font:20px Georgia,serif;margin:0 0 16px}.region button{display:block;width:100%;margin:8px 0;font-size:11px;padding:6px 4px}.region textarea{width:100%;min-height:110px;resize:vertical;border:1px solid #c7d1bf;background:#fffef8;color:#344d38;padding:8px;font-size:12px}.region label{font-size:11px}.region .tag{font:9px ui-monospace,monospace;color:#7a8b6c}.readout{padding:12px 0;min-height:65px;font:11px/1.7 ui-monospace,monospace;overflow-wrap:anywhere;color:#64835b}.readout[data-error=true]{color:#a2583c}.summary{padding:20px 24px;margin:24px 0;background:#faf9f1;border:1px solid #ccd5c1;border-radius:7px}.summary h2{font:24px Georgia,serif;margin:0 0 12px}.summary p{font-size:12px;color:#758a6b}#parity{font-weight:600}.table-scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:12px;text-align:left;border-bottom:1px solid #d9e0cf}th{font-size:11px;color:#7e9073}pre{font:11px/1.8 ui-monospace,monospace;background:#293f33;color:#d4e1c4;padding:20px;border-radius:7px;overflow:auto;max-height:440px;margin:12px 0}details{margin:18px 0}summary{cursor:pointer;color:#68865b;font-size:12px}.method{max-width:1050px;font-size:12px;color:#708569;line-height:1.9}.method li{margin:8px 0}#benchmark-status{font:11px ui-monospace,monospace;color:#7c8e6f;margin:12px 0}footer{font-size:11px;color:#819676;border-top:1px solid #d0d9c4;padding-top:24px;margin-top:30px}@media(max-width:950px){.pair{grid-template-columns:1fr}main{padding:28px 16px}header{padding:18px 16px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style></head><body><header><span>GSS / An honest comparison</span><a href="./workspace.html">Workspace demo ↗</a></header><main>
+<p class="eyebrow">SAME REQUIREMENTS. TWO IMPLEMENTATIONS.</p><h1>Does the solver<br><em>earn its place?</em></h1>
+<p class="intro">Both workspaces use identical CSS Grid, HTML, and keyboard controls. The left negotiates panel widths with a small JavaScript function. The right uses Rust/Wasm constraints. Change a requirement, inspect the code, and measure the tradeoff on this browser.</p>
+<div class="controls"><label>Region width <output id="width-value">560px</output><input id="width" type="range" min="360" max="900" value="560"></label><label>Protect first<select id="priority"><option value="inspector">Inspector</option><option value="nav">Navigation</option></select></label><label>Requirement<select id="requirement"><option value="default">Reserve 180px for content</option><option value="wide">Reserve 260px for content</option><option value="equal">Equal side-panel widths</option></select></label><button id="load">Load GSS & compare</button><button id="conflict">Make it impossible</button><button id="restore">Restore width</button><button id="benchmark" disabled>Run local benchmark</button></div>
+<p class="small">Each region uses the selected width. Narrow viewing windows scroll horizontally rather than scaling the layout. This preserves equal measurements on both sides.</p>
+<div class="pair"><section class="implementation"><h2>CSS + tailored JavaScript</h2><p class="small">A direct allocator for these three requirements. No solver dependency.</p><div class="stage-window"><div class="region native-region"></div></div><output id="native-status" class="readout" aria-live="polite"></output></section><section class="implementation"><h2>CSS + GSS</h2><p class="small">The same CSS, with widths supplied by a general constraint solver.</p><div class="stage-window"><div class="region gss-region"></div></div><output id="gss-status" class="readout" aria-live="polite">Native CSS fallback. GSS has not been loaded.</output></section></div>
+<section class="summary"><h2>Do they produce the same result?</h2><p id="parity">Load GSS to check both implementations.</p><p>Both preserve the last successful widths when requirements conflict. The JavaScript implementation reports a custom minimum-budget error; GSS reports named constraints and required-prefix context. Neither silently chooses a different mobile layout.</p></section>
+<section class="summary"><h2>Measured costs—not a speed claim</h2><div class="table-scroll"><table><thead><tr><th>Measurement</th><th>CSS + JavaScript</th><th>CSS + GSS</th></tr></thead><tbody><tr><td>Allocator policy size (source only)</td><td id="native-lines">—</td><td id="gss-lines">—</td></tr><tr><td>Additional Wasm artifact</td><td>0 bytes</td><td id="payload">—</td></tr><tr><td>First activation on this page</td><td id="native-start">—</td><td id="gss-start">Not loaded</td></tr><tr><td>Observed GSS resource traffic</td><td>No GSS resource requests</td><td id="traffic">Not loaded</td></tr><tr><td>Policy compilation (latest)</td><td>Not applicable</td><td id="compile-time">Not loaded</td></tr><tr><td>Hot compute p50 / p95</td><td id="native-cpu">Not run</td><td id="gss-cpu">Not run</td></tr><tr><td>Resize → settled p50 / p95</td><td id="native-resize">Not run</td><td id="gss-resize">Not run</td></tr></tbody></table></div><p id="benchmark-status">The benchmark is manual. It checks parity on every sample and restores your width afterward.</p></section>
+<div class="pair"><section><h2>JavaScript allocation policy</h2><pre><code id="native-source"></code></pre></section><section><h2>GSS allocation policy</h2><pre><code id="gss-source"></code></pre></section></div>
+<section class="summary"><h2>What changes when the requirement changes?</h2><div class="table-scroll"><table><thead><tr><th>Change</th><th>CSS + JavaScript</th><th>GSS</th></tr></thead><tbody><tr><td>Reserve more content space</td><td>Change one numeric policy input.</td><td>Change one numeric budget term.</td></tr><tr><td>Swap protected panel</td><td>Select the opposite allocation branch.</td><td>Swap strong and medium strengths.</td></tr><tr><td>Require equal side panels</td><td>Add an equality-specific feasibility check and allocator branch.</td><td>Add one required equality; reuse the existing solver.</td></tr><tr><td>Explain infeasibility</td><td>Maintain the minimum-budget calculation and error message.</td><td>Read the solver diagnostic and related rule IDs.</td></tr></tbody></table></div><p>The handwritten implementation is intentionally small and competitive. This example does not prove GSS is faster or easier for ordinary layouts. The potential advantage is expressing additional relationships without writing another allocation algorithm.</p></section>
+<details open><summary>Accessibility and failure behavior</summary><div class="method"><p>Both sides use the same DOM order, semantic navigation, labeled textarea, native buttons, visible focus styles, and polite status announcements. Resizing changes CSS variables, not DOM order or focus. Notes synchronize between previews; each side’s project buttons and Apply button work independently. Keyboard-test both sides while resizing or triggering a conflict.</p><p>The automated checks cover accessible labels, matching focus order, focus retention, and errors/recovery. This is not a screen-reader audit, WCAG certification, or proof that every layout produced by either approach is accessible. Neither implementation uses CSS visual reordering or motion. Holding previous widths can overflow a smaller region; a production app should define an accessible responsive fallback for that state.</p></div></details>
+<details><summary>Benchmark method and limits</summary><div class="method"><ul><li>GSS loads only after the Load button. First activation includes dynamic imports, Wasm initialization, source compilation, registration, and settling. The native activation timing excludes this page’s HTML/JavaScript download; these are operational timings, not equivalent cold-start benchmarks.</li><li>Artifact bytes and gzip size are generated from the actual Wasm build. Gzip size is an estimate of compressed artifact size, not the local server’s transfer encoding. Browser Resource Timing separately reports observed GSS-related body and transfer bytes, which depend on caching and serving configuration. JavaScript runtime/glue bytes are additional.</li><li>Hot compute: 20 warmups, then 200 calls per implementation, alternating order. Native timing covers its allocation function. GSS timing covers its public Wasm solve call including JSON decoding/encoding and diagnostic metadata. These are useful API-call costs, not isolated solver-kernel timings.</li><li>Resize-to-settle: 16 sequential width changes, both versions starting together. Native completion is measured on the frame after applying its styles; GSS completion uses its stabilized layout event. Neither measurement guarantees a screen paint. The benchmark keeps all cases feasible and changes solved widths on every sample.</li><li>Measurements include this page’s browser scheduling, contention, and timer precision. Keep the tab visible; background tabs may throttle. Repeat runs and compare real devices. No performance threshold or representative production workload is claimed.</li><li>GSS constraint units remain limited to px, rem, em, vw, and vh. Native CSS can use other browser-supported units. This benchmark uses px so both policies have the same units and measurement assumptions.</li></ul></div></details>
+<footer>Use CSS for structure. Adopt a solver only when its expressive benefit outweighs its runtime and integration costs. <a href="./pure.html">Pure CSS comparisons ↗</a> · <a href="./collections.html">Collection workbench ↗</a></footer>
+<script type="module">
+import metrics from '../../dist/metrics.json';
+import nativePolicySource from 'virtual:comparison-policy';
+const $ = selector => document.querySelector(selector);
+const state = { width: 560, priority: 'inspector', requirement: 'default' };
+const policy = () => ({ content: state.requirement === 'wide' ? 260 : 180, equal: state.requirement === 'equal', priority: state.priority });
+/** A specialized allocator, deliberately kept competitive with the solver.
+ * @example allocate(560, { content: 180, equal: false, priority: 'inspector' });
+ */
+const allocate = (width, policy) => {
+  const available = width - policy.content - 24;
+  const minimum = policy.equal ? 240 : 220;
+  if (available < minimum - 0.001) {
+    throw new Error(`Minimum budget: need ${minimum + policy.content + 24}px, have ${width}px.`);
+  }
+  if (policy.equal) {
+    const preferred = policy.priority === 'inspector' ? 180 : 160;
+    const size = Math.max(120, Math.min(preferred, available / 2));
+    return { nav: size, inspector: size };
+  }
+  if (policy.priority === 'inspector') {
+    const inspector = Math.max(120, Math.min(180, available - 100));
+    return { nav: Math.max(100, Math.min(160, available - inspector)), inspector };
+  }
+  const nav = Math.max(100, Math.min(160, available - 120));
+  return { nav, inspector: Math.max(120, Math.min(180, available - nav)) };
+};
+const source = () => `@layout .gss-region explicit {
+  nav: one(> nav);
+  inspector: one(> aside);
+  output nav.width as --nav;
+  output inspector.width as --inspector;
+  navigation-minimum: nav.width >= 100px;
+  inspector-minimum: inspector.width >= 120px;
+  content-budget: nav.width + inspector.width + ${policy().content + 24}px <= root.width;
+  prefer-navigation: nav.width == 160px !${state.priority === 'nav' ? 'strong' : 'medium'};
+  prefer-inspector: inspector.width == 180px !${state.priority === 'inspector' ? 'strong' : 'medium'};${policy().equal ? '\n  equal-panels: nav.width == inspector.width;' : ''}
+}`;
+for (const [kind, root] of [['native', $('.native-region')], ['gss', $('.gss-region')]]) {
+  root.innerHTML = `<nav aria-label="Project navigation"><p class="tag">NAVIGATION</p><h3>Fieldnotes</h3><button type="button" aria-pressed="true">Overview</button><button type="button" aria-pressed="false">Assets</button></nav><section><p class="tag">CONTENT</p><h3>Project notes</h3><label for="notes-${kind}">Notes</label><textarea id="notes-${kind}" placeholder="Write something, then resize…"></textarea></section><aside><p class="tag">INSPECTOR</p><h3>Properties</h3><p class="small">Room for the details that matter.</p><button type="button">Apply</button><output class="applied" aria-live="polite"></output></aside>`;
+  root.querySelectorAll('nav button').forEach(button => button.addEventListener('click', () => root.querySelectorAll('nav button').forEach(other => other.setAttribute('aria-pressed', String(other === button)))));
+  root.querySelector('aside button').addEventListener('click', () => { root.querySelector('.applied').textContent = 'Applied'; });
+  root.querySelector('textarea').addEventListener('input', event => document.querySelectorAll('.region textarea').forEach(textarea => { if (textarea !== event.target) textarea.value = event.target.value; }));
+}
+let runtime, wasm, registration, engine, program, nativeLast, nativeError, gssLast, gssError, busy = false;
+let gssStarted = 0;
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+const format = value => `${value.toFixed(3)} ms`;
+const stats = values => { const sorted = [...values].sort((a,b) => a-b); return [sorted[Math.floor(sorted.length*.5)], sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)]]; };
+const showStats = (selector, values) => { $(selector).textContent = stats(values).map(format).join(' / '); };
+const setBusy = value => { busy = value; document.querySelectorAll('.controls button,.controls input,.controls select').forEach(el => { el.disabled = value; }); $('#benchmark').disabled = value || !registration; $('#load').disabled = value || !!registration; };
+const geometry = root => ({ nav: root.querySelector('nav').getBoundingClientRect().width, inspector: root.querySelector('aside').getBoundingClientRect().width });
+const parity = () => {
+  if (!registration) return;
+  if (nativeError || gssError) { $('#parity').textContent = nativeError && gssError ? 'Both reject the impossible budget and retain their last successful widths.' : 'DIFFERENCE: one implementation has reported a failure. Wait for settling or inspect the policies.'; return; }
+  const a = geometry($('.native-region')), b = geometry($('.gss-region'));
+  const delta = Math.max(Math.abs(a.nav-b.nav), Math.abs(a.inspector-b.inspector));
+  $('#parity').textContent = delta < .1 ? `Match · maximum rendered width difference ${delta.toFixed(3)}px` : `DIFFERENCE · maximum rendered width difference ${delta.toFixed(3)}px`;
+};
+const nativeRun = async () => {
+  const start = performance.now(); await frame();
+  try {
+    const result = allocate($('.native-region').getBoundingClientRect().width, policy());
+    $('.native-region').style.setProperty('--nav', `${result.nav}px`);
+    $('.native-region').style.setProperty('--inspector', `${result.inspector}px`);
+    nativeLast = result; nativeError = null;
+    $('#native-status').textContent = `Navigation ${result.nav.toFixed(1)}px · inspector ${result.inspector.toFixed(1)}px · content minimum ${policy().content}px`;
+  } catch (error) { nativeError = error.message; $('#native-status').textContent = `${error.message} Holding the previous widths.`; }
+  $('#native-status').dataset.error = String(!!nativeError);
+  await frame(); parity(); return performance.now()-start;
+};
+$('.gss-region').addEventListener('gss:layout', event => {
+  gssLast = event.detail; gssError = null; $('#gss-status').dataset.error = 'false';
+  $('#gss-status').textContent = `Navigation ${gssLast.boxes.nav.inline_size.toFixed(1)}px · inspector ${gssLast.boxes.inspector.inline_size.toFixed(1)}px · ${gssLast.violations.length} relaxed preferences`;
+  parity();
+});
+$('.gss-region').addEventListener('gss:error', event => {
+  gssError = event.detail; $('#gss-status').dataset.error = 'true';
+  $('#gss-status').textContent = `${gssError.code}: ${gssError.message} Related: ${(gssError.related ?? []).join(', ')}`; parity();
+});
+const updateSource = () => { $('#gss-source').textContent = source(); $('#gss-lines').textContent = `${source().split('\n').length} lines (DSL)`; };
+const compilePolicy = async () => {
+  const start = performance.now(); const next = await runtime.compile(source());
+  $('#compile-time').textContent = format(performance.now()-start);
+  registration?.(); engine?.free(); program = next;
+  engine = new wasm.LayoutEngine(JSON.stringify(program.layouts[0]));
+  registration = runtime.register(program, { css: false });
+  await registration.ready; parity();
+};
+const setWidth = value => {
+  state.width = value; $('#width').value = String(value); $('#width-value').value = `${value}px`;
+  gssStarted = performance.now(); document.querySelectorAll('.region').forEach(root => { root.style.width = `${value}px`; });
+  return nativeRun();
+};
+$('#width').addEventListener('input', event => { setWidth(Number(event.target.value)); });
+$('#conflict').addEventListener('click', () => { setWidth(360); });
+$('#restore').addEventListener('click', () => { setWidth(600); });
+for (const id of ['priority', 'requirement']) $('#'+id).addEventListener('change', async event => {
+  if (busy) return; setBusy(true);
+  try { state[id] = event.target.value; updateSource(); await setWidth(600); if (registration) await compilePolicy(); }
+  catch (error) { $('#parity').textContent = error.message; }
+  finally { setBusy(false); }
+});
+$('#load').addEventListener('click', async () => {
+  setBusy(true); const start = performance.now();
+  try {
+    runtime = await import('../../browser/index.mjs');
+    await runtime.compile('');
+    wasm = await import('../../dist/wasm/gss_layout.js');
+    await compilePolicy();
+    $('#gss-start').textContent = format(performance.now()-start);
+    const resources = performance.getEntriesByType('resource').filter(entry => entry.startTime >= start);
+    $('#traffic').textContent = `${(resources.reduce((n,e)=>n+e.decodedBodySize,0)/1024).toFixed(1)} KiB decoded · ${(resources.reduce((n,e)=>n+e.transferSize,0)/1024).toFixed(1)} KiB transferred (cache/server dependent)`;
+    $('#load').textContent = 'GSS loaded';
+  } catch (error) { $('#gss-status').textContent = error.message; }
+  finally { setBusy(false); }
+});
+const snapshot = width => JSON.stringify({ root: {inline_start:0,block_start:0,inline_size:width,block_size:260}, boxes:{nav:{inline_start:0,block_start:0,inline_size:160,block_size:260},inspector:{inline_start:0,block_start:0,inline_size:180,block_size:260}},rem:16,em:14,viewport_inline_size:innerWidth,viewport_block_size:innerHeight });
+const assertSame = (a,b) => { if (Math.abs(a.nav-b.boxes.nav.inline_size)>.001 || Math.abs(a.inspector-b.boxes.inspector.inline_size)>.001) throw new Error('Allocation mismatch; benchmark aborted.'); };
+const waitGss = () => new Promise((resolve,reject) => {
+  const root = $('.gss-region');
+  const clean = () => { clearTimeout(timer); root.removeEventListener('gss:layout',done); root.removeEventListener('gss:error',fail); };
+  const done = () => { const elapsed = performance.now()-gssStarted; clean(); resolve(elapsed); };
+  const fail = event => { clean(); reject(new Error(event.detail.message)); };
+  const timer = setTimeout(() => { clean(); reject(new Error('No settled event; keep the tab visible and retry.')); },5000);
+  root.addEventListener('gss:layout',done); root.addEventListener('gss:error',fail);
+});
+const runBenchmark = async () => {
+  if (busy || !engine) return;
+  setBusy(true); const original = state.width;
+  try {
+    $('#benchmark-status').textContent = 'Measuring… keep this tab visible.';
+    const p = policy(); const minimum = (p.equal ? 240 : 220) + p.content + 24;
+    const widths = Array.from({length:220},(_,i)=>minimum+26+(i*7%80));
+    const nativeTimes=[],gssTimes=[];
+    for (let i=0;i<widths.length;i++) {
+      const width=widths[i], json=snapshot(width); let nativeResult,gssResult;
+      const native = () => { const start=performance.now(); nativeResult=allocate(width,p); if(i>=20)nativeTimes.push(performance.now()-start); };
+      const gss = () => { const start=performance.now(); const result=engine.solve(json); if(i>=20)gssTimes.push(performance.now()-start); gssResult=JSON.parse(result); };
+      if(i%2){native();gss();}else{gss();native();} assertSame(nativeResult,gssResult);
+    }
+    showStats('#native-cpu',nativeTimes); showStats('#gss-cpu',gssTimes);
+    const nativeFrames=[],gssFrames=[];
+    for(let i=0;i<16;i++) {
+      const settled=waitGss(); const native=setWidth(minimum+26+(i*7%80));
+      const [n,g]=await Promise.all([native,settled]); nativeFrames.push(n);gssFrames.push(g);
+      const actual=geometry($('.native-region')); assertSame(actual,registration.controllers[0].lastSolution);
+    }
+    showStats('#native-resize',nativeFrames);showStats('#gss-resize',gssFrames);
+    $('#benchmark-status').textContent = 'Passed: 200 hot samples and 16 resize samples per implementation; all allocations agree. Timings are local, not a general performance claim.';
+    globalThis.comparisonResults = {nativeTimes,gssTimes,nativeFrames,gssFrames,policy:p};
+  } catch(error) { $('#benchmark-status').textContent = `Benchmark failed: ${error.message}`; throw error; }
+  finally { await setWidth(original); await frame(); await frame(); setBusy(false); }
+};
+$('#benchmark').addEventListener('click', () => runBenchmark().catch(()=>{}));
+$('#native-source').textContent=nativePolicySource;$('#native-lines').textContent=`${nativePolicySource.split('\n').length} lines (function only)`;
+$('#payload').textContent=`${(metrics.wasmBytes/1024).toFixed(1)} KiB raw · ${(metrics.wasmGzipBytes/1024).toFixed(1)} KiB gzip, plus JS runtime/glue`;
+updateSource(); const started=performance.now();await nativeRun();$('#native-start').textContent=format(performance.now()-started);
+globalThis.gssCompare={allocate,source,runBenchmark,setWidth,get registration(){return registration;},get nativeError(){return nativeError;},get gssError(){return gssError;},get state(){return {...state};}};
+</script></body></html>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Constraint Lab — GSS for Rust</title>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./workspace.html">GSS<span> / Constraint Lab</span></a><span class="engine-badge">RUST → WASM → DOM</span><a href="./">CSS-first demo ↗</a></header>
+  <main>
+    <div class="page-heading"><div><p class="eyebrow">AN INTERACTIVE FIELD GUIDE</p><h1>Give your layout<br><em>some ground rules.</em></h1></div><p class="lede">Six connected objects. Competing preferences. One shared set of relationships. Change the inputs and watch the layout find its balance.</p></div>
+    <div class="section-heading"><h2><span>01</span> The composition</h2><p>All eight layout helpers · live browser measurements</p></div>
+    <div class="workbench">
+      <section class="canvas-panel" aria-label="Interactive composition">
+        <div class="toolbar">
+          <label>Available width <output id="canvas-width-value">880px</output><input id="canvas-width" type="range" min="360" max="960" value="880"></label>
+          <label>Region font <output id="font-size-value">16px</output><input id="font-size" type="range" min="12" max="20" value="16"></label>
+          <label class="checkbox"><input id="show-bounds" type="checkbox"> Show bounds</label>
+        </div>
+        <div class="stage-scroll">
+          <div class="studio" aria-label="Constraint-controlled editorial composition">
+            <h3 class="studio-title" data-box="title">A slower kind of escape.</h3>
+            <div class="studio-badge" data-box="badge">FIELD / 026</div>
+            <div class="studio-photo" data-box="photo" role="img" aria-label="Illustrated dunes under an amber sun"><div class="sun"></div><div class="dune far"></div><div class="dune near"></div><span>35° 12′ N &nbsp; 05° 37′ W</span></div>
+            <aside class="studio-notes" data-box="notes"><p class="small-label">THE FIELD NOTES</p><h4>Room<br>to wander.</h4><p>The image prefers 62% of the available width. This panel would like 240px. Required minimums always come first.</p><div class="notes-footer">MOROCCO<br>VOLUME 04 — SPRING</div></aside>
+            <p class="studio-caption" data-box="caption">The best routes leave a little room for the unexpected.</p>
+            <div class="studio-chip" data-box="chip">TAKE THE LONG WAY</div>
+          </div>
+        </div>
+        <div class="statusbar"><span class="status-light"></span><output id="lab-state" data-state="loading" aria-live="polite">Loading the Rust engine…</output><button id="toggle-native" type="button">Show native CSS</button><button id="change-copy" type="button">Wrap more text</button></div>
+      </section>
+      <aside class="inspector" aria-label="Live solution inspector">
+        <p class="eyebrow">THE ACTUAL SOLUTION</p><h3>What gave way?</h3><p class="muted">Required → strong → medium → weak. The list below comes directly from the Rust solver.</p>
+        <div class="tier-legend"><span>required</span><span>strong</span><span>medium</span><span>weak</span></div>
+        <ul id="violations" class="violation-list"><li>Waiting for a solution.</li></ul>
+        <table class="geometry"><caption>Border-box geometry · CSS pixels</caption><thead><tr><th>Box</th><th>x</th><th>y</th><th>w</th><th>h</th></tr></thead><tbody id="geometry"></tbody></table>
+        <details><summary>Serialized solution</summary><pre id="solution-json">{}</pre></details>
+      </aside>
+    </div>
+    <section class="failure-bar" aria-label="Failure and recovery controls"><div><strong>Make it impossible.</strong><p>Trigger an actual diagnostic, then restore the layout.</p></div><select id="failure-kind" aria-label="Failure scenario"><option value="bounds">Conflicting required minimums</option><option value="binding">Missing one() binding</option><option value="duplicate">Ambiguous one() binding</option><option value="rtl">Unsupported writing direction</option><option value="transform">Unsupported coordinate transform</option><option value="override">CSS overrides a solved width</option></select><button id="break-layout" type="button">Trigger failure</button><button id="restore-layout" type="button">Restore</button><pre id="diagnostic" aria-live="polite">No active diagnostic.</pre></section>
+
+    <div class="section-heading"><h2><span>02</span> Rewrite the relationships</h2><p>Compiled by Rust in your browser · no rebuild</p></div>
+    <section class="editor-panel"><div class="editor-toolbar"><span>studio.gss</span><div><button id="bad-source" type="button">Try a nonlinear rule</button><button id="reset-source" type="button">Reset source</button><button id="apply-source" class="primary" type="button">Compile & apply</button></div></div><label class="sr-only" for="source">GSS stylesheet source</label><textarea id="source" spellcheck="false"></textarea><output id="editor-result" aria-live="polite">Edit a rule, then compile. Invalid programs leave the current composition intact.</output></section>
+
+    <div class="section-heading"><h2><span>03</span> Same rules, different rooms</h2><p>Native flow · automatic instances · scoped one() bindings</p></div>
+    <section class="flow-section"><div class="section-tools"><p>Every pair negotiates its widths independently. Their heights and positions stay in CSS flow.</p><button id="add-flow" type="button">Add a room</button><button id="remove-flow" type="button">Remove last</button></div><div id="flow-list"><div class="flow-room"><div class="flow-primary"><span>01 / MAIN</span><strong>A little more room.</strong></div><div class="flow-secondary"><span>SIDEBAR</span><p>Preferred: 160px</p></div></div><div class="flow-room narrow"><div class="flow-primary"><span>02 / MAIN</span><strong>The same priorities.</strong></div><div class="flow-secondary"><span>SIDEBAR</span><p>A smaller room.</p></div></div></div></section>
+
+    <div class="bottom-grid">
+      <section class="card inline-card"><p class="eyebrow">04 / NO BUILD STEP</p><h2>Inline, and alive.</h2><p>A real <code>&lt;style type="text/gss"&gt;</code> element. Change it or remove it; the auto loader does the rest.</p><div class="inline-stage"><div class="inline-box">½ of this room</div></div><div class="inline-actions"><button id="edit-inline" type="button">Use one third</button><button id="toggle-inline" type="button">Remove stylesheet</button></div><code id="inline-rule">box.width == root.width / 2;</code><p id="inline-status" class="muted" aria-live="polite">Waiting for inline compilation.</p></section>
+      <section class="card checks-card"><p class="eyebrow">05 / PROVE THE CONTRACT</p><h2>Small checks. Real Wasm.</h2><p>These checks use the compiled Rust API, including transactional replacement and strict priority tiers.</p><button id="run-checks" class="primary" type="button">Run feature checks</button><ol id="checks"><li>Ready to run.</li></ol></section>
+    </div>
+    <details class="coverage"><summary>What this demo covers—and what it doesn’t</summary><p>All supported helpers, relation operators, priorities, length units, expression functions, logical and physical properties, native CSS, scoped instances, browser measurements, runtime compilation, registration, disposal, manual mounting, inline loading, source diagnostics, and atomic Rust replacement. Resize your browser to see viewport units update.</p><p>Collection syntax, automatic packing, workers, RTL geometry, and a general visual constraint editor are not implemented in the library. This page reports their boundaries rather than simulating support. Vite hot reload and native CLI commands are exercised by the test suite and documented in the feature map.</p></details>
+    <footer>GSS FOR RUST <span>An experimental layout system. An inspectable set of rules.</span><a href="./">Back to the simple demo ↗</a></footer>
+  </main>
+  <style type="text/gss" id="inline-source">@layout .inline-stage { box: one(> .inline-box); box.width == root.width / 2; }</style>
+  <script type="module" src="./lab.mjs"></script>
+</body>
+</html>

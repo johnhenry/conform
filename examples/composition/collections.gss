@@ -1,0 +1,54 @@
+@layout .ribbon explicit {
+  cards: all(> .card);
+  var gap: length;
+  output gap as --gap;
+  gap >= 8px;
+  gap <= 32px;
+  prefer-gap: gap == 24px !strong(2);
+  compact-gap: gap == 12px !strong;
+  each(card in cards) {
+    output card.width;
+    card.width >= 80px;
+    preferred-card: card.width == 200px !medium;
+  }
+  adjacent(previous, next in cards) {
+    next.width == previous.width;
+  }
+  budget: sum(cards.width) + max(0, count(cards) - 1) * gap <= root.width;
+  group generous {
+    generous-gap: gap >= 20px;
+  }
+}
+
+@layout .label-room explicit {
+  labels: all(> .measured);
+  var widest: length;
+  output widest as --widest;
+  each(label in labels) { input label.width; }
+  widest == max(labels.width);
+}
+
+@layout .pair-room explicit {
+  labels: all(.pair-label);
+  values: all(.pair-value);
+  each(label in labels) { input label.width; }
+  each(value in values) { output value.width; }
+  zip(label, value in labels, values) {
+    match-label: value.width == label.width + 32px;
+  }
+}
+
+@layout .steps explicit {
+  steps: all(> .step);
+  each(step in steps) { output step.width; step.width >= 30px; }
+  adjacent(previous, next in steps) { next.width == previous.width + 16px; }
+  sum(steps.width) + max(0, count(steps) - 1) * 8px == root.width;
+}
+
+@layout .optional-room explicit {
+  badge: optional(> .badge);
+  when present(badge) {
+    output badge.width;
+    badge.width == 140px;
+  }
+}

@@ -1,0 +1,8 @@
+/target/
+/node_modules/
+/dist/
+/examples/*/dist/
+/test-results/
+/playwright-report/
+*.tgz
+.DS_Store

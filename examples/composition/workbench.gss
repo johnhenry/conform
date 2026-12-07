@@ -1,0 +1,46 @@
+@layout .fleet explicit {
+  cards: all(> .tile);
+  var gap: length;
+  output gap as --gap;
+  gap >= 8px;
+  gap <= 28px;
+  prefer-gap: gap == 24px !strong(2);
+  compact-gap: gap == 12px !strong;
+  each(card in cards) {
+    output card.width;
+    card.width >= 44px;
+    card.width == 140px !medium;
+  }
+  adjacent(previous, next in cards) { next.width == previous.width; }
+  sum(cards.width) + max(0, count(cards) - 1) * gap <= root.width;
+  group generous { gap >= 20px; }
+}
+@layout .measure-room explicit {
+  labels: all(> .measured);
+  each(label in labels) { input label.width; }
+  var widest: length;
+  var smallest: length;
+  output widest as --widest;
+  output smallest as --smallest;
+  widest == max(labels.width);
+  smallest == min(labels.width);
+}
+@layout .pair-room explicit {
+  labels: all(.pair-label);
+  fields: all(.pair-value);
+  each(label in labels) { input label.width; }
+  each(field in fields) { output field.width; }
+  zip(label, field in labels, fields) { field.width == label.width + 24px; }
+}
+@layout .badge-room explicit {
+  badge: optional(> .badge);
+  when present(badge) {
+    output badge.width;
+    badge.width == clamp(120px, 12vw, 180px);
+  }
+}
+@layout .activation-room explicit when(min-width: 300px) {
+  box: one(> .activation-box);
+  output box.width;
+  box.width == root.width - 1rem;
+}

@@ -1,0 +1,11 @@
+{
+  "root": { "inline_start": 0, "block_start": 0, "inline_size": 640, "block_size": 420 },
+  "boxes": {
+    "photo": { "inline_start": 0, "block_start": 0, "inline_size": 384, "block_size": 256 },
+    "caption": { "inline_start": 0, "block_start": 0, "inline_size": 384, "block_size": 24 }
+  },
+  "rem": 16,
+  "em": 16,
+  "viewport_inline_size": 1100,
+  "viewport_block_size": 800
+}

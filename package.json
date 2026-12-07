@@ -1,0 +1,32 @@
+{
+  "name": "@gss/layout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Rust constraint layout for browser applications",
+  "license": "MIT",
+  "exports": {
+    ".": { "types": "./browser/index.d.ts", "import": "./browser/index.mjs" },
+    "./vite": "./tooling/vite.mjs",
+    "./compiler": "./tooling/compiler.mjs",
+    "./auto": "./browser/auto.mjs"
+  },
+  "scripts": {
+    "build": "node tooling/build.mjs",
+    "dev": "vite --config examples/composition/vite.config.mjs",
+    "build:example": "vite build --config examples/composition/vite.config.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:observatory": "node tests/observatory-browser.mjs",
+    "test:css": "node tests/css-capabilities.mjs",
+    "test:pure": "node tests/pure-browser.mjs",
+    "test:workspace": "node tests/workspace-browser.mjs",
+    "test:lab": "node tests/lab-browser.mjs",
+    "check": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && npm test"
+  },
+  "devDependencies": {
+    "playwright": "^1.58.0",
+    "vite": "^7.3.0"
+  },
+  "engines": { "node": ">=22.12" }
+}

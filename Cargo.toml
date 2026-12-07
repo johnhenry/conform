@@ -1,0 +1,26 @@
+[package]
+name = "gss-layout"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+description = "Constraint layout compiler and runtime for CSS and Rust"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "gss"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+microlp = "0.8"
+wasm-bindgen = "=0.2.126"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
