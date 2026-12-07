@@ -16,9 +16,9 @@ npm run build
 npm run dev
 ```
 
-Open [the rebuilt demo site](http://127.0.0.1:4173/). The site contains a native CSS comparison, an editable constraint studio, collection/measurement instruments, and an architecture guide.
+Open [the rebuilt demo site](http://127.0.0.1:4173/). The site contains a native CSS comparison, an editable constraint studio, collection/measurement instruments, typed-value connections, and an architecture guide.
 
-The studio supports all eight helpers, strengths and weights, drag-release and keyboard preferences, object/rule changes, undo, diagnostics, source export, and explicit hold/CSS draft recovery. Enable **Plan first** to load a shelf-planning worker. Its candidate is translated into required linear separation choices, solved in Rust, then checked against rendered geometry.
+The studio supports all eight helpers, strengths and weights, drag-release and keyboard preferences, numbered relationship connectors, in-place rule edits, enable/disable, custom gap/padding, object changes, undo, per-rule residuals, diagnostics, source export, and explicit hold/CSS draft recovery. Enable **Plan first** to load a shelf-planning worker. Its candidate is translated into required linear separation choices, solved in Rust, then checked against rendered geometry.
 
 The planner is a bounded heuristic, not an optimal packing solver. No fit means **unknown**, not proven infeasible. The worker is optional; it never writes DOM styles. Application-level draft recovery is not a new core recovery API. See [site architecture](docs/site.md).
 
@@ -69,7 +69,7 @@ await registration.ready;
 
 These imports assume a local link/workspace installation of this repository. The build creates the native compiler under `dist/bin` and Wasm under `dist/wasm`; generated artifacts are ignored. The wasm-bindgen CLI version must match Cargo.toml.
 
-Runtime APIs include `compile`, `register`, `mount`, `refresh`, `dispose`, `setGroup`, `batch`, and `inspect`. See the [browser API](docs/browser.md), [CSS-first ownership guide](docs/css-first.md), and [limitations](docs/limitations.md).
+Module APIs include `configure`, `compile`, `compileAndRegister`, `register`, `mount`, and `connect`. Controllers expose `setInputs`, `refresh`, `dispose`, `setGroup`, `batch`, and `inspect`. See the [browser API](docs/browser.md), [CSS-first ownership guide](docs/css-first.md), and [limitations](docs/limitations.md).
 
 ## Verification
 
@@ -77,8 +77,11 @@ Runtime APIs include `compile`, `register`, `mount`, `refresh`, `dispose`, `setG
 npm run check
 npm run test:css
 npm run test:site
+npm run test:typed
 npm run build:example
 GSS_TEST_PRODUCTION=1 npm run test:site
+npm run build:fixtures
+GSS_TEST_PRODUCTION=1 npm run test:typed
 ```
 
 Install Playwright browsers with `npx playwright install chromium webkit` if needed. The new site's production output is `site/dist/`.
@@ -101,6 +104,10 @@ cargo run --locked -- solve tests/fixtures/composition/composition.gss tests/fix
 - `site/`: the rebuilt site and worker adapter.
 - `tests/fixtures/`: historical regression surfaces, separate from the site.
 
-[Core architecture](docs/architecture.md) · [Optional solver architecture](docs/solver-extensions.md) · [Proposed core recovery policies](docs/recovery-design.md)
+[Documentation index](docs/README.md) · [Core architecture](docs/architecture.md) · [Optional solver architecture](docs/solver-extensions.md) · [Proposed core recovery policies](docs/recovery-design.md)
 
 The optional planner demonstrates the integration boundary. General nonlinear solving, exact packing, and edge routing remain separate future extensions, not capabilities of the current core.
+
+## Typed inputs and virtual geometry
+
+The studio now updates position preferences with `controller.setInputs()` without recompilation. Version 4 adds virtual rectangles, signed lengths, unitless numeric outputs, and typed, cycle-checked `connect()` links between controllers. Explore [the signal demo](http://127.0.0.1:4173/#signals) and [the full API guide](docs/typed-values.md).

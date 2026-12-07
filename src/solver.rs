@@ -144,6 +144,7 @@ impl Value {
 }
 
 struct Context<'a> {
+    layout: &'a Layout,
     snapshot: &'a Snapshot,
     variables: &'a BTreeMap<Key, usize>,
 }
@@ -222,7 +223,16 @@ impl Context<'_> {
             }
             Expr::Reference { binding, property } => Value {
                 expression: self.reference(binding, *property),
-                dimension: Dimension::Length,
+                dimension: if self
+                    .layout
+                    .bindings
+                    .get(binding)
+                    .is_some_and(|b| b.value_type == Some(ValueType::Number))
+                {
+                    Dimension::Scalar
+                } else {
+                    Dimension::Length
+                },
             },
             Expr::Binary { op, left, right } => {
                 let left = self.expression(left, span, depth + 1)?;
@@ -436,6 +446,7 @@ fn collect_ownership(
                 ));
             }
             if layout.mode == Mode::Flow
+                && layout.bindings[binding].value_type != Some(ValueType::Rect)
                 && !matches!(property, Property::InlineSize | Property::BlockSize)
             {
                 return Err(Diagnostic::new(
@@ -492,10 +503,15 @@ fn error_amount(relation: Relation, residual: f64) -> f64 {
     }
 }
 
-fn add_geometry_variables(problem: &mut Problem, keys: &[Key]) -> Vec<Variable> {
+fn add_geometry_variables(problem: &mut Problem, keys: &[Key], layout: &Layout) -> Vec<Variable> {
     keys.iter()
-        .map(|(_, property)| {
-            let lower = if matches!(property, Property::InlineSize | Property::BlockSize) {
+        .map(|(binding, property)| {
+            let signed = matches!(
+                layout.bindings[binding].value_type,
+                Some(ValueType::Number | ValueType::SignedLength)
+            );
+            let lower = if !signed && matches!(property, Property::InlineSize | Property::BlockSize)
+            {
                 0.0
             } else {
                 f64::NEG_INFINITY
@@ -517,6 +533,7 @@ fn add_rule(problem: &mut Problem, variables: &[Variable], rule: &Rule) {
 }
 
 fn stage(
+    layout: &Layout,
     keys: &[Key],
     required: &[Rule],
     preferences: &[Preference],
@@ -524,7 +541,7 @@ fn stage(
     frozen: &[(usize, f64)],
 ) -> Result<(Vec<f64>, f64), microlp::Error> {
     let mut problem = Problem::new(OptimizationDirection::Minimize);
-    let variables = add_geometry_variables(&mut problem, keys);
+    let variables = add_geometry_variables(&mut problem, keys, layout);
     for rule in required {
         add_rule(&mut problem, &variables, rule);
     }
@@ -591,12 +608,13 @@ fn stage(
 }
 
 fn required_prefix_feasible(
+    layout: &Layout,
     keys: &[Key],
     required: &[Rule],
     count: usize,
 ) -> Result<bool, microlp::Error> {
     let mut problem = Problem::new(OptimizationDirection::Minimize);
-    let variables = add_geometry_variables(&mut problem, keys);
+    let variables = add_geometry_variables(&mut problem, keys, layout);
     for rule in &required[..count] {
         add_rule(&mut problem, &variables, rule);
     }
@@ -611,14 +629,14 @@ fn failure(error: microlp::Error, layout: &Layout, keys: &[Key], required: &[Rul
     if matches!(error, microlp::Error::Infeasible)
         && !required.is_empty()
         && matches!(
-            required_prefix_feasible(keys, required, required.len()),
+            required_prefix_feasible(layout, keys, required, required.len()),
             Ok(false)
         )
     {
         let (mut low, mut high) = (1, required.len());
         while low < high {
             let middle = low + (high - low) / 2;
-            match required_prefix_feasible(keys, required, middle) {
+            match required_prefix_feasible(layout, keys, required, middle) {
                 Ok(true) => low = middle + 1,
                 Ok(false) => high = middle,
                 Err(_) => break,
@@ -680,7 +698,17 @@ pub fn solve(layout: &Layout, snapshot: &Snapshot) -> Result<Solution, Diagnosti
                 &binding.span,
             )
         })?;
-        validate_rect(rect, name, &binding.span)?;
+        if binding.value_type.is_some_and(|t| t != ValueType::Rect) {
+            if !valid_number(rect.inline_size) {
+                return Err(Diagnostic::new(
+                    "invalid-measurement",
+                    "Numeric values must be finite and bounded.",
+                    &binding.span,
+                ));
+            }
+        } else {
+            validate_rect(rect, name, &binding.span)?;
+        }
     }
     if !valid_number(snapshot.rem)
         || !valid_number(snapshot.em)
@@ -747,6 +775,7 @@ pub fn solve(layout: &Layout, snapshot: &Snapshot) -> Result<Solution, Diagnosti
         .map(|(index, key)| (key, index))
         .collect();
     let context = Context {
+        layout,
         snapshot,
         variables: &variables,
     };
@@ -812,7 +841,7 @@ pub fn solve(layout: &Layout, snapshot: &Snapshot) -> Result<Solution, Diagnosti
             if !preferences.iter().any(|preference| preference.tier == tier) {
                 continue;
             }
-            let (result, optimum) = stage(&keys, &required, &preferences, tier, &frozen)
+            let (result, optimum) = stage(layout, &keys, &required, &preferences, tier, &frozen)
                 .map_err(|error| failure(error, layout, &keys, &required))?;
             if result.iter().any(|number| !valid_number(*number)) || !valid_number(optimum) {
                 return Err(Diagnostic::new(
@@ -858,13 +887,42 @@ pub fn solve(layout: &Layout, snapshot: &Snapshot) -> Result<Solution, Diagnosti
         match property {
             Property::InlineStart => rect.inline_start = value,
             Property::BlockStart => rect.block_start = value,
-            Property::InlineSize => rect.inline_size = value.max(0.0),
+            Property::InlineSize => {
+                rect.inline_size = if matches!(
+                    layout.bindings[&binding].value_type,
+                    Some(ValueType::Number | ValueType::SignedLength)
+                ) {
+                    value
+                } else {
+                    value.max(0.0)
+                }
+            }
             Property::BlockSize => rect.block_size = value.max(0.0),
             _ => unreachable!("owned properties are primitive"),
         }
         output_ownership.entry(binding).or_default().push(property);
     }
+    let numeric_values = layout
+        .bindings
+        .iter()
+        .filter_map(|(name, binding)| {
+            let value_type = binding.value_type.unwrap_or(ValueType::Length);
+            (binding.selector.is_empty()
+                && value_type != ValueType::Rect
+                && output_ownership.contains_key(name))
+            .then(|| {
+                (
+                    name.clone(),
+                    NumericValue {
+                        value: boxes[name].inline_size,
+                        value_type,
+                    },
+                )
+            })
+        })
+        .collect();
     Ok(Solution {
+        values: numeric_values,
         outputs: layout
             .access
             .clone()

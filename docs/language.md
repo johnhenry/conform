@@ -17,7 +17,7 @@ A `.gss` file contains ordinary CSS and top-level `@layout` blocks. CSS outside 
 }
 ```
 
-The default is `flow`, which permits size constraints only. `positioned` permits position constraints. The browser creates one instance for every matching root. A root may have one active layout controller in this release; combine rules into one block rather than declaring multiple overlapping blocks.
+The default is `flow`, which permits DOM size constraints only. `positioned` also permits DOM position constraints. Internal numeric values and virtual rectangles have no DOM positioning side effects and can be used in either mode. The browser creates one instance for every matching root. A root may have one active layout controller in this release; combine rules into one block rather than declaring multiple overlapping blocks.
 
 `root` is reserved and always refers to measured region geometry. Bindings use ASCII identifier names, including hyphens. Selectors remain browser selectors; use `> .child` for direct children. `one()` rejects zero or multiple matches. Forward references to declared bindings are supported. Two aliases may not select the same DOM element.
 
@@ -159,9 +159,9 @@ preferred-gap: gap == 24px !strong(2);
 compact-gap: gap == 12px !strong;
 ```
 
-Declare variables before their bare-name output declarations. Variables are nonnegative solved lengths, not DOM measurements, and automatically receive output ownership. Explicit ownership is therefore used for layouts containing variables; declare any referenced element inputs/outputs as well. An unexported variable stays internal. `output gap as --gap` writes pixels on the root without requiring a bound element to have that size. CSS may use it for gaps, Grid tracks, padding, or other lengths. Scalar, angle, color, and arbitrary string variables are not implemented.
+Declare variables before their bare-name output declarations. `length` variables are nonnegative solved lengths, not DOM measurements, and automatically receive output ownership. Explicit ownership is therefore used for layouts containing variables; declare any referenced element inputs/outputs as well. An unexported variable stays internal. `output gap as --gap` writes pixels on the root without requiring a bound element to have that size. CSS may use it for gaps, Grid tracks, padding, or other lengths. Typed `number` and `signed-length` variables are also available; see [typed values](typed-values.md). Angle, color, and arbitrary string variables are not implemented.
 
-Unlike geometry outputs, internal variable exports have no DOM size equality to verify. The normal write-ownership and bounded reconciliation rules still apply. Browser stays preserve the last committed internal value between solves. For compatibility with the geometry solver, values appear as `solution.boxes.gap.inline_size`; they are not DOM boxes.
+Unlike geometry outputs, internal variable exports have no DOM size equality to verify. The normal write-ownership and bounded reconciliation rules still apply. Browser stays preserve the last committed internal value between solves. Read the typed value as `solution.values.gap` (`{ value, value_type }`). For compatibility with the geometry solver, the value also appears as `solution.boxes.gap.inline_size`; it is not a DOM box.
 
 Preference weights are finite positive scalars up to 1000000; the default is 1. They multiply normalized residual cost within the chosen tier. For example, `!strong(2)` can beat `!strong`, but any strong preference still precedes all medium preferences. Weights do not relax required constraints. Each expanded preference has its own cost; adding members can change a tier's aggregate objective.
 
@@ -184,3 +184,7 @@ group spacious {
 Named groups are enabled initially. `controller.setGroup('spacious', false)` disables the block and schedules a new solve. Any outputs declared only inside the disabled group are released. Shared access declarations should live outside groups. Groups are currently flat, contain comparisons/helpers/access declarations, and cannot nest iteration or presence blocks. General boolean/media query expressions and exclusive-group selection are not implemented. Source replacement remains available through compile/register or the native session API.
 
 Expanded rule names retain user labels with block/index prefixes, and preserve source spans. Inspection exposes these actual expanded rules. Collection keys such as `@items/0` identify current DOM-order slots, not permanent element IDs.
+
+## Typed application inputs and virtual rectangles
+
+Version 4 adds `input pointerX: length;`, `input factor: number;`, `var amount: number;`, `var offset: signed-length;`, and `virtual area: rect;`. Virtual coordinates are signed; their dimensions are nonnegative. Required constraints remain the default. [Full syntax, dimensions, and examples](typed-values.md).

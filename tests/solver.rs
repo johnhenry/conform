@@ -14,6 +14,7 @@ fn layout(rules: &str) -> Layout {
 
 fn snapshot() -> Snapshot {
     Snapshot {
+        inputs: BTreeMap::new(),
         root: Rect {
             inline_size: 800.0,
             block_size: 600.0,

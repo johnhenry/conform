@@ -2,7 +2,7 @@
 
 > Historical regression fixture. The public site has been replaced; see [the new site guide](site.md).
 
-Run `npm run dev:fixtures -- --port 4180`, then open http://127.0.0.1:4180/lab.html. Build the Rust/Wasm artifacts first using the README setup instructions. The simple demo links to this page.
+Run `npm run dev:fixtures -- --port 4180`, then open http://127.0.0.1:4180/lab.html. Build the Rust/Wasm artifacts first using the README setup instructions. The historical fixture index links to this page.
 
 ## Things to try
 
@@ -31,9 +31,9 @@ Run `npm run dev:fixtures -- --port 4180`, then open http://127.0.0.1:4180/lab.h
 | Rust session solve / replace / last_solution | Embedded atomic replacement check |
 | compile / register / mount / refresh / disposal | Editor, native toggle, repeated regions, embedded mount check |
 | Vite compilation and inline Wasm compilation | Imported `.gss` files and actual inline stylesheet |
-| Production assets | Both HTML entries are built by `npm run build:fixtures` |
+| Production assets | The fixture HTML entries are built by `npm run build:fixtures` |
 
-This exercises the implemented feature families, not every syntax spelling, error code, or future feature. It is not legacy-GSS compatibility. Selector expansion (`all()`), nonlinear constraints, RTL/vertical positioned layouts, transformed coordinate systems, percentages, and arbitrary CSS functions remain unsupported. Vite hot replacement and native CLI behavior are covered by the existing test suite rather than a lab button.
+This exercises the implemented feature families, not every syntax spelling, error code, or future feature. It is not legacy-GSS compatibility. This older lab does not exercise typed inputs, virtual rectangles, controller connections, or the full collection API; use the public site and dedicated fixtures for those. Nonlinear constraints, RTL/vertical positioned layouts, transformed coordinate systems, percentages, and arbitrary CSS functions remain unsupported. Vite hot replacement and native CLI behavior are covered by the existing test suite rather than a lab button.
 
 ## Files and verification
 

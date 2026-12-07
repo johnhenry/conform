@@ -1,3 +1,5 @@
+import signalSource from './signals.gss?raw';
+import { compile, register, connect } from '../browser/index.mjs';
 import registration from './instruments.gss';
 import source from './instruments.gss?raw';
 const $ = selector => document.querySelector(selector);
@@ -21,4 +23,31 @@ const showActivation=()=>{$('#activation-status').textContent=controller('.activ
 $('.activation').addEventListener('gss:activation',()=>requestAnimationFrame(showActivation));
 $('#instruments-source').textContent=source;
 await registration.ready;showActivation();
+const signals=register(await compile(signalSource), { inputs: root=>root.matches('.signal-source')?{request:0.65,shift:0}:{incoming:0.65} });
+await signals.ready;
+const sourceController=signals.controllers.find(c=>c.root.matches('.signal-source')), targetController=signals.controllers.find(c=>c.root.matches('.signal-target'));
+let link=connect({from:sourceController,output:'intensity',to:targetController,input:'incoming'});
+const renderSignal=()=>{
+  const values=sourceController.lastSolution?.values;
+  if(values)$('#signal-values').textContent=`number: ${values.intensity.value.toFixed(2)} · signed length: ${values.displacement.value.toFixed(1)}px`;
+  $('#connection-status').textContent=`Connection: ${link?.state ?? 'disconnected'} · incoming ${targetController.inputs.incoming}`;
+};
+$('.signal-source').addEventListener('gss:layout',()=>requestAnimationFrame(renderSignal));
+$('.signal-target').addEventListener('gss:layout',renderSignal);
+$('#intensity').oninput=()=>sourceController.setInputs({request:Number($('#intensity').value)});
+$('#offset').oninput=()=>sourceController.setInputs({shift:Number($('#offset').value)});
+$('#connection-toggle').onclick=()=>{
+  if(link){link.dispose();link=null;$('#connection-toggle').textContent='Connect';}
+  else{link=connect({from:sourceController,output:'intensity',to:targetController,input:'incoming'});$('#connection-toggle').textContent='Disconnect';}
+  renderSignal();
+};
+$('#connection-cycle').onclick=()=>{
+  if(!link){$('#connection-status').textContent='Connect the forward link first to demonstrate cycle rejection.';return;}
+  try{connect({from:targetController,output:'glow',to:sourceController,input:'request'});}
+  catch(error){$('#connection-status').textContent=`${error.code}: ${error.message}`;}
+};
+$('#signal-source-code').textContent=signalSource;
+
 export { registration };
+
+export const signalControllers={source:sourceController,target:targetController,get link(){return link;}};

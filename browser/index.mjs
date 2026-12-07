@@ -1,5 +1,10 @@
 /** Browser integration for the Rust GSS compiler and solver. */
 
+const controllerMetadata = new WeakMap();
+const connections = new Set();
+const internalBinding = binding => ['variable', 'virtual'].includes(binding?.kind);
+const numericType = binding => binding?.value_type === 'number' ? 'number' : 'length';
+
 const propertyOwners = new WeakMap();
 const rootControllers = new WeakMap();
 const writtenStyles = new WeakMap();
@@ -57,8 +62,8 @@ const loadModule = () => {
 };
 
 const validateProgram = (program) => {
-  if (![1, 2, 3].includes(program?.version) || !Array.isArray(program.layouts) || typeof program.css !== 'string') {
-    throw failure('PROGRAM_VERSION', 'Expected a version 1, 2, or 3 GSS program with css and layouts.');
+  if (![1, 2, 3, 4].includes(program?.version) || !Array.isArray(program.layouts) || typeof program.css !== 'string') {
+    throw failure('PROGRAM_VERSION', 'Expected a version 1, 2, 3, or 4 GSS program with css and layouts.');
   }
 };
 
@@ -97,7 +102,7 @@ const resolveBindings = (root, layout) => {
   const bindings = new Map();
   const seen = new Set();
   for (const [name, binding] of Object.entries(layout.bindings)) {
-    if (binding.kind === 'variable') continue;
+    if (internalBinding(binding) || binding.kind === 'input') continue;
     let matches;
     try { matches = root.querySelectorAll(scopedSelector(binding.selector)); }
     catch { throw failure('INVALID_SELECTOR', `Invalid selector for ${name}: ${binding.selector}`, binding.span); }
@@ -183,7 +188,7 @@ const makePatches = (root, bindings, layout, solution, measurements, win) => {
   for (const [name, properties] of Object.entries(solution.owned)) {
     const element = bindings.get(name);
     const box = solution.boxes[name];
-    const variable = layout.bindings[name]?.kind === 'variable';
+    const variable = internalBinding(layout.bindings[name]);
     if ((!element && !variable) || !box) throw failure('INVALID_SOLUTION', `Solver returned an unknown box: ${name}.`, layout.span);
     for (const property of properties) {
       if (!geometryProperties.has(property)) throw failure('INVALID_SOLUTION', `Unknown owned property: ${property}.`, layout.span);
@@ -191,7 +196,7 @@ const makePatches = (root, bindings, layout, solution, measurements, win) => {
       if (!Number.isFinite(value)) throw failure('INVALID_SOLUTION', `Solver returned a non-finite ${name}.${property}.`, layout.span);
       const target = (solution.outputs ?? layout.access)?.find(entry => entry.output && entry.binding === name && entry.property === property)?.css_variable;
       if (target) {
-        add(root, target, cssPixels(value));
+        add(root, target, numericType(layout.bindings[name]) === 'number' ? String(value) : cssPixels(value));
       } else if (variable) {
         // Internal variables have no DOM geometry to patch.
         continue;
@@ -247,6 +252,18 @@ export const mount = async (root, layout, options = {}) => {
   if (!Number.isInteger(maxPasses) || maxPasses < 1 || maxPasses > 64) {
     throw failure('INVALID_OPTIONS', 'maxPasses must be an integer between 1 and 64.', layout.span);
   }
+  const inputOwners = new Map();
+  const ownedLinks = new Set();
+  const inputs = Object.create(null);
+  const validateInputs = values => {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) throw failure('INPUT_VALUES', 'Inputs must be a record of named numbers.', layout.span);
+    for (const [name, value] of Object.entries(values)) {
+      if (layout.bindings[name]?.kind !== 'input') throw failure('UNKNOWN_INPUT', `No declared numeric input named ${name}.`, layout.span);
+      if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > 1e12) throw failure('INVALID_INPUT', `${name} must be finite and at most 1e12 in magnitude. Length inputs use CSS pixels.`, layout.span);
+    }
+  };
+  const initialInputs = typeof options.inputs === 'function' ? options.inputs(root, layout) : (options.inputs ?? {});
+  validateInputs(initialInputs); Object.assign(inputs, initialInputs);
   let engine;
   let currentLayout = structuredClone(layout);
   let policyChanged = false;
@@ -437,7 +454,7 @@ export const mount = async (root, layout, options = {}) => {
       const measurements = measure(root, bindings, win);
       const assertGeometry = (expected) => {
         for (const [name, properties] of Object.entries(expected.owned)) {
-          if (layout.bindings[name]?.kind === 'variable') continue;
+          if (internalBinding(layout.bindings[name])) continue;
           for (const property of properties) {
             const key = property.replaceAll('-', '_');
             if (Math.abs(measurements.snapshot.boxes[name][key] - expected.boxes[name][key]) > 0.75) {
@@ -448,8 +465,9 @@ export const mount = async (root, layout, options = {}) => {
       };
       if (pendingSolution) assertGeometry(pendingSolution);
       for (const [name, binding] of Object.entries(currentLayout.bindings)) {
-        if (binding.kind === 'variable' && lastSolution?.boxes[name]) measurements.snapshot.boxes[name] = lastSolution.boxes[name];
+        if (internalBinding(binding) && lastSolution?.boxes[name]) measurements.snapshot.boxes[name] = lastSolution.boxes[name];
       }
+      measurements.snapshot.inputs = { ...inputs };
       const solution = JSON.parse(engine.solve(JSON.stringify(measurements.snapshot)));
       const patches = makePatches(root, bindings, layout, solution, measurements, win);
       const changed = apply(patches);
@@ -491,6 +509,7 @@ export const mount = async (root, layout, options = {}) => {
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    for (const disconnect of [...ownedLinks]) disconnect();
     if (frame) win.cancelAnimationFrame(frame);
     resize.disconnect();
     mutations.disconnect();
@@ -525,24 +544,39 @@ export const mount = async (root, layout, options = {}) => {
     try { return callback(); }
     finally { batchDepth--; if (!batchDepth) schedule(); }
   };
+  const setInputsInternal = (values, owner) => {
+    if (disposed) throw failure('DISPOSED', 'This controller has been disposed.', layout.span);
+    validateInputs(values);
+    for (const name of Object.keys(values)) if (inputOwners.has(name) && inputOwners.get(name) !== owner) throw failure('INPUT_OWNED', `${name} is supplied by a connection. Disconnect it before writing.`, layout.span);
+    const changed = Object.entries(values).some(([name, value]) => inputs[name] !== value);
+    if (changed) { Object.assign(inputs, values); schedule(); }
+  };
+  const setInputs = values => setInputsInternal(values);
   const inspect = () => structuredClone({
+    inputs: { ...inputs },
+    virtuals: Object.fromEntries(Object.entries(layout.bindings).filter(([, b]) => b.kind === 'virtual').map(([name]) => [name, lastSolution?.boxes[name] ?? null])),
+    values: lastSolution?.values ?? {},
+
     active: active === true,
     groups: Object.fromEntries((currentLayout.blocks ?? []).filter(block => block.kind === 'group').map(block => [block.name, block.enabled])),
     bindings: [...bindings.keys()],
     outputs: Object.entries(lastSolution?.owned ?? {}).flatMap(([binding, properties]) => properties.map(property => ({
       binding, property, value: lastSolution.boxes[binding][property.replaceAll('-', '_')],
       target: lastSolution.outputs?.find(output => output.binding === binding && output.property === property)?.css_variable
-        ?? (layout.bindings[binding]?.kind === 'variable' ? 'internal' : property),
+        ?? (internalBinding(layout.bindings[binding]) ? 'internal' : property),
     }))),
     constraints: lastSolution?.constraints ?? [],
     violations: lastSolution?.violations ?? [], diagnostic: lastDiagnostic,
   });
-  return {
-    root, layout, ready, refresh, dispose, setGroup, batch, inspect,
+  const controller = {
+    root, layout, ready, refresh, dispose, setGroup, batch, inspect, setInputs,
+    get inputs() { return { ...inputs }; },
     get active() { return active === true; },
     get lastSolution() { return lastSolution; },
     get lastDiagnostic() { return lastDiagnostic; },
   };
+  controllerMetadata.set(controller, { disposed: () => disposed, inputOwners, ownedLinks, setInputsInternal });
+  return controller;
 };
 
 /**
@@ -654,3 +688,54 @@ export const register = (program, options = {}) => {
  * @example const unregister = await compileAndRegister(source);
  */
 export const compileAndRegister = async (source, options = {}) => register(await compile(source), options);
+
+
+/** Connect a solved output to one numeric input. Links are typed, one-way, and acyclic.
+ * @example const link = connect({from: toolbar, output: 'gap', to: canvas, input: 'gutter'}); link.dispose();
+ */
+export const connect = ({ from, output, to, input }) => {
+  const source = controllerMetadata.get(from), target = controllerMetadata.get(to);
+  if (!source || !target || source.disposed() || target.disposed()) throw failure('CONNECTION_CONTROLLER', 'Connect two live GSS controllers.');
+  const declaration = to.layout.bindings[input];
+  if (declaration?.kind !== 'input') throw failure('CONNECTION_INPUT', `Unknown target input ${input}.`);
+  if (target.inputOwners.has(input)) throw failure('INPUT_OWNED', `${input} already has a connection.`);
+  const aliases = {x:'inline-start',left:'inline-start',y:'block-start',top:'block-start',width:'inline-size',height:'block-size'};
+  const [bindingName, field, ...rest] = String(output).split('.');
+  const binding = from.layout.bindings[bindingName];
+  let property;
+  if (binding?.kind === 'variable' && !field) property = 'inline-size';
+  else if (field && rest.length === 0 && binding && ['one','virtual',undefined].includes(binding.kind)) {
+    property = aliases[field] ?? field;
+    if (!geometryProperties.has(property) || (binding.kind !== 'virtual' && !from.layout.access?.some(a => a.binding === bindingName && a.property === property && a.output))) property = undefined;
+  }
+  if (!property) throw failure('CONNECTION_OUTPUT', 'Use a solved numeric variable or an explicitly owned primitive box property.');
+  if (numericType(binding) !== numericType(declaration)) throw failure('CONNECTION_TYPE', 'Connection input and output dimensions differ.');
+  const reaches = (node, destination, seen = new Set()) => {
+    if (node === destination) return true;
+    if (seen.has(node)) return false;
+    seen.add(node);
+    return [...connections].some(edge => edge.from === node && reaches(edge.to, destination, seen));
+  };
+  if (reaches(to, from)) throw failure('CONNECTION_CYCLE', 'Two-way relationships belong in one layout; controller connections must be acyclic.');
+  const edge = {from, to}; let state = 'waiting', disconnected = false;
+  target.inputOwners.set(input, edge); connections.add(edge);
+  const transfer = () => {
+    if (disconnected) return;
+    if (!from.active || from.lastDiagnostic || !from.lastSolution) { state = 'stale'; return; }
+    const value = from.lastSolution.boxes[bindingName]?.[property.replaceAll('-', '_')];
+    if (!Number.isFinite(value)) { state = 'stale'; return; }
+    target.setInputsInternal({[input]:value}, edge); state = 'connected';
+  };
+  const listener = event => { if (event.target === from.root) transfer(); };
+  const dispose = () => {
+    if (disconnected) return;
+    disconnected = true; state = 'disposed'; connections.delete(edge);
+    if (target.inputOwners.get(input) === edge) target.inputOwners.delete(input);
+    for (const name of ['gss:layout','gss:error','gss:activation']) from.root.removeEventListener(name, listener);
+    source.ownedLinks.delete(dispose); target.ownedLinks.delete(dispose);
+  };
+  for (const name of ['gss:layout','gss:error','gss:activation']) from.root.addEventListener(name, listener);
+  source.ownedLinks.add(dispose); target.ownedLinks.add(dispose);
+  try { transfer(); } catch (error) { dispose(); throw error; }
+  return { dispose, get state() { return state; } };
+};

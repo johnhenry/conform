@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 fn snapshot() -> Snapshot {
     Snapshot {
+        inputs: BTreeMap::new(),
         root: Rect {
             inline_size: 900.0,
             block_size: 400.0,

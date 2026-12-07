@@ -1,4 +1,6 @@
-# Recovery policies (proposal, not implemented)
+# Configurable core recovery policies (proposal)
+
+The APIs below are **not implemented**. The existing browser adapter has last-stable rollback, and the [public studio](site.md) implements its own hold/CSS draft-recovery controls. Neither exposes the proposed `recovery` or `onStateChange` options.
 
 Recovery belongs on the browser controller, not in equation syntax. Rust should return either a validated solution or a typed diagnostic. The browser decides what to render. Every root owns its policy and state, even when registered from the same stylesheet.
 
@@ -80,4 +82,4 @@ Separate immediate demotion on infeasibility from promotion to a preferred candi
 - Widths around promotion/demotion boundaries do not oscillate.
 - No-Wasm/no-JavaScript baseline remains usable.
 
-These are design requirements, not passing tests for recovery APIs. This task adds capability probes and solver boundary tests; it does not implement the proposed recovery options.
+These are design requirements, not passing tests for the proposed recovery APIs. Existing capability probes, solver boundary tests, and demo-level recovery tests do not establish implementation of these options.

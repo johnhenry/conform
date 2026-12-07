@@ -156,6 +156,11 @@ pub fn compile(source: &str) -> Result<Program, Diagnostic> {
     Ok(Program {
         version: if layouts
             .iter()
+            .any(|l| l.bindings.values().any(|b| b.value_type.is_some()))
+        {
+            4
+        } else if layouts
+            .iter()
             .any(|l| is_dynamic(l) || l.constraints.iter().any(|c| c.weight != 1.0))
         {
             3
@@ -423,18 +428,47 @@ fn parse_statement(
     if source[start..end].trim_end().ends_with('}') {
         return parse_block(source, start, end, layout);
     }
-    if keyword_at(source, start, "var")
-        && source
-            .as_bytes()
-            .get(start + 3)
-            .is_some_and(u8::is_ascii_whitespace)
-    {
-        let declaration = source[start + 3..end].trim();
+    for (keyword, binding_kind) in [
+        ("var", BindingKind::Variable),
+        ("input", BindingKind::Input),
+        ("virtual", BindingKind::Virtual),
+    ] {
+        if !keyword_at(source, start, keyword)
+            || !source
+                .as_bytes()
+                .get(start + keyword.len())
+                .is_some_and(u8::is_ascii_whitespace)
+        {
+            continue;
+        }
+        let declaration = source[start + keyword.len()..end].trim();
         let Some((name, kind)) = declaration.split_once(':') else {
-            return Err(error(source, start, "variable", "Use var gutter: length;"));
+            if binding_kind == BindingKind::Input {
+                continue;
+            }
+            return Err(error(
+                source,
+                start,
+                "variable",
+                "Use var gap: length, input pointerX: length, or virtual area: rect.",
+            ));
         };
         let name = name.trim();
-        if kind.trim() != "length"
+        let value_type = match kind.trim() {
+            "length" => ValueType::Length,
+            "signed-length" => ValueType::SignedLength,
+            "number" => ValueType::Number,
+            "rect" if binding_kind == BindingKind::Virtual => ValueType::Rect,
+            _ => {
+                return Err(error(
+                    source,
+                    start,
+                    "variable_type",
+                    "Expected length, signed-length, number, or virtual rect.",
+                ));
+            }
+        };
+        if (binding_kind == BindingKind::Virtual) != (value_type == ValueType::Rect)
             || read_ident(name, 0, name.len()).is_none_or(|(_, end)| end != name.len())
             || name == "root"
             || layout.bindings.contains_key(name)
@@ -443,17 +477,27 @@ fn parse_statement(
                 source,
                 start,
                 "variable",
-                "Declare a unique length variable.",
+                "Declare a unique, correctly typed local name.",
             ));
         }
         layout.bindings.insert(
             name.into(),
             Binding {
                 selector: String::new(),
-                kind: BindingKind::Variable,
+                kind: binding_kind,
+                value_type: if binding_kind == BindingKind::Variable
+                    && value_type == ValueType::Length
+                {
+                    None
+                } else {
+                    Some(value_type)
+                },
                 span: span(source, start),
             },
         );
+        if binding_kind == BindingKind::Input {
+            layout.access.get_or_insert_with(Vec::new);
+        }
         return Ok(());
     }
     for (keyword, output) in [("input", false), ("output", true)] {
@@ -474,10 +518,9 @@ fn parse_statement(
             let (binding, property) = match expression {
                 Expr::Reference { binding, property } => (binding, property),
                 Expr::Variable { name }
-                    if layout
-                        .bindings
-                        .get(&name)
-                        .is_some_and(|b| b.kind == BindingKind::Variable) =>
+                    if layout.bindings.get(&name).is_some_and(|b| {
+                        matches!(b.kind, BindingKind::Variable | BindingKind::Input)
+                    }) =>
                 {
                     (name, Property::InlineSize)
                 }
@@ -650,6 +693,7 @@ fn parse_statement(
             layout.bindings.insert(
                 name,
                 Binding {
+                    value_type: None,
                     kind: match function.as_str() {
                         "all" => BindingKind::All,
                         "optional" => BindingKind::Optional,
@@ -1335,6 +1379,20 @@ pub fn validate_layout(layout: &Layout) -> Result<(), Diagnostic> {
                 &layout.span,
             ));
         }
+        for entry in access {
+            if layout
+                .bindings
+                .get(&entry.binding)
+                .is_some_and(|b| b.value_type.is_some_and(|t| t != ValueType::Rect))
+                && entry.property != Property::InlineSize
+            {
+                return Err(Diagnostic::new(
+                    "numeric_property",
+                    "Numeric values do not have rectangle properties.",
+                    &entry.span,
+                ));
+            }
+        }
         let mut declared = BTreeSet::new();
         let mut variables = BTreeSet::new();
         for entry in access {
@@ -1360,6 +1418,7 @@ pub fn validate_layout(layout: &Layout) -> Result<(), Diagnostic> {
                 ));
             }
             if layout.mode == Mode::Flow
+                && layout.bindings[&entry.binding].value_type != Some(ValueType::Rect)
                 && !matches!(entry.property, Property::InlineSize | Property::BlockSize)
             {
                 return Err(Diagnostic::new(
@@ -1370,7 +1429,8 @@ pub fn validate_layout(layout: &Layout) -> Result<(), Diagnostic> {
             }
             if let Some(name) = &entry.css_variable
                 && (!entry.output
-                    || !matches!(entry.property, Property::InlineSize | Property::BlockSize)
+                    || (!matches!(entry.property, Property::InlineSize | Property::BlockSize)
+                        && layout.bindings[&entry.binding].value_type != Some(ValueType::Rect))
                     || !valid_css_variable(name)
                     || !variables.insert(name))
             {
@@ -1510,12 +1570,27 @@ fn validate_expr(
                 ));
             }
             if layout.mode == Mode::Flow
+                && !layout
+                    .bindings
+                    .get(binding)
+                    .is_some_and(|b| b.value_type == Some(ValueType::Rect))
                 && binding != "root"
                 && !matches!(property, Property::InlineSize | Property::BlockSize)
             {
                 return Err(diagnostic(
                     "position_in_flow",
                     "Position constraints require '@layout ... positioned'; flow mode controls sizes only.",
+                ));
+            }
+            if layout
+                .bindings
+                .get(binding)
+                .is_some_and(|b| b.value_type.is_some_and(|t| t != ValueType::Rect))
+                && *property != Property::InlineSize
+            {
+                return Err(diagnostic(
+                    "numeric_property",
+                    "Numeric values do not have rectangle properties.",
                 ));
             }
             let variable = if binding == "root" {
@@ -1545,7 +1620,15 @@ fn validate_expr(
                 true
             };
             Ok(ExprInfo {
-                dimension: Dimension::Length,
+                dimension: if layout
+                    .bindings
+                    .get(binding)
+                    .is_some_and(|b| b.value_type == Some(ValueType::Number))
+                {
+                    Dimension::Scalar
+                } else {
+                    Dimension::Length
+                },
                 variable,
                 constant: None,
             })
@@ -1820,10 +1903,32 @@ pub fn expand(
             binding.kind = BindingKind::One;
             result.bindings.insert(expanded.clone(), binding);
         }
-        if binding.kind == BindingKind::Variable
-            && let Some(s) = &mut measurements
-        {
-            s.boxes.entry(name.clone()).or_default();
+        if let Some(s) = &mut measurements {
+            if binding.kind == BindingKind::Input {
+                let value = s.inputs.get(name).copied().ok_or_else(|| {
+                    Diagnostic::new(
+                        "missing-input",
+                        format!("No value supplied for input '{name}'"),
+                        &binding.span,
+                    )
+                })?;
+                if !value.is_finite() || value.abs() > 1e12 {
+                    return Err(Diagnostic::new(
+                        "invalid-input",
+                        "Inputs must be finite and at most 1e12 in magnitude.",
+                        &binding.span,
+                    ));
+                }
+                s.boxes.insert(
+                    name.clone(),
+                    Rect {
+                        inline_size: value,
+                        ..Rect::default()
+                    },
+                );
+            } else if matches!(binding.kind, BindingKind::Variable | BindingKind::Virtual) {
+                s.boxes.entry(name.clone()).or_default();
+            }
         }
         members.insert(name.clone(), names);
     }
@@ -1956,26 +2061,45 @@ pub fn expand(
         }
     }
     for (name, binding) in &layout.bindings {
-        if binding.kind == BindingKind::Variable {
+        if matches!(
+            binding.kind,
+            BindingKind::Variable | BindingKind::Input | BindingKind::Virtual
+        ) {
             let access = result.access.get_or_insert_with(Vec::new);
-            if !access.iter().any(|a| a.binding == *name) {
-                access.push(Access {
-                    binding: name.clone(),
-                    property: Property::InlineSize,
-                    output: true,
-                    css_variable: None,
-                    span: binding.span.clone(),
-                });
+            let properties = if binding.kind == BindingKind::Virtual {
+                vec![
+                    Property::InlineStart,
+                    Property::BlockStart,
+                    Property::InlineSize,
+                    Property::BlockSize,
+                ]
+            } else {
+                vec![Property::InlineSize]
+            };
+            for entry in access.iter().filter(|a| a.binding == *name) {
+                if entry.output != (binding.kind != BindingKind::Input)
+                    || !properties.contains(&entry.property)
+                {
+                    return Err(Diagnostic::new(
+                        "variable_access",
+                        "Inputs are read-only; numeric variables and virtual geometry are solver-owned.",
+                        &entry.span,
+                    ));
+                }
             }
-            if access
-                .iter()
-                .any(|a| a.binding == *name && (!a.output || a.property != Property::InlineSize))
-            {
-                return Err(Diagnostic::new(
-                    "variable_access",
-                    "Length variables are solved outputs, not measured geometry.",
-                    &binding.span,
-                ));
+            for property in properties {
+                if !access
+                    .iter()
+                    .any(|a| a.binding == *name && a.property == property)
+                {
+                    access.push(Access {
+                        binding: name.clone(),
+                        property,
+                        output: binding.kind != BindingKind::Input,
+                        css_variable: None,
+                        span: binding.span.clone(),
+                    });
+                }
             }
         }
     }
@@ -2122,7 +2246,7 @@ fn expand_expr(
             if template
                 .bindings
                 .get(name)
-                .is_none_or(|b| b.kind != BindingKind::Variable)
+                .is_none_or(|b| !matches!(b.kind, BindingKind::Variable | BindingKind::Input))
             {
                 return Err(Diagnostic::new(
                     "variable",

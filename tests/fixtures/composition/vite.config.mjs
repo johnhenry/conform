@@ -17,6 +17,6 @@ export default defineConfig({
       return `export default ${JSON.stringify(source.slice(start, end))};`;
     },
   }],
-  build: { rollupOptions: { input: { workbench: fileURLToPath(new URL('./workbench.html', import.meta.url)), pure: fileURLToPath(new URL('./pure.html', import.meta.url)), compare: fileURLToPath(new URL('./compare.html', import.meta.url)), collections: fileURLToPath(new URL('./collections.html', import.meta.url)), workspace: fileURLToPath(new URL('./workspace.html', import.meta.url)), main: fileURLToPath(new URL('./index.html', import.meta.url)), lab: fileURLToPath(new URL('./lab.html', import.meta.url)) } } },
+  build: { rollupOptions: { input: { typed: fileURLToPath(new URL('./typed.html', import.meta.url)), workbench: fileURLToPath(new URL('./workbench.html', import.meta.url)), pure: fileURLToPath(new URL('./pure.html', import.meta.url)), compare: fileURLToPath(new URL('./compare.html', import.meta.url)), collections: fileURLToPath(new URL('./collections.html', import.meta.url)), workspace: fileURLToPath(new URL('./workspace.html', import.meta.url)), main: fileURLToPath(new URL('./index.html', import.meta.url)), lab: fileURLToPath(new URL('./lab.html', import.meta.url)) } } },
   server: { host: '127.0.0.1', port: 4173, strictPort: true },
 });

@@ -2,7 +2,7 @@
 
 Use CSS for structure, typography, flow, and responsive rearrangement. Add GSS when dimensions need to negotiate competing preferences. The [workspace demo](http://127.0.0.1:4180/workspace.html) uses Grid for placement and two solver-produced CSS custom properties for track sizes.
 
-Run `npm run build` once, then `npm run dev`. Open `/workspace.html`. Try 760px and switch the protected panel; then drag below 720px or disable constraints entirely.
+Run `npm run build` once, then `npm run dev:fixtures -- --port 4180`. Open `/workspace.html` on that fixture server. Try 760px and switch the protected panel; then drag below 720px or disable constraints entirely.
 
 ## Local aliases, not IDs
 
@@ -19,7 +19,7 @@ Run `npm run build` once, then `npm run dev`. Open `/workspace.html`. Try 760px 
 
 `photo` is a local alias selecting exactly one element inside each matching composition. It can select an ID using `photo: one(#hero-photo)`, but references still use `photo.width`. `#photo.width` is not GSS reference syntax. Forward binding declarations are allowed.
 
-`input` reads a measurement. `output` grants write access. Both sides of an equation still participate in solving, but inputs are substituted as fixed values. Here the image retains its native CSS width; only the caption width is written.
+`input photo.width` reads a DOM measurement; a typed declaration such as `input pointerX: length` instead reads an application-supplied number (see [typed inputs](typed-values.md)). `output` grants write access. Both sides of an equation still participate in solving, but inputs are substituted as fixed values. Here the image retains its native CSS width; only the caption width is written.
 
 ## Are declarations optional?
 
@@ -59,7 +59,7 @@ An output declaration grants ownership even if no equation mentions it; measured
 
 `as --name` writes a pixel value to a custom property on the layout root. It does **not** write inline width, position, or box-sizing on the bound element. CSS must consume the variable so that the element's actual border-box dimension matches the solved dimension. A disconnected mapping, a conflicting min-width, margins that reduce the track's item size, or an `!important` override can produce `GEOMETRY_OVERRIDE`.
 
-These geometry outputs remain tied to a bound element's size. For an independent quantity, declare `var gap: length; output gap as --gap;`; internal length exports do not need a corresponding DOM box. Custom-property targets must be unique within a layout and use ASCII letters, digits, underscores, or hyphens after `--`. They are available on size outputs and internal lengths. Use direct `output caption.width` when a custom property adds no value.
+These geometry outputs remain tied to a bound element's size. For an independent quantity, declare `var gap: length; output gap as --gap;`; internal length exports do not need a corresponding DOM box. Custom-property targets must be unique within a layout and use ASCII letters, digits, underscores, or hyphens after `--`. They are available on DOM size outputs, internal numeric values, and primitive virtual-rectangle outputs. Numeric exports use unitless values for `number` and pixels for lengths; virtual exports do not require a matching DOM box. Use direct `output caption.width` when a custom property adds no value.
 
 The root is measured as its content box; bound element sizes are border boxes. Avoid incidental padding/borders or account for them explicitly. Direct dimension outputs set border-box sizing. Custom-property outputs leave box-sizing to CSS.
 
@@ -96,12 +96,12 @@ The solution's `violations[].constraint_id` and conflict messages retain this id
 
 Import the stylesheet using the existing Vite plugin, or call `compile` and `register`. No new application framework or JavaScript configuration is required.
 
-Compiled programs using access declarations or activation guards emit format version 2. Collections, variables, groups, and non-default weights emit version 3. The updated browser accepts versions 1, 2, and 3; older browsers/runtimes reject version 2 instead of silently inferring writes. Legacy-only stylesheets continue emitting version 1. Update compiler and runtime artifacts together. Rust `Layout` now also has `access`, `min_width`, and `blocks` fields; callers constructing struct literals must initialize them (typically `None`, `None`, and an empty vector for legacy layouts).
+Compiled programs using access declarations or activation guards emit format version 2. Collections, variables, groups, and non-default weights emit version 3. Typed numeric inputs, signed/scalar variables, and virtual rectangles emit version 4. The current runtime accepts versions 1–4; older runtime builds can reject newer formats. This is a GSS runtime version, not a web-browser version. Legacy-only stylesheets continue emitting version 1. Update compiler and runtime artifacts together. Rust `Layout` now also has `access`, `min_width`, and `blocks` fields; callers constructing struct literals must initialize them (typically `None`, `None`, and an empty vector for legacy layouts).
 
 ```sh
 npm run check
 npm run test:workspace
-npm run build:example
+npm run build:fixtures
 GSS_TEST_PRODUCTION=1 npm run test:workspace
 ```
 

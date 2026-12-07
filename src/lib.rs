@@ -6,6 +6,7 @@
 //!
 //! let program = compile("@layout .card { image: one(.image); image.inline-size == root.inline-size / 2; }")?;
 //! let snapshot = Snapshot {
+//!     inputs: BTreeMap::new(),
 //!     root: Rect { inline_size: 600.0, block_size: 400.0, ..Rect::default() },
 //!     boxes: BTreeMap::from([("image".into(), Rect { inline_size: 100.0, block_size: 80.0, ..Rect::default() })]),
 //!     rem: 16.0, em: 16.0, viewport_inline_size: 1200.0, viewport_block_size: 800.0,

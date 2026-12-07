@@ -47,6 +47,8 @@ pub enum Mode {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Binding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_type: Option<ValueType>,
     #[serde(default)]
     pub kind: BindingKind,
     pub selector: String,
@@ -61,6 +63,17 @@ pub enum BindingKind {
     All,
     Optional,
     Variable,
+    Input,
+    Virtual,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ValueType {
+    Length,
+    SignedLength,
+    Number,
+    Rect,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -245,6 +258,8 @@ fn default_font_size() -> f64 {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Snapshot {
+    #[serde(default)]
+    pub inputs: BTreeMap<String, f64>,
     pub root: Rect,
     pub boxes: BTreeMap<String, Rect>,
     #[serde(default = "default_font_size")]
@@ -267,6 +282,7 @@ pub struct Violation {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Solution {
+    pub values: BTreeMap<String, NumericValue>,
     pub outputs: Vec<Access>,
     pub constraints: Vec<Constraint>,
     pub boxes: BTreeMap<String, Rect>,
@@ -276,4 +292,10 @@ pub struct Solution {
 
 fn default_weight() -> f64 {
     1.0
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct NumericValue {
+    pub value: f64,
+    pub value_type: ValueType,
 }

@@ -1,0 +1,16 @@
+@layout .signal-source explicit {
+  input request: number;
+  input shift: length;
+  var intensity: number;
+  var displacement: signed-length;
+  output intensity as --intensity;
+  output displacement as --offset;
+  intensity == clamp(0, request, 1);
+  displacement == shift;
+}
+@layout .signal-target explicit {
+  input incoming: number;
+  var glow: number;
+  output glow as --glow;
+  glow == incoming;
+}

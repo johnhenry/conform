@@ -154,3 +154,26 @@ footer{padding:30px 5vw;display:flex;align-items:center;justify-content:space-be
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}
 }
+
+.signal-source,.signal-target{min-height:120px;padding:24px 36px;margin:20px 0;background:#eeedf3;border-radius:6px;overflow:hidden}
+.signal-preview,.linked-preview{padding:18px;background:#6251bd;color:white;border-radius:5px;font-size:12px}
+.signal-preview{opacity:var(--intensity,1);translate:var(--offset,0px) 0}
+.linked-preview{opacity:var(--glow,1);background:#273d30}
+#signals label{display:flex;gap:15px;align-items:center;flex-wrap:wrap;margin:12px 0;font-size:12px}
+#signals input{accent-color:#6251bd}
+
+.stage::before{content:'SAFE AREA / VIRTUAL';position:absolute;left:var(--safe-x,16px);top:var(--safe-y,16px);width:var(--safe-width,calc(100% - 32px));height:var(--safe-height,calc(100% - 32px));border:1px dashed #9984bb;font:8px ui-monospace,monospace;color:#756589;padding:5px;pointer-events:none}
+
+.stage-frame{position:relative;width:max-content}
+#relationship-overlay{position:absolute;inset:0;pointer-events:none;overflow:visible}
+#relationship-overlay path{fill:none;stroke:#6251bd;stroke-width:2;pointer-events:stroke;cursor:pointer}
+#relationship-overlay text{fill:#403273;stroke:#fafbf6;stroke-width:4px;paint-order:stroke;font:bold 12px ui-monospace,monospace;text-anchor:middle;pointer-events:auto;cursor:pointer}
+#relationship-overlay .selected path{stroke:#a04420;stroke-width:4}
+#relationship-overlay .unapplied path{stroke-dasharray:6 5}
+.object.relationship-member{box-shadow:inset 0 0 0 3px #a04420}
+#rules li>div:first-child{flex:1;min-width:0}
+#rules .rule-select{display:block;text-align:left;overflow-wrap:anywhere;width:100%;font:11px/1.7 ui-monospace,monospace;border-color:transparent}
+#rules .rule-select[aria-pressed=true]{border-color:#6251bd;background:#eeebf8}
+.rule-feedback{display:block;font:11px/1.5 system-ui;color:var(--muted);padding:5px}
+.rule-actions{display:flex;gap:5px;flex-wrap:wrap}
+[hidden]{display:none!important}

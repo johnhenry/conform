@@ -32,3 +32,15 @@ These are application policies, not newly exported recovery options in the libra
 Planner unit tests cover dimensions, bounds, pairwise gaps, identifiers, empty inputs, invalid input, and unknown/no-fit semantics. They do not establish globally optimal packing. Screenshots are stored in `test-results/`; there is no claim of a complete accessibility audit.
 
 The old site lives under `tests/fixtures/composition/` and is built with `npm run build:fixtures`. Its tests retain their names and run against a separate fixture server. `npm run dev:fixtures -- --port 4180` is for regression inspection only.
+
+## Live values and virtual regions
+
+The studio generates named external inputs for target positions and the safe-area inset, and paints a solver-owned virtual rectangle through CSS-variable exports. Position edits call `setInputs()` on the existing controller. The signal instrument demonstrates scalar and signed-length outputs, explicit input initialization, one-way connections, and cycle rejection. See [typed-values.md](typed-values.md).
+
+## Relationship inspector
+
+The studio renders numbered connectors over current browser geometry. Click a connector or the corresponding rule button to highlight its endpoints and load it into the editor. Save changes to replace that rule; cancel to return to adding rules. Gap/padding, strength, and soft-rule weight are editable. Disable/enable preserves a rule for comparison, remove deletes it, and Undo restores changes. The rule list provides keyboard access equivalent to the pointer-only SVG overlay.
+
+Each enabled rule maps to its compiled constraints, including every comparison produced by a helper. Feedback reports satisfied or compromised (maximum residual across that rule's comparisons). Disabled rules are excluded from compilation. A rejected draft is labeled as rejected against held output, never as satisfied based on the previous program. Dashed connectors describe unapplied relationships. These connectors illustrate endpoints, not direction or an exact distance measurement. Diagnostics still report a required prefix, not a minimal conflicting set.
+
+The browser tests cover selection from the list and canvas, editing without duplication, custom gaps, disabling and undo, soft conflict residuals, self-reference form validation, keyboard focus after toggling, and idle rendering without repeated solves.
