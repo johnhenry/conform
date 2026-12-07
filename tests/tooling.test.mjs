@@ -6,7 +6,7 @@ import path from 'node:path';
 import { compileFile } from '../tooling/compiler.mjs';
 
 test('native compiler preserves CSS and emits versioned layout programs', async () => {
-  const program = await compileFile(new URL('../examples/composition/composition.gss', import.meta.url).pathname);
+  const program = await compileFile(new URL('./fixtures/composition/composition.gss', import.meta.url).pathname);
   assert.equal(program.version, 1);
   assert.equal(program.layouts.length, 1);
   assert.equal(program.layouts[0].selector, '.composition');

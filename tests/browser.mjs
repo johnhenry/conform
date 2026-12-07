@@ -5,7 +5,7 @@ import { createServer, preview } from 'vite';
 import { chromium, webkit } from 'playwright';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const configFile = `${root}examples/composition/vite.config.mjs`;
+const configFile = `${root}tests/fixtures/composition/vite.config.mjs`;
 const server = process.env.GSS_TEST_PRODUCTION
   ? await preview({ configFile, preview: { host: '127.0.0.1', port: 0, strictPort: false } })
   : await createServer({ configFile, server: { host: '127.0.0.1', port: 0, strictPort: false } });
@@ -144,7 +144,7 @@ try {
         await page.evaluate(() => globalThis.testRegistration());
         check('resize observation recovers a failed solve after CSSOM-only changes', name); assertions++;
 
-        const stylesheet = `${root}examples/composition/composition.gss`;
+        const stylesheet = `${root}tests/fixtures/composition/composition.gss`;
         const source = await readFile(stylesheet, 'utf8');
         try {
           await writeFile(stylesheet, source.replace('below(caption, photo, gap: 1rem);', 'below(caption, photo, gap: 2rem);'));

@@ -1,6 +1,6 @@
 # CSS-first constraint layouts
 
-Use CSS for structure, typography, flow, and responsive rearrangement. Add GSS when dimensions need to negotiate competing preferences. The [workspace demo](http://127.0.0.1:4173/workspace.html) uses Grid for placement and two solver-produced CSS custom properties for track sizes.
+Use CSS for structure, typography, flow, and responsive rearrangement. Add GSS when dimensions need to negotiate competing preferences. The [workspace demo](http://127.0.0.1:4180/workspace.html) uses Grid for placement and two solver-produced CSS custom properties for track sizes.
 
 Run `npm run build` once, then `npm run dev`. Open `/workspace.html`. Try 760px and switch the protected panel; then drag below 720px or disable constraints entirely.
 
@@ -107,4 +107,6 @@ GSS_TEST_PRODUCTION=1 npm run test:workspace
 
 The browser tests cover real Grid geometry, named priority changes, responsive activation and binding recovery, read-only measurements, CSS override diagnostics, disposal, and mobile overflow in Chromium and WebKit. Existing composition and lab tests cover legacy compatibility. The demo uses separate `workspace.css` and `workspace.gss` files for clarity; separation is not required by the compiler.
 
-See the [collection workbench](http://127.0.0.1:4173/collections.html) and the [language reference](language.md#collections-and-pairing) for dynamic collections, internal lengths, explicit pairing, optional bindings, and policy groups.
+See the [collection workbench](http://127.0.0.1:4180/collections.html) and the [language reference](language.md#collections-and-pairing) for dynamic collections, internal lengths, explicit pairing, optional bindings, and policy groups.
+
+Historical demo links use the regression fixture server: `npm run dev:fixtures -- --port 4180`. The rebuilt public site runs at port 4173; see [site.md](site.md).

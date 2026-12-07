@@ -1,6 +1,8 @@
 # Constraint Observatory
 
-Run `npm run dev` and open `/workbench.html`.
+> Historical regression fixture. The public site has been replaced; see [the new site guide](site.md).
+
+Run `npm run dev:fixtures -- --port 4180` and open `/workbench.html`.
 
 ## Guided tour
 
@@ -42,4 +44,4 @@ These are application-level editing transactions. They do not implement the prop
 
 ## Verification
 
-`npm run test:observatory` runs Chromium and WebKit interaction checks. After `npm run build:example`, use `GSS_TEST_PRODUCTION=1 npm run test:observatory` for the production bundle. Screenshots are saved in `test-results/`. The suite covers graph edits, rejected drafts, relaxation, builder undo/redo, keyboard focus, membership, lifecycle, invalid source, collection batching, zip errors/recovery, optional bindings, activation, and mobile page overflow. It is not a full accessibility or performance audit.
+`npm run test:observatory` runs Chromium and WebKit interaction checks. After `npm run build:fixtures`, use `GSS_TEST_PRODUCTION=1 npm run test:observatory` for the production bundle. Screenshots are saved in `test-results/`. The suite covers graph edits, rejected drafts, relaxation, builder undo/redo, keyboard focus, membership, lifecycle, invalid source, collection batching, zip errors/recovery, optional bindings, activation, and mobile page overflow. It is not a full accessibility or performance audit.

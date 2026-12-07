@@ -50,3 +50,7 @@ A cyclic custom-property fixture used the fallback value instead of solving `a =
 - [CSS custom property cycles](https://www.w3.org/TR/css-variables-1/#cycles)
 
 Specifications, particularly editor's drafts, describe semantics and proposals; they do not establish browser availability by themselves.
+
+## Demo site location
+
+The current site is `/` and its guide is [site.md](site.md). The historical `/pure.html` and `/compare.html` examples referenced above are now regression fixtures; run `npm run dev:fixtures -- --port 4180` to view them.

@@ -55,3 +55,7 @@ No new backend dependency is installed by this demo. Native solver libraries may
 - [Rapier](https://rapier.rs/docs/): Rust physics, rigid-body collisions, joints, and language bindings.
 
 These are architectural candidates, not tested integrations. The observatory proves the existing linear constraint workflow, not these external algorithms.
+
+## Implemented architecture slice
+
+The rebuilt site now has an optional DOM-free shelf heuristic under `planners/`, loaded through a cancellable module worker. It returns a candidate arrangement which GSS validates and reconciles. This is a limited heuristic implementation of the proposed boundary, not an integration of the external engines above. See [site.md](site.md).

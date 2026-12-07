@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
 import { chromium, webkit } from 'playwright';
-const configFile = fileURLToPath(new URL('../examples/composition/vite.config.mjs', import.meta.url));
+const configFile = fileURLToPath(new URL('./fixtures/composition/vite.config.mjs', import.meta.url));
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
 await mkdir(results, { recursive: true });
 const server = process.env.GSS_TEST_PRODUCTION

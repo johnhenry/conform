@@ -6,7 +6,7 @@ import { chromium, webkit } from 'playwright';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
 await mkdir(results, { recursive: true });
-const configFile = fileURLToPath(new URL('../examples/composition/vite.config.mjs', import.meta.url));
+const configFile = fileURLToPath(new URL('./fixtures/composition/vite.config.mjs', import.meta.url));
 const server = process.env.GSS_TEST_PRODUCTION
   ? await preview({ configFile, preview: { host: '127.0.0.1', port: 0, strictPort: false } })
   : await createServer({ configFile, server: { host: '127.0.0.1', port: 0, strictPort: false } });

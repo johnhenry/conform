@@ -1,6 +1,8 @@
 # Pure CSS versus GSS
 
-Run `npm run build`, then `npm run dev`, and open `/pure.html`.
+> Historical regression fixture. The public site has been replaced; see [the new site guide](site.md).
+
+Run `npm run build`, then `npm run dev:fixtures -- --port 4180`, and open `/pure.html`.
 
 The page renders three matched layouts with real CSS and GSS source:
 
@@ -18,6 +20,6 @@ The page displays all four native CSS policy branches and the currently selected
 
 Image and navigation widths range from 240 to 720 pixels. Navigation has one to six items. Panel widths range from 444 to 900 pixels, keeping all four policies feasible, including equal sides. Below that domain CSS may overflow while required GSS constraints can fail; parity is not claimed there. Use `/compare.html` for the impossible-budget interaction and runtime benchmark.
 
-`npm run test:pure` checks Chromium and WebKit across 68 geometry cases: width and content changes, collection sizes, both priority orders, and equality on/off. It also checks focus preservation during resizing, mobile page overflow, browser errors, and native layouts with JavaScript disabled. After `npm run build:example`, run `GSS_TEST_PRODUCTION=1 npm run test:pure` against production output.
+`npm run test:pure` checks Chromium and WebKit across 68 geometry cases: width and content changes, collection sizes, both priority orders, and equality on/off. It also checks focus preservation during resizing, mobile page overflow, browser errors, and native layouts with JavaScript disabled. After `npm run build:fixtures`, run `GSS_TEST_PRODUCTION=1 npm run test:pure` against production output.
 
 Geometry parity uses a 0.1 CSS-pixel tolerance. This is not a pixel-diff test, full accessibility audit, or cross-device performance study. The examples deliberately include cases where GSS is the worse choice.

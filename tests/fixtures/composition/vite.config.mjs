@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
-import gss from '../../tooling/vite.mjs';
+import gss from '../../../tooling/vite.mjs';
 
 export default defineConfig({
   root: fileURLToPath(new URL('./', import.meta.url)),

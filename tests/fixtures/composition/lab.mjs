@@ -1,9 +1,9 @@
 import flowRegistration from './lab.gss';
 import initialRegistration, { program as initialProgram } from './studio.gss';
 import initialSource from './studio.gss?raw';
-import { compile, register, mount } from '../../browser/index.mjs';
-import '../../browser/auto.mjs';
-import { LayoutEngine } from '../../dist/wasm/gss_layout.js';
+import { compile, register, mount } from '../../../browser/index.mjs';
+import '../../../browser/auto.mjs';
+import { LayoutEngine } from '../../../dist/wasm/gss_layout.js';
 
 const $ = (selector) => document.querySelector(selector);
 const stage = $('.studio');

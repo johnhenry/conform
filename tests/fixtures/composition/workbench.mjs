@@ -1,8 +1,8 @@
 import instruments from './workbench.gss';
 import instrumentSource from './workbench.gss?raw';
-import { compile, register } from '../../browser/index.mjs';
-import { LayoutEngine } from '../../dist/wasm/gss_layout.js';
-import metrics from '../../dist/metrics.json';
+import { compile, register } from '../../../browser/index.mjs';
+import { LayoutEngine } from '../../../dist/wasm/gss_layout.js';
+import metrics from '../../../dist/metrics.json';
 
 const $ = selector => document.querySelector(selector);
 const board = $('#board');

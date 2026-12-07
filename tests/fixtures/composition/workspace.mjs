@@ -1,7 +1,7 @@
 import './workspace.css';
 import initialRegistration, { program as initialProgram } from './workspace.gss';
 import originalSource from './workspace.gss?raw';
-import { compile, register } from '../../browser/index.mjs';
+import { compile, register } from '../../../browser/index.mjs';
 
 const $ = selector => document.querySelector(selector);
 const root = $('.workspace');

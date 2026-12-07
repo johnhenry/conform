@@ -25,7 +25,12 @@ jobs:
       - run: npm run test:pure
       - run: npm run test:css
       - run: npm run test:observatory
+      - run: npm run test:site
       - run: npm run build:example
+      - run: npm run test:site
+        env:
+          GSS_TEST_PRODUCTION: '1'
+      - run: npm run build:fixtures
       - run: npm run test:browser
         env:
           GSS_TEST_PRODUCTION: '1'

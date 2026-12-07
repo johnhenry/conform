@@ -142,11 +142,11 @@ Required LP conflicts include `diagnostic.related`, listing the named rules in t
 
 The browser resolves `all()` in DOM order and sends `@name/0`, `@name/1`, ... measurement keys to Rust. Rust expands and validates the templates, including strict zip cardinality. Membership changes restore prior inline styles on removed/reordered members before applying new ownership. Optional selectors skip absent bindings. Internal lengths require no DOM element; exported variables still restore original inline values and priorities on disposal.
 
-The live [collection workbench](http://127.0.0.1:4173/collections.html) demonstrates these APIs. `npm run test:workspace` tests both the CSS-first workspace and the collection workbench, in Chromium and WebKit; `GSS_TEST_PRODUCTION=1` switches that suite to built assets.
+The live [collection workbench](http://127.0.0.1:4180/collections.html) demonstrates these APIs. `npm run test:workspace` tests both the CSS-first workspace and the collection workbench, in Chromium and WebKit; `GSS_TEST_PRODUCTION=1` switches that suite to built assets.
 
 ## CSS and JavaScript comparison
 
-`examples/composition/compare.html` implements the same three-panel policy twice: a small specialized JavaScript allocator and a GSS program. Both use identical CSS Grid, DOM structure, labeled controls, and measurement assumptions. The examples support protected-panel priority, a larger content minimum, and required equal side panels. Failure preserves the last successful widths on both sides; overflow in an infeasible region is an explicit shared limitation, not an automatic accessible fallback.
+`tests/fixtures/composition/compare.html` implements the same three-panel policy twice: a small specialized JavaScript allocator and a GSS program. Both use identical CSS Grid, DOM structure, labeled controls, and measurement assumptions. The examples support protected-panel priority, a larger content minimum, and required equal side panels. Failure preserves the last successful widths on both sides; overflow in an infeasible region is an explicit shared limitation, not an automatic accessible fallback.
 
 The native allocator deliberately exploits the small problem's structure. It does not implement a second general solver. GSS's potential benefit here is expressing a new relationship as a constraint, not a demonstrated speed advantage. The page displays original authoring source even in production; its line counts exclude shared UI, adapter lifecycle code, and library internals. The requirement-change table describes code changes, not measured developer effort.
 
@@ -164,3 +164,5 @@ The benchmark restores the selected width and reports errors rather than silentl
 A recovered controller emits `gss:layout` even when the recovered solution matches its previous successful solution, so status displays can clear a diagnostic reliably.
 
 Constraint-unit support remains `px`, `rem`, `em`, `vw`, and `vh`. Dynamic/small/large viewport units, other font metrics, container-query lengths, additional absolute units, and percentages are not implemented in GSS. Ordinary CSS remains browser-owned. Existing `vw`/`vh` derive from the window's dimensions, not a complete emulation of mobile CSS viewport-unit semantics.
+
+Historical demo links use the regression fixture server: `npm run dev:fixtures -- --port 4180`. The rebuilt public site runs at port 4173; see [site.md](site.md).

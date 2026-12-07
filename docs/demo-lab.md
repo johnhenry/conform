@@ -1,6 +1,8 @@
 # Constraint Lab
 
-Run `npm run dev`, then open http://127.0.0.1:4173/lab.html. Build the Rust/Wasm artifacts first using the README setup instructions. The simple demo links to this page.
+> Historical regression fixture. The public site has been replaced; see [the new site guide](site.md).
+
+Run `npm run dev:fixtures -- --port 4180`, then open http://127.0.0.1:4180/lab.html. Build the Rust/Wasm artifacts first using the README setup instructions. The simple demo links to this page.
 
 ## Things to try
 
@@ -29,13 +31,13 @@ Run `npm run dev`, then open http://127.0.0.1:4173/lab.html. Build the Rust/Wasm
 | Rust session solve / replace / last_solution | Embedded atomic replacement check |
 | compile / register / mount / refresh / disposal | Editor, native toggle, repeated regions, embedded mount check |
 | Vite compilation and inline Wasm compilation | Imported `.gss` files and actual inline stylesheet |
-| Production assets | Both HTML entries are built by `npm run build:example` |
+| Production assets | Both HTML entries are built by `npm run build:fixtures` |
 
 This exercises the implemented feature families, not every syntax spelling, error code, or future feature. It is not legacy-GSS compatibility. Selector expansion (`all()`), nonlinear constraints, RTL/vertical positioned layouts, transformed coordinate systems, percentages, and arbitrary CSS functions remain unsupported. Vite hot replacement and native CLI behavior are covered by the existing test suite rather than a lab button.
 
 ## Files and verification
 
-- `examples/composition/lab.html`: accessible controls and document structure.
+- `tests/fixtures/composition/lab.html`: accessible controls and document structure.
 - `lab.gss`: native page CSS and scoped flow constraints.
 - `studio.gss`: editable six-object composition.
 - `lab.mjs`: runtime integration, diagnostics, and executable checks.
@@ -43,7 +45,7 @@ This exercises the implemented feature families, not every syntax spelling, erro
 
 ```sh
 npm run test:lab
-npm run build:example
+npm run build:fixtures
 GSS_TEST_PRODUCTION=1 npm run test:lab
 ```
 

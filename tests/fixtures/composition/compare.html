@@ -16,7 +16,7 @@
 <details><summary>Benchmark method and limits</summary><div class="method"><ul><li>GSS loads only after the Load button. First activation includes dynamic imports, Wasm initialization, source compilation, registration, and settling. The native activation timing excludes this page’s HTML/JavaScript download; these are operational timings, not equivalent cold-start benchmarks.</li><li>Artifact bytes and gzip size are generated from the actual Wasm build. Gzip size is an estimate of compressed artifact size, not the local server’s transfer encoding. Browser Resource Timing separately reports observed GSS-related body and transfer bytes, which depend on caching and serving configuration. JavaScript runtime/glue bytes are additional.</li><li>Hot compute: 20 warmups, then 200 calls per implementation, alternating order. Native timing covers its allocation function. GSS timing covers its public Wasm solve call including JSON decoding/encoding and diagnostic metadata. These are useful API-call costs, not isolated solver-kernel timings.</li><li>Resize-to-settle: 16 sequential width changes, both versions starting together. Native completion is measured on the frame after applying its styles; GSS completion uses its stabilized layout event. Neither measurement guarantees a screen paint. The benchmark keeps all cases feasible and changes solved widths on every sample.</li><li>Measurements include this page’s browser scheduling, contention, and timer precision. Keep the tab visible; background tabs may throttle. Repeat runs and compare real devices. No performance threshold or representative production workload is claimed.</li><li>GSS constraint units remain limited to px, rem, em, vw, and vh. Native CSS can use other browser-supported units. This benchmark uses px so both policies have the same units and measurement assumptions.</li></ul></div></details>
 <footer>Use CSS for structure. Adopt a solver only when its expressive benefit outweighs its runtime and integration costs. <a href="./pure.html">Pure CSS comparisons ↗</a> · <a href="./collections.html">Collection workbench ↗</a></footer>
 <script type="module">
-import metrics from '../../dist/metrics.json';
+import metrics from '../../../dist/metrics.json';
 import nativePolicySource from 'virtual:comparison-policy';
 const $ = selector => document.querySelector(selector);
 const state = { width: 560, priority: 'inspector', requirement: 'default' };
@@ -121,9 +121,9 @@ for (const id of ['priority', 'requirement']) $('#'+id).addEventListener('change
 $('#load').addEventListener('click', async () => {
   setBusy(true); const start = performance.now();
   try {
-    runtime = await import('../../browser/index.mjs');
+    runtime = await import('../../../browser/index.mjs');
     await runtime.compile('');
-    wasm = await import('../../dist/wasm/gss_layout.js');
+    wasm = await import('../../../dist/wasm/gss_layout.js');
     await compilePolicy();
     $('#gss-start').textContent = format(performance.now()-start);
     const resources = performance.getEntriesByType('resource').filter(entry => entry.startTime >= start);
