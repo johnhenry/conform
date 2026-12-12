@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+import {createServer,preview} from 'vite';
+import {chromium,firefox,webkit} from 'playwright';
+const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
+const server=process.env.GSS_TEST_PRODUCTION?await preview({configFile,preview:{port:0,strictPort:false}}):await createServer({configFile,server:{port:0,strictPort:false}});if(server.listen)await server.listen();
+const url=`http://127.0.0.1:${server.httpServer.address().port}/api.html`;
+const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5);
+try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
+ const browser=await type.launch();try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push(r.url()));await page.goto(url);await page.waitForFunction(()=>globalThis.apiDemo);
+ for(const axis of ['width','height']){
+  await page.selectOption('#axis',axis);const sizes=()=>page.evaluate(()=>Object.values(apiDemo.layout.values).map(n=>n[apiDemo.axis]));let v=await sizes();near(v[0],300);near(v[1],150);near(v[2],150);
+  await page.locator('#requested-width').fill('400');await page.click('#request-width');v=await sizes();near(v[0],400);near(v.reduce((a,b)=>a+b),600);
+  const accepted=await page.evaluate(()=>apiDemo.layout.snapshot);await page.click('#impossible');assert.equal(await page.locator('#panel-status').getAttribute('data-error'),'true');assert.deepEqual(await page.evaluate(()=>apiDemo.layout.snapshot),accepted);
+  await page.click('#panel-undo');near((await sizes())[0],300);await page.fill('#total','300');await page.click('#allocate');near((await sizes()).reduce((a,b)=>a+b),300);assert.equal(await page.locator('#requested-label').textContent(),'300px');
+ }
+ await page.click('#run-affine');await page.waitForFunction(()=>document.querySelector('#affine-status').textContent.includes('"left":400'));assert.equal(requests.some(url=>url.includes('.wasm')),false);
+ const beforePalette=await page.evaluate(()=>apiDemo.palette.values);await page.locator('#color-chroma').fill('0.06');await page.click('#color-apply');const edited=await page.evaluate(()=>apiDemo.palette.values);near(edited.brand.hue,70);near(edited.accent.hue,250);near(edited.brand.chroma,.06);near(edited.accent.chroma,.06);
+ await page.click('#color-invalid');assert.match(await page.locator('#color-status').textContent(),/domain:/);assert.deepEqual(await page.evaluate(()=>apiDemo.palette.values),edited);
+ await page.click('#color-undo');assert.deepEqual(await page.evaluate(()=>apiDemo.palette.values),beforePalette);
+ assert.ok(await page.locator('[data-api-method="share"]').count());assert.ok(await page.locator('[data-api-method="distribute"]').count());
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);console.log(`${name}: width/height distribution, atomic replacement, history, affine, reference and mobile passed`);
+ }finally{await browser.close();}
+}}finally{await server.close();}

@@ -1,6 +1,6 @@
 import instruments from './workbench.gss';
 import instrumentSource from './workbench.gss?raw';
-import { compile, register } from '../../../browser/index.mjs';
+import { compile, register } from '../../../investigations/retired-api/browser/index.mjs';
 import { LayoutEngine } from '../../../dist/wasm/gss_layout.js';
 import metrics from '../../../dist/metrics.json';
 

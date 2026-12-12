@@ -16,9 +16,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo install wasm-bindgen-cli --version 0.2.126 --locked
       - run: npm ci
+      - run: npm run build:legacy
       - run: npm run build
+      - run: npm run build:extensions
+      - run: cargo fmt --manifest-path extensions/rust/Cargo.toml --check
+      - run: cargo clippy --manifest-path extensions/rust/Cargo.toml --all-targets -- -D warnings
       - run: npm run check
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:demo-shell
+      - run: npm run test:types
+      - run: npm run test:model
+      - run: npm run test:relationships
+      - run: npm run test:editor
+      - run: npm run test:extensions
+      - run: npm run test:release
+      - run: npm run licenses
+      - run: git diff --exit-code -- THIRD_PARTY_NOTICES.md
+      - run: npm run test:package
+      - run: npm run test:package:extensions
+      - run: npm run bench:release
       - run: npm run test:browser
       - run: npm run test:lab
       - run: npm run test:workspace
@@ -28,6 +44,19 @@ jobs:
       - run: npm run test:site
       - run: npm run test:typed
       - run: npm run build:example
+      - run: npm run test:demo-shell
+        env:
+          GSS_TEST_PRODUCTION: '1'
+      - run: npm run test:affine:browser
+      - run: npm run test:relationships
+        env:
+          GSS_TEST_PRODUCTION: '1'
+      - run: npm run test:editor
+        env:
+          GSS_TEST_PRODUCTION: '1'
+      - run: npm run test:extensions
+        env:
+          GSS_TEST_PRODUCTION: '1'
       - run: npm run test:site
         env:
           GSS_TEST_PRODUCTION: '1'
@@ -50,3 +79,12 @@ jobs:
       - run: npm run test:typed
         env:
           GSS_TEST_PRODUCTION: '1'
+      - run: cargo install cargo-audit --version 0.23.0 --locked
+      - run: cargo audit --json > test-results/cargo-audit.json
+      - run: cargo audit --file extensions/rust/Cargo.lock --json > test-results/geometry-cargo-audit.json
+      - run: npm audit --json > test-results/npm-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-audit-evidence
+          path: test-results/*.json

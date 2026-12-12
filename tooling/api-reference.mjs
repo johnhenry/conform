@@ -1,0 +1,518 @@
+export const referenceGroups = [
+  {
+    "title": "Geometry model functions",
+    "scope": "@johnhenry/conform",
+    "items": [
+      {
+        "name": "createLayout",
+        "signature": "createLayout({ bounds, objects, inset = 16, minSize = 48 })",
+        "description": "Create one synchronous affine system for geometry. No DOM binding is implicit. All dimensions and positions are solved together.",
+        "arguments": "1\u201316 named {x,y,width,height} objects; names match [a-z][a-zA-Z0-9_]{0,31}. container, constructor, and prototype are reserved names. Canvas dimensions are positive and \u226410000. inset is nonnegative; minSize is positive. Each original object may be registered only once.",
+        "returns": "Returns Layout. Invalid or infeasible initial models throw. Explicit preferences precede size preservation, then position preservation; ties do not guarantee a particular object moves.",
+        "example": "const layout = createLayout({ bounds: {width:760,height:420},\n  objects: {photo:{x:32,y:60,width:140,height:90}} });"
+      },
+      {
+        "name": "share",
+        "signature": "share(expressions, { strength = \"required\", weight = 1 } = {})",
+        "description": "Make every expression in the array equal. This covers equal dimensions, aligned edges/centers, and cross-axis equality.",
+        "arguments": "2\u201316 distinct expressions owned by the same layout. strength is required, strong, medium, or weak. weight is positive and \u22641000000.",
+        "returns": "Returns a rule descriptor; call layout.add to solve. Invalid descriptors throw. A failed addition keeps the accepted model.",
+        "example": "layout.add(share([photo.right, caption.right]));\nlayout.add(share([photo.width, caption.height]));"
+      },
+      {
+        "name": "distribute",
+        "signature": "distribute(expressions, { total, min = 0, max?, ratio?, strength = \"medium\", weight = 1 })",
+        "description": "Require the expression sum to equal total and enforce member bounds. Prefer adjacent values divided by their ratios to agree. Ratios are soft preferences, not mandatory proportions.",
+        "arguments": "2\u201316 distinct expressions. total is a number or same-layout expression. min/max are nonnegative scalars or arrays of matching length. Ratios default to ones and must be .01\u2013100. strength is strong, medium, or weak.",
+        "returns": "Returns one rule group. Constructor validation throws; layout.add or replace reports infeasibility atomically. Default minimums do not override the model\u2019s minimum rectangle dimensions.",
+        "example": "layout.add(distribute([a.height,b.height,c.height], {\n  total:layout.container.height.plus(-32), min:80, ratio:[2,1,1],\n}));"
+      },
+      {
+        "name": "equal",
+        "signature": "equal(a, b, { strength = \"required\", weight = 1 } = {})",
+        "description": "Declare a = b as an affine equation or inequality.",
+        "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
+        "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
+        "example": "layout.add(equal(caption.left, photo.right.plus(24)));"
+      },
+      {
+        "name": "atLeast",
+        "signature": "atLeast(a, b, { strength = \"required\", weight = 1 } = {})",
+        "description": "Declare a \u2265 b as an affine equation or inequality.",
+        "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
+        "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
+        "example": "layout.add(atLeast(caption.left, photo.right.plus(24)));"
+      },
+      {
+        "name": "atMost",
+        "signature": "atMost(a, b, { strength = \"required\", weight = 1 } = {})",
+        "description": "Declare a \u2264 b as an affine equation or inequality.",
+        "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
+        "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
+        "example": "layout.add(atMost(caption.left, photo.right.plus(24)));"
+      }
+    ]
+  },
+  {
+    "title": "Scalar models and palettes",
+    "scope": "@johnhenry/conform (also @johnhenry/conform/model)",
+    "items": [
+      {
+        "name": "createModel",
+        "signature": "createModel({ values, bounds = {} })",
+        "description": "Create named numeric variables, including nested paths. Mutations solve synchronously. Rejection preserves values and history; invalid descriptors throw before mutation. Required rules precede strong, medium, weak preferences, then stays.",
+        "arguments": "Nonempty plain numeric object; 1\u2013128 leaves, at most eight path segments. Names start lowercase, contain letters, digits or underscores, max 32 characters. Optional path bounds {min,max}.",
+        "returns": "Returns a ScalarModel; invalid initial state throws. Variable schema is fixed for this model.",
+        "example": "const model=createModel({values:{spacing:{small:8,large:24}}});"
+      },
+      {
+        "name": "createPalette",
+        "signature": "createPalette({ colors, gamut = \"srgb\" })",
+        "description": "Create OKLCH colors backed by the same scalar model. Hue is unwrapped and affine; no circular or contrast solver.",
+        "arguments": "Named {lightness,chroma,hue,alpha?}; lightness/alpha 0\u20131, chroma nonnegative, default alpha 1. gamut is srgb or css.",
+        "returns": "Returns Palette. Invalid initial colors throw. srgb rejects out-of-gamut candidates atomically with reason domain; css delegates mapping to the browser.",
+        "example": "const palette=createPalette({colors:{brand:{lightness:.65,chroma:.08,hue:30}}});"
+      },
+      {
+        "name": "sum",
+        "signature": "sum(values)",
+        "description": "Sum affine expressions and numbers without a separate expression syntax.",
+        "arguments": "Array of expressions from one owner and finite numbers. Empty array yields constant zero.",
+        "returns": "Returns an Expression; mixed owners and excessive magnitude throw.",
+        "example": "equal(sum([a.width,b.width,24]),layout.container.width);"
+      },
+      {
+        "name": "model.variable",
+        "signature": "model.variable(path)",
+        "description": "Get a stable model-owned reference. Layout geometry and palette channels use the same references as their facades.",
+        "arguments": "Exact dot-separated path; no selector lookup. Layout supports container.width and derived edges.",
+        "returns": "Expression; unknown path throws. Foreign references are rejected.",
+        "example": "layout.variable(\"photo.right\") === layout.object(\"photo\").right;\nmodel.variable(\"spacing.large\");"
+      },
+      {
+        "name": "model.value",
+        "signature": "model.value(expressionOrPath)",
+        "description": "Evaluate a numeric expression against accepted values. Does not solve or mutate.",
+        "arguments": "Expression, number, or exact variable path string.",
+        "returns": "Finite number; foreign or stale references throw.",
+        "example": "model.value(model.variable(\"spacing.large\").minus(4));"
+      },
+      {
+        "name": "expression.minus",
+        "signature": "expression.minus(value)",
+        "description": "Subtract another expression or a numeric constant.",
+        "arguments": "Number or expression from the same owner.",
+        "returns": "New immutable expression; invalid or foreign inputs throw.",
+        "example": "equal(caption.left,photo.right.minus(12));"
+      },
+      {
+        "name": "expression.dividedBy",
+        "signature": "expression.dividedBy(scalar)",
+        "description": "Divide by a constant, preserving affine semantics.",
+        "arguments": "Finite nonzero scalar; variable division is not affine.",
+        "returns": "New immutable expression; zero or overflow throws.",
+        "example": "share([photo.width.dividedBy(2),caption.width]);"
+      },
+      {
+        "name": "palette.color",
+        "signature": "palette.color(nameOrOriginalOrReference)",
+        "description": "Get stable lightness, chroma, hue, and alpha references for a registered color.",
+        "arguments": "Name, original registered color object, or this palette\u2019s color facade.",
+        "returns": "ColorReference; unknown or foreign target throws.",
+        "example": "const brand=palette.color(\"brand\");\npalette.add(equal(palette.color(\"accent\").hue,brand.hue.plus(180)));"
+      },
+      {
+        "name": "palette.css",
+        "signature": "palette.css(nameOrOriginalOrReference)",
+        "description": "Serialize accepted channels to an OKLCH CSS string. Wrap hue only in output.",
+        "arguments": "Registered color target, as for palette.color.",
+        "returns": "CSS string; does not mutate the DOM or verify contrast.",
+        "example": "element.style.background=palette.css(\"brand\");"
+      },
+      {
+        "name": "model.edit",
+        "signature": "model.edit(referenceOrPath, number)",
+        "description": "Suggest scalar values or atomically patch a layout object or palette color. Required constraints can limit requested values.",
+        "arguments": "Owned scalar expression/path plus a number; layout object plus {x,y,width,height}; palette color name, original or facade plus {lightness,chroma,hue,alpha}. Patches are nonempty and numeric.",
+        "returns": "Result with accepted values or rejection. Palette domain rejection is not a proof of infeasibility.",
+        "example": "model.edit(\"spacing.small\",12);"
+      },
+      {
+        "name": "model.add / remove / replace",
+        "signature": "model.add(...rules); model.remove(handle); model.replace(handle,...rules)",
+        "description": "The same atomic grouped-rule operations as layout.add/remove/replace, for scalars and palettes.",
+        "arguments": "Rules from this model; handle or rule ID for removal/replacement. Up to 64 groups. Rules and nested arrays of rules may be mixed in the same call. Flattened limit: 64 groups; nesting limit: 32. Empty-only, cyclic, oversized or invalid input is rejected atomically.",
+        "returns": "Add and replace return a new handle on success. Removal returns a result. Mutations solve synchronously. Rejection preserves values and history; invalid descriptors throw before mutation. Required rules precede strong, medium, weak preferences, then stays.",
+        "example": "const added=model.add(share([model.variable(\"a\"),model.variable(\"b\")]));\nif(added.ok) model.remove(added.handle);"
+      },
+      {
+        "name": "model.beginEdit / undo / redo",
+        "signature": "model.beginEdit(target); model.undo(); model.redo()",
+        "description": "Scalar and palette edits support the same gesture and history lifecycle as layout.",
+        "arguments": "Scalar targets accept update(number). Palette color targets accept update(channelPatch). commit records one operation; cancel restores. Concurrent mutations and closed gestures throw.",
+        "returns": "Gesture or mutation result. Concurrent mutations and closed gestures throw. Accepted values, snapshot, canUndo and canRedo are read-only getters returning detached data where applicable.",
+        "example": "const drag=model.beginEdit(\"spacing.small\");\ndrag.update(12);drag.commit();model.undo();"
+      }
+    ]
+  },
+  {
+    "title": "Optional recipes",
+    "scope": "@johnhenry/conform/recipes",
+    "items": [
+      {
+        "name": "equalWidth",
+        "signature": "equalWidth(items, options = {})",
+        "description": "Require equal width expressions by composing share. No solve occurs until added to a model.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "returns": "One Rule.",
+        "example": "layout.add(equalWidth([photo,caption], {strength:\"strong\"}));"
+      },
+      {
+        "name": "equalHeight",
+        "signature": "equalHeight(items, options = {})",
+        "description": "Require equal height expressions by composing share. No solve occurs until added to a model.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "returns": "One Rule.",
+        "example": "layout.add(equalHeight([photo,caption], {strength:\"strong\"}));"
+      },
+      {
+        "name": "alignLeft",
+        "signature": "alignLeft(items, options = {})",
+        "description": "Require equal left expressions by composing share. No solve occurs until added to a model.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "returns": "One Rule.",
+        "example": "layout.add(alignLeft([photo,caption], {strength:\"strong\"}));"
+      },
+      {
+        "name": "alignRight",
+        "signature": "alignRight(items, options = {})",
+        "description": "Require equal right expressions by composing share. No solve occurs until added to a model.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "returns": "One Rule.",
+        "example": "layout.add(alignRight([photo,caption], {strength:\"strong\"}));"
+      },
+      {
+        "name": "alignTop",
+        "signature": "alignTop(items, options = {})",
+        "description": "Require equal top expressions by composing share. No solve occurs until added to a model.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "returns": "One Rule.",
+        "example": "layout.add(alignTop([photo,caption], {strength:\"strong\"}));"
+      },
+      {
+        "name": "alignBottom",
+        "signature": "alignBottom(items, options = {})",
+        "description": "Require equal bottom expressions by composing share. No solve occurs until added to a model.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "returns": "One Rule.",
+        "example": "layout.add(alignBottom([photo,caption], {strength:\"strong\"}));"
+      },
+      {
+        "name": "alignCenterX",
+        "signature": "alignCenterX(items, options = {})",
+        "description": "Require equal centerX expressions by composing share. No solve occurs until added to a model.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "returns": "One Rule.",
+        "example": "layout.add(alignCenterX([photo,caption], {strength:\"strong\"}));"
+      },
+      {
+        "name": "alignCenterY",
+        "signature": "alignCenterY(items, options = {})",
+        "description": "Require equal centerY expressions by composing share. No solve occurs until added to a model.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "returns": "One Rule.",
+        "example": "layout.add(alignCenterY([photo,caption], {strength:\"strong\"}));"
+      },
+      {
+        "name": "rightOf",
+        "signature": "rightOf(item, anchor, { gap = 0, strength = \"required\", weight = 1 } = {})",
+        "description": "Require item.left = anchor.right + gap. This is a coupled equality, not a one-way assignment.",
+        "arguments": "Owned references, then an options object. gap is a finite number or same-model expression; negative gaps permit overlap. strength and weight match equal. The other axis is unconstrained.",
+        "returns": "One Rule; invalid options or mixed-owner expressions throw.",
+        "example": "layout.add(rightOf(caption,photo,{gap:24,strength:\"strong\"}));"
+      },
+      {
+        "name": "leftOf",
+        "signature": "leftOf(item, anchor, { gap = 0, strength = \"required\", weight = 1 } = {})",
+        "description": "Require item.right = anchor.left \u2212 gap. This is a coupled equality, not a one-way assignment.",
+        "arguments": "Owned references, then an options object. gap is a finite number or same-model expression; negative gaps permit overlap. strength and weight match equal. The other axis is unconstrained.",
+        "returns": "One Rule; invalid options or mixed-owner expressions throw.",
+        "example": "layout.add(leftOf(caption,photo,{gap:24,strength:\"strong\"}));"
+      },
+      {
+        "name": "above",
+        "signature": "above(item, anchor, { gap = 0, strength = \"required\", weight = 1 } = {})",
+        "description": "Require item.bottom = anchor.top \u2212 gap. This is a coupled equality, not a one-way assignment.",
+        "arguments": "Owned references, then an options object. gap is a finite number or same-model expression; negative gaps permit overlap. strength and weight match equal. The other axis is unconstrained.",
+        "returns": "One Rule; invalid options or mixed-owner expressions throw.",
+        "example": "layout.add(above(caption,photo,{gap:24,strength:\"strong\"}));"
+      },
+      {
+        "name": "below",
+        "signature": "below(item, anchor, { gap = 0, strength = \"required\", weight = 1 } = {})",
+        "description": "Require item.top = anchor.bottom + gap. This is a coupled equality, not a one-way assignment.",
+        "arguments": "Owned references, then an options object. gap is a finite number or same-model expression; negative gaps permit overlap. strength and weight match equal. The other axis is unconstrained.",
+        "returns": "One Rule; invalid options or mixed-owner expressions throw.",
+        "example": "layout.add(below(caption,photo,{gap:24,strength:\"strong\"}));"
+      },
+      {
+        "name": "equalSize",
+        "signature": "equalSize(items, options = {})",
+        "description": "Share width and height separately for 2\u201316 objects.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "returns": "Two Rules, accepted directly as a group by add or replace.",
+        "example": "layout.add(equalSize([photo,caption], {strength:\"strong\"}));"
+      },
+      {
+        "name": "centerOn",
+        "signature": "centerOn(item, anchor, options = {})",
+        "description": "Share both center coordinates. Does not constrain dimensions or containment.",
+        "arguments": "Two object facades and optional {strength,weight}. Both center equations use these preferences.",
+        "returns": "Two Rules. Pass directly to add or replace for one atomic operation and handle.",
+        "example": "layout.add(centerOn(photo,layout.container));"
+      },
+      {
+        "name": "complementary",
+        "signature": "complementary(accent, base, options = {})",
+        "description": "Require accent.hue = base.hue + 180 using equal. Hues remain unwrapped OKLCH coordinates; this is not a contrast or harmony guarantee.",
+        "arguments": "Color references from one palette and optional {strength,weight}. Lightness, chroma and alpha are unconstrained.",
+        "returns": "One Rule. The palette gamut policy applies to candidate values.",
+        "example": "palette.add(complementary(accent,brand,{strength:\"weak\"}));"
+      }
+    ]
+  },
+  {
+    "title": "Property references",
+    "scope": "layout.object(target) and layout.container",
+    "items": [
+      {
+        "name": "layout.object",
+        "signature": "layout.object(nameOrOriginalObjectOrReference)",
+        "description": "Get a stable property-reference facade for a registered object. The same original object or name identifies the same member.",
+        "arguments": "A registered name, exact original object, or existing ObjectReference. Copies of originals and references from another layout are invalid.",
+        "returns": "Returns x, y, width, height, left, top, right, bottom, centerX, centerY expressions. Unknown, foreign, or stale targets throw.",
+        "example": "const photo = layout.object(\"photo\");\nconst caption = layout.object(originalCaption);"
+      },
+      {
+        "name": "layout.container",
+        "signature": "layout.container",
+        "description": "Reference the canvas in equations or distribution totals.",
+        "arguments": "Read-only ObjectReference. Its x/y are fixed at zero; dimensions follow layout.resize.",
+        "returns": "Derived edges and centers are supported. Editing a container expression is only a preference and cannot override its fixed bounds; use resize.",
+        "example": "layout.add(share([photo.centerX, layout.container.centerX]));"
+      },
+      {
+        "name": "expression.plus",
+        "signature": "expression.plus(value)",
+        "description": "Build a sum without mutating its operands. Derived edges use this same algebra.",
+        "arguments": "A same-layout expression or finite scalar, magnitude \u22641000000. Resulting coefficients/constants have the same bound.",
+        "returns": "Returns an expression. Mixing layouts or invalid numbers throws.",
+        "example": "const gapEnd = photo.right.plus(24);"
+      },
+      {
+        "name": "expression.times",
+        "signature": "expression.times(scalar)",
+        "description": "Scale an expression; use negative scalars for subtraction.",
+        "arguments": "A finite number, magnitude \u22641000000. Products of variables are nonlinear and unsupported.",
+        "returns": "Returns a new expression; original unchanged. Invalid scalars or arithmetic overflow throw.",
+        "example": "const difference = photo.width.plus(caption.width.times(-1));"
+      }
+    ]
+  },
+  {
+    "title": "Model mutations, history, and state",
+    "scope": "Returned by createLayout",
+    "items": [
+      {
+        "name": "layout.add",
+        "signature": "layout.add(...rules)",
+        "description": "Add descriptors in one transaction. Each descriptor is a removable group, even when it expands into several equations.",
+        "arguments": "One or more descriptors. Maximum 64 groups and 2048 expanded constraints. Success adds handle:{ids}. Rules and nested arrays of rules may be mixed in the same call. Flattened limit: 64 groups; nesting limit: 32. Empty-only, cyclic, oversized or invalid input is rejected atomically.",
+        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "const added = layout.add(share([a.width,b.width]));"
+      },
+      {
+        "name": "layout.remove",
+        "signature": "layout.remove(handleOrId)",
+        "description": "Remove a complete group or every group in a handle.",
+        "arguments": "A successful add/replace handle or a snapshot.rules ID. Unknown IDs are invalid.",
+        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "layout.remove(added.handle);"
+      },
+      {
+        "name": "layout.replace",
+        "signature": "layout.replace(handleOrId, ...rules)",
+        "description": "Replace old groups with new descriptors atomically. Use this to change a budget without temporarily dropping its constraints.",
+        "arguments": "Existing handle or ID and one or more replacements. Success returns a new handle; keep it for later operations. Rules and nested arrays of rules may be mixed in the same call. Flattened limit: 64 groups; nesting limit: 32. Empty-only, cyclic, oversized or invalid input is rejected atomically.",
+        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "const changed = layout.replace(added.handle, distribute([a.width,b.width], {total:500}));"
+      },
+      {
+        "name": "layout.edit",
+        "signature": "layout.edit(target, patch) / layout.edit(expression, number)",
+        "description": "Request an edit as a strong preference while preserving required rules. Explicit strong rules can compete with it; numerical output may be limited.",
+        "arguments": "A name/original object/ObjectReference plus a patch containing x/y/width/height; mixed size/position patches are allowed. Or a same-layout expression and scalar, including derived edges.",
+        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "layout.edit(photo.right, 600);\nlayout.edit(photo, {x:80,width:180});"
+      },
+      {
+        "name": "layout.resize",
+        "signature": "layout.resize({ width?, height? })",
+        "description": "Change fixed canvas dimensions and re-solve the model, including container-relative rules.",
+        "arguments": "At least one dimension, positive and \u226410000. Required minimums and relationships may make the request impossible.",
+        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "layout.resize({width:900});"
+      },
+      {
+        "name": "layout.addObject",
+        "signature": "layout.addObject(name, box)",
+        "description": "Register a new original object and append it to the model.",
+        "arguments": "A unique valid name and unregistered {x,y,width,height} object. Up to 16 objects.",
+        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "layout.addObject(\"badge\", {x:400,y:30,width:80,height:60});"
+      },
+      {
+        "name": "layout.deleteObject",
+        "signature": "layout.deleteObject(target)",
+        "description": "Remove a member and every group referencing it. A distribution group is removed whole, not silently rebalanced.",
+        "arguments": "Name, original object, or ObjectReference. At least one object must remain. Undo restores the original registration tokens.",
+        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "layout.deleteObject(\"badge\");"
+      },
+      {
+        "name": "layout.undo",
+        "signature": "layout.undo()",
+        "description": "Restore the previous accepted state and original object identities.",
+        "arguments": "No arguments. Up to 100 changing transactions are retained. Empty history is a successful no-op.",
+        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "if (layout.canUndo) layout.undo();"
+      },
+      {
+        "name": "layout.redo",
+        "signature": "layout.redo()",
+        "description": "Restore an undone transaction. New changing edits clear redo history.",
+        "arguments": "No arguments. Empty redo history is a successful no-op.",
+        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "if (layout.canRedo) layout.redo();"
+      },
+      {
+        "name": "layout.beginEdit",
+        "signature": "layout.beginEdit(target)",
+        "description": "Group repeated updates into one undoable gesture.",
+        "arguments": "A registered object target or property expression. An unknown/foreign/stale target throws. Only one gesture may be open.",
+        "returns": "A target-specific gesture: scalar targets accept update(number); object targets accept update(patch). Commit records one undo entry; cancel restores the original state. Wrong update shapes return invalid.",
+        "example": "const gesture = layout.beginEdit(photo.width);\ngesture.update(180); gesture.update(220); gesture.commit();"
+      },
+      {
+        "name": "layout.state",
+        "signature": "layout.values \u00b7 layout.snapshot \u00b7 layout.canUndo \u00b7 layout.canRedo",
+        "description": "Inspect detached numeric geometry, serialized rules, and history flags.",
+        "arguments": "Read-only getters. The version-2 snapshot includes bounds, policies, ordered nodes, and grouped affine rules.",
+        "returns": "Mutating returned copies changes nothing. Do not treat raw ObjectReferences as transferable data; use snapshots or generated code.",
+        "example": "const box = layout.values.photo;\nconsole.log(layout.snapshot.rules);"
+      }
+    ]
+  },
+  {
+    "title": "Gesture methods",
+    "scope": "Returned by layout.beginEdit",
+    "items": [
+      {
+        "name": "gesture.update",
+        "signature": "gesture.update(patchOrNumber)",
+        "description": "Solve a preview without creating a separate history entry. Failure keeps the last accepted preview.",
+        "arguments": "Only valid before commit or cancel. Calls after closure throw.",
+        "returns": "Returns a model result. commit and cancel return accepted values.",
+        "example": "gesture.update(240);"
+      },
+      {
+        "name": "gesture.commit",
+        "signature": "gesture.commit()",
+        "description": "Close the gesture, retaining its last accepted preview as one changing transaction.",
+        "arguments": "Only valid before commit or cancel. Calls after closure throw.",
+        "returns": "Returns a model result. commit and cancel return accepted values.",
+        "example": "gesture.commit();"
+      },
+      {
+        "name": "gesture.cancel",
+        "signature": "gesture.cancel()",
+        "description": "Close the gesture and restore the state at its start without adding history.",
+        "arguments": "Only valid before commit or cancel. Calls after closure throw.",
+        "returns": "Returns a model result. commit and cancel return accepted values.",
+        "example": "gesture.cancel();"
+      }
+    ]
+  },
+  {
+    "title": "Specialized solver runners",
+    "scope": "@johnhenry/conform/extensions/geometry \u00b7 /diagram \u00b7 /physics",
+    "items": [
+      {
+        "name": "createRunner",
+        "signature": "createRunner(workerFactory)",
+        "description": "Build a cancellable latest-request-wins adapter for a custom worker. Built-in engine factories use this same lifecycle.",
+        "arguments": "A function returning a Worker. The worker receives the model and posts an outcome with a recognized status. Caller validates family-specific payloads before rendering.",
+        "returns": "Runner with run, cancel, and dispose. Each request owns a new worker; timeout resolves unknown, cancellation resolves cancelled, malformed responses resolve error. Implements Symbol.dispose for scoped using declarations. Cleanup is synchronous; native syntax support or suitable transpilation is required.",
+        "example": "using runner=createRunner(()=>new Worker(new URL(\"./custom.worker.mjs\",import.meta.url),{type:\"module\"}));\nconst result=await runner.run(model,{revision:1,timeoutMs:5000});"
+      },
+      {
+        "name": "createGeometryRunner",
+        "signature": "createGeometryRunner()",
+        "description": "Create an on-demand worker runner for packing, quadratic, or nonlinear models.",
+        "arguments": "No arguments. Model schemas and algorithm limits are explained for each family in Solver lab. Physics accepts record:true for bounded frame capture.",
+        "returns": "Returns {run,cancel,dispose}. Creating a runner does not start a worker or solver. Implements Symbol.dispose for scoped using declarations. Cleanup is synchronous; native syntax support or suitable transpilation is required.",
+        "example": "using runner = createGeometryRunner();"
+      },
+      {
+        "name": "createDiagramRunner",
+        "signature": "createDiagramRunner()",
+        "description": "Create an on-demand worker runner for ELK node/edge models.",
+        "arguments": "No arguments. Model schemas and algorithm limits are explained for each family in Solver lab. Physics accepts record:true for bounded frame capture.",
+        "returns": "Returns {run,cancel,dispose}. Creating a runner does not start a worker or solver. Implements Symbol.dispose for scoped using declarations. Cleanup is synchronous; native syntax support or suitable transpilation is required.",
+        "example": "using runner = createDiagramRunner();"
+      },
+      {
+        "name": "createPhysicsRunner",
+        "signature": "createPhysicsRunner()",
+        "description": "Create an on-demand worker runner for gravity, bodies, steps, and dt models.",
+        "arguments": "No arguments. Model schemas and algorithm limits are explained for each family in Solver lab. Physics accepts record:true for bounded frame capture.",
+        "returns": "Returns {run,cancel,dispose}. Creating a runner does not start a worker or solver. Implements Symbol.dispose for scoped using declarations. Cleanup is synchronous; native syntax support or suitable transpilation is required.",
+        "example": "using runner = createPhysicsRunner();"
+      },
+      {
+        "name": "runner.run",
+        "signature": "await runner.run(model, { revision = 0, signal?, timeoutMs = 5000 } = {})",
+        "description": "Run a submitted model in a fresh worker. A new request cancels the preceding request on this runner.",
+        "arguments": "revision: nonnegative safe integer. signal: optional AbortSignal. timeoutMs: positive, \u226460000. Physics: 1\u20133600 steps, dt \u22641/30, at most 100 bodies.",
+        "returns": "Promise of an outcome with status, revision, elapsedMs, and family-specific data. A timeout returns unknown, not infeasible. Invalid run options throw. Workers terminate after completion.",
+        "example": "const solve = async model => {\n  using runner = createGeometryRunner();\n  return await runner.run(model); // Await before scope disposal.\n};"
+      },
+      {
+        "name": "runner.cancel",
+        "signature": "runner.cancel()",
+        "description": "Cancel the active request without disposing the reusable runner.",
+        "arguments": "No arguments. Safe when no request is active.",
+        "returns": "Returns undefined. The active run resolves with cancelled.",
+        "example": "runner.cancel();"
+      },
+      {
+        "name": "runner.dispose",
+        "signature": "runner.dispose()",
+        "description": "Cancel active work and permanently close the reusable runner. This is also the implementation of Symbol.dispose.",
+        "arguments": "No arguments. Repeated disposal is safe.",
+        "returns": "Returns undefined. Later runs resolve cancelled.",
+        "example": "// For a runner retained across UI events:\nconst cleanup = () => runner.dispose(); // Call on view teardown."
+      },
+      {
+        "name": "runner[Symbol.dispose]",
+        "signature": "runner[Symbol.dispose]()",
+        "description": "Synchronous, idempotent disposal protocol method, identical to runner.dispose. using calls it on scope exit, including return and exceptions.",
+        "arguments": "No arguments. Prefer using for lexical lifetimes and explicit dispose for UI-event lifetimes.",
+        "returns": "undefined. Pending work resolves cancelled; its worker terminates and timer/abort listener are removed. Future runs resolve cancelled. await using is unnecessary.",
+        "example": "const solve = async model => {\n  using runner = createGeometryRunner();\n  return await runner.run(model);\n};"
+      }
+    ]
+  }
+];
+const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+export const referenceMarkup=()=>`<section id="reference"><h2>API reference</h2><p>Import geometry, scalar, and palette models from @johnhenry/conform. They share owned expressions, rules, atomic edits, and history. Specialized workers remain separate entry points and return promises; model calls are synchronous.</p><nav aria-label="API reference groups">${referenceGroups.map((group,i)=>`<a href="#reference-${i}">${escape(group.title)}</a>`).join(' · ')}</nav>${referenceGroups.map((group,i)=>`<div id="reference-${i}" class="reference-group"><h3>${escape(group.title)}</h3><p><code>${escape(group.scope)}</code></p>${group.items.map(item=>`<details data-api-method="${escape(item.name)}"><summary><code>${escape(item.signature)}</code></summary><p>${escape(item.description)}</p><dl><dt>Arguments and limits</dt><dd>${escape(item.arguments)}</dd><dt>Returns and failures</dt><dd>${escape(item.returns)}</dd></dl><pre><code>${escape(item.example)}</code></pre></details>`).join('')}</div>`).join('')}</section>`;

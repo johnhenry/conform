@@ -1,0 +1,33 @@
+import {createLayout,createPalette,createModel,equal,type RuleGroup} from '../model/index.mjs';
+import {equalWidth,centerOn,rightOf} from '../model/recipes.mjs';
+const layout=createLayout({bounds:{width:600,height:400},objects:{photo:{x:20,y:20,width:100,height:100}}});
+const photo=layout.object('photo');
+const group:RuleGroup=[centerOn(photo,layout.container),[equalWidth([photo,layout.container],{strength:'weak'})]];
+layout.add(group);rightOf(photo,layout.container,{gap:20,strength:'weak'});
+// @ts-expect-error Collection recipes take an array.
+equalWidth(photo,layout.container);
+// @ts-expect-error Gap belongs in the options object.
+rightOf(photo,layout.container,20);
+const scalar=layout.beginEdit('photo.width');scalar.update(120);
+// @ts-expect-error Scalar gestures reject object patches.
+scalar.update({width:120});
+const object=layout.beginEdit('photo');object.update({width:120});
+// @ts-expect-error Object gestures reject scalar updates.
+object.update(120);
+layout.beginEdit(photo).update({x:30});layout.beginEdit(photo.width).update(120);
+const palette=createPalette({colors:{brand:{lightness:.65,chroma:.08,hue:30}}});
+palette.edit('brand',{hue:70,chroma:.06});palette.edit(palette.color('brand'),{alpha:.5});
+palette.beginEdit('brand').update({hue:90});palette.beginEdit(palette.color('brand')).update({hue:90});palette.beginEdit('brand.hue').update(90);
+// @ts-expect-error A channel gesture rejects a color patch.
+palette.beginEdit('brand.hue').update({hue:90});
+// @ts-expect-error A color gesture rejects a scalar.
+palette.beginEdit('brand').update(90);
+// @ts-expect-error A color patch cannot target a scalar expression.
+palette.edit(palette.color('brand').hue,{hue:40});
+const model=createModel({values:{a:1,b:2}});model.add([[equal(model.variable('a'),model.variable('b'))]]);model.beginEdit('a').update(3);
+
+import {createGeometryRunner} from '../extensions/geometry.mjs';
+const solveScoped=async()=>{
+ using runner=createGeometryRunner();
+ return await runner.run({kind:'packing',width:100,height:100,gap:0,budget:100,items:[]});
+};

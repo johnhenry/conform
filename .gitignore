@@ -9,3 +9,7 @@
 
 /site/dist/
 /tests/fixtures/*/dist/
+
+/extensions/rust/target/
+
+/site/public/editor-burden.json

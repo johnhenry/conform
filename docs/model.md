@@ -1,0 +1,99 @@
+# Property model API
+
+Import `createLayout`, `share`, `distribute`, `equal`, `atLeast`, and `atMost` from `@johnhenry/conform`. This is the primary geometry API. It uses the JavaScript affine engine, including its dependency; it is not the earlier dependency-free graph solver.
+
+```js
+import {createLayout, share, equal} from '@johnhenry/conform';
+const original = {x:32,y:60,width:140,height:90};
+const layout = createLayout({bounds:{width:760,height:420},objects:{
+  photo:original, caption:{x:196,y:60,width:100,height:80},
+}});
+const photo = layout.object(original);
+const caption = layout.object('caption');
+layout.add(share([photo.width, caption.width]),
+  equal(caption.left, photo.right.plus(24)));
+layout.edit(photo.width, 180);
+console.log(layout.values);
+```
+
+## References and ownership
+
+`layout.object(nameOrOriginalObject)` returns x/y/width/height expressions plus left/top/right/bottom/centerX/centerY. Left/top alias x/y; other edges and centers are derived expressions. `.plus()` and `.times()` build affine expressions. References are not selectors, numbers, or DOM elements. Names and original objects both work for edits and deletion. Do not mix references from different layouts. Deleted references remain invalid if a name is reused; undo restores the old identity. `layout.container` references fixed canvas geometry; change it with `resize`.
+
+## Equality versus allocation
+
+`share([a.right,b.right,c.right])` requires all values to be equal. Cross-axis sharing is legal: `share([a.width,b.height])`. Every group has one removable ID, even when it expands into several equations.
+
+`distribute([a.width,b.width,c.width], {total:600,min:80,ratio:[2,1,1]})` requires a sum and member bounds, then prefers adjacent normalized widths to agree. The same operation works for height or other expressions. Total may reference the container. Minimum/maximum values can be scalars or arrays; maximum is optional. Default ratio is all ones. Ratios are preferences, so an active edit or stronger constraint can override them. Use `replace(handle, newDescriptor)` to change the group atomically. Failure leaves the previous group intact.
+
+## Editing policy
+
+All geometry solves together. Required rules and bounds must hold. Explicit strong, medium, and weak tiers optimize normalized weighted absolute error in that order. An edit is a strong preference, and can compete with explicit strong rules. After explicit preferences, the solver preserves sizes, then positions. It freezes each tier’s optimum before considering the next. Equal-cost solutions do not guarantee which unrelated object moves. Add required rules when a particular placement matters.
+
+`edit(object, patch)` accepts x/y/width/height together; `edit(expression, number)` also supports derived coordinates. `beginEdit(target)` provides update/commit/cancel, with one undo step per changing gesture. Ordinary mutations throw during an open gesture. Successful changing operations retain up to 100 undo entries; rejected/no-op operations do not add entries. `values` and `snapshot` are detached copies.
+
+## Failure, limits, and membership
+
+Rule constructors validate syntax and ownership immediately. Layout mutations return `{ok:false,reason,message,values}` for invalid input or conflicts; accepted geometry remains unchanged. A rejected required system may include a detached `draft` for application diagnostics. Constructors throw if no valid initial layout exists. Core does not promise a minimal conflict set; the workspace runs a time-bounded reduction of rule groups.
+
+Limits: 1–16 objects, 64 rule groups, 2–16 expressions per share/distribute group, and 2048 expanded constraints. Names match `[a-z][a-zA-Z0-9_]{0,31}`. Positive canvas dimensions are at most 10000. Default inset is 16 and minimum size is 48, both configurable. Scalars and coefficients have magnitude at most 1000000. Distribution ratios are .01–100. Required normalized residual tolerance is 1e-6.
+
+Deleting an object removes every group that references it, including an entire allocation group. Undo restores groups and identities. Model snapshots are version 2; the workspace uses a new storage key so earlier geometry policies are not silently reinterpreted.
+
+## Migration and rendering
+
+| Earlier convenience | Property model |
+| --- | --- |
+| `equalWidth(a,b)` | `share([a.width,b.width])` |
+| `equalHeight(a,b)` | `share([a.height,b.height])` |
+| `alignLeft(a,b)` | `share([a.left,b.left])` |
+| Right / bottom / center alignment | `share([a.right,b.right])`, and corresponding properties |
+| `rightOf(b,a,{gap:24})` | `equal(b.left,a.right.plus(24))` |
+| `pinX(a,80)` | `equal(a.left,80)` |
+| `shareWidth(...)` | `distribute([...widthRefs], options)` |
+
+
+The library never writes DOM styles. Render accepted `layout.values` into positioned HTML, SVG, or Canvas. CSS remains the right tool for ordinary flow and responsive layout.
+
+## Scalar variables and consistent references
+
+```js
+import {createModel, equal, sum} from '@johnhenry/conform';
+const model=createModel({values:{spacing:{small:8,large:24}},bounds:{'spacing.small':{min:0,max:20}}});
+const small=model.variable('spacing.small');
+model.add(equal(model.variable('spacing.large'),small.times(3)));
+model.edit('spacing.small',12);
+console.log(model.value(small.plus(4))); // 16
+```
+
+`variable(path)` always returns a stable owned expression. `layout.variable('photo.right')` is exactly `layout.object('photo').right`; `palette.variable('brand.hue')` is exactly `palette.color('brand').hue`. Geometry object names are identifiers, not CSS selectors. Scalar paths use up to eight nested segments; each starts lowercase and contains letters, digits, or underscores, up to 32 characters. Scalars support 1–128 numeric leaves and 64 rule groups. Variable schemas are fixed; create another scalar model to change its schema. Layout objects retain their add/delete lifecycle.
+
+All expressions provide `plus`, `minus`, `times`, and `dividedBy`; the latter two take numeric constants only. `sum(array)` accepts expressions and numbers. Mixing owners is invalid. `value(expressionOrPath)` reads accepted state. References do not observe mutations of the original input objects.
+
+Scalar and palette models use the same `add`, `remove`, `replace`, `edit`, `beginEdit`, `undo`, and `redo` lifecycle as layout. Scalar gestures accept numbers. Layout-object gestures accept box patches, and palette-color gestures accept channel patches. Scalar `values` is a detached nested object. Scalar `snapshot` is a detached diagnostic record, not yet a public persistence/import contract. Strong edits precede medium and weak preferences, then accepted-value stays. Required rules can prevent an edit from reaching its target; inspect the accepted values.
+
+## Breaking migration
+
+The root export is the unified model. Old public helper exports and the global-variable affine entry point have been removed. Rebuild useful relationships from the small vocabulary:
+
+```js
+share([photo.width,caption.width]);       // equal width
+share([photo.height,caption.height]);     // equal height
+share([photo.right,caption.right]);       // align right
+share([photo.bottom,caption.bottom]);     // align bottom
+share([photo.centerX,caption.centerX]);   // horizontal centers
+// An explicit gap, not an implicit placement helper:
+equal(caption.left,photo.right.plus(24));
+// A total budget, not equality:
+distribute([photo.width,caption.width],{total:600,min:80});
+```
+
+There are no old helper aliases. New optional [recipes](recipes.md) rebuild precise conveniences from these primitives. Historical regression fixtures remain in the checkout but are excluded from the package. Colors use the same vocabulary; see [colors](colors.md).
+
+Geometry reserves `container` for its root bounds reference; `constructor` and `prototype` are reserved in all model schemas. Names otherwise start lowercase and may contain letters, digits and underscores.
+
+## Composition and gesture signatures
+
+`add(...groups)` and `replace(handle,...groups)` accept rules and nested arrays interchangeably. A multi-rule recipe is passed directly, without spread. Flattening, validation, solving and history recording form one atomic mutation. Returned handles contain all leaf rule IDs.
+
+`beginEdit(layout.object('photo'))` and `beginEdit('photo')` produce object-patch gestures. `beginEdit(photo.width)` and `beginEdit('photo.width')` produce number gestures. TypeScript distinguishes these targets; an arbitrary string whose kind is not statically known returns a union, so resolve it to an object or variable reference first when necessary. Runtime rejects an update shape that does not match its target. Palettes follow the same color-versus-channel convention.

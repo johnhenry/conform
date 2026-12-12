@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {mkdtemp,readFile,writeFile,mkdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {chromium,firefox,webkit} from 'playwright';
+const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url)),temp=await mkdtemp(path.join(tmpdir(),'gss-consumer-'));let server;
+try{
+ const {stdout}=await run('npm',['pack','--json','--pack-destination',temp],{cwd:root});const packed=JSON.parse(stdout)[0],files=packed.files.map(f=>f.path);
+ for(const file of ['model/index.mjs','model/index.d.mts','model/scalars.mjs','model/colors.mjs','model/backend.mjs'])assert.ok(files.includes(file),file);
+ assert.ok(!files.some(f=>/^(browser|relationships|dist\/wasm|investigations|tests|site)\//.test(f)),'Retired API and demo/test trees must not ship');
+ const viteVersion=JSON.parse(await readFile(path.join(root,'node_modules/vite/package.json'),'utf8')).version;
+ await writeFile(path.join(temp,'package.json'),JSON.stringify({private:true,type:'module',dependencies:{'@johnhenry/conform':`file:./${packed.filename}`,vite:viteVersion}}));
+ await run('npm',['install','--ignore-scripts','--offline','--no-audit','--no-fund'],{cwd:temp,maxBuffer:4*1024*1024});
+ await writeFile(path.join(temp,'check.mjs'),`
+ import assert from 'node:assert/strict';
+ import {equalWidth,centerOn} from '@johnhenry/conform/recipes';
+ import * as api from '@johnhenry/conform';import * as alias from '@johnhenry/conform/model';
+ assert.deepEqual(Object.keys(api).sort(),['atLeast','atMost','createLayout','createModel','createPalette','distribute','equal','share','sum'].sort());assert.equal(api.createModel,alias.createModel);
+ for(const subpath of ['relationships','affine','compiler','vite','auto'])await assert.rejects(()=>import('@johnhenry/conform/'+subpath),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
+ const m=api.createModel({values:{a:1,b:2}});assert.ok(m.add(api.share([m.variable('a'),m.variable('b')])).ok);assert.ok(m.edit('a',5).ok);assert.equal(m.values.b,5);
+ const layout=api.createLayout({bounds:{width:600,height:400},objects:{a:{x:20,y:20,width:100,height:80},b:{x:200,y:100,width:120,height:100}}});const a=layout.object('a'),b=layout.object('b');assert.ok(layout.add(equalWidth([a,b]),centerOn(a,b)).ok);assert.equal(layout.values.a.width,layout.values.b.width);
+ `);await run(process.execPath,['check.mjs'],{cwd:temp});
+ await writeFile(path.join(temp,'vite.config.mjs'),"export default {base:'/audit/'};\n");
+ await writeFile(path.join(temp,'index.html'),'<!doctype html><meta charset="utf-8"><title>Installed Conform model</title><button id="edit">Edit</button><output id="status"></output><div id="swatch"></div><script type="module" src="./index.mjs"></script>');
+ await writeFile(path.join(temp,'index.mjs'),`
+ import {createLayout,createPalette,share,equal} from '@johnhenry/conform';
+ const a={x:32,y:60,width:140,height:90},b={x:196,y:60,width:140,height:90};
+ const layout=createLayout({bounds:{width:760,height:420},objects:{a,b}}),ar=layout.object(a),br=layout.object(b);
+ layout.add(share([ar.width,br.width]),equal(br.left,ar.right.plus(24)));
+ const palette=createPalette({colors:{brand:{lightness:.65,chroma:.08,hue:30}}});
+ document.querySelector('#swatch').style.background=palette.css('brand');
+ document.querySelector('#edit').onclick=()=>{const result=layout.edit(a,{x:100});document.querySelector('#status').textContent=JSON.stringify(result.values);};
+ globalThis.installed={layout,palette};
+ `);
+ await run(process.execPath,[path.join(temp,'node_modules/vite/bin/vite.js'),'build'],{cwd:temp,maxBuffer:4*1024*1024});
+ const {preview}=await import(pathToFileURL(path.join(temp,'node_modules/vite/dist/node/index.js')));server=await preview({root:temp,configFile:path.join(temp,'vite.config.mjs'),preview:{host:'127.0.0.1',port:0,strictPort:false}});
+ const report={tarballBytes:packed.size,unpackedBytes:packed.unpackedSize,files:files.length,browsers:{}};
+ for(const [name,type]of Object.entries({chromium,firefox,webkit})){
+  const browser=await type.launch();try{const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/audit/`);await page.waitForFunction(()=>globalThis.installed);await page.click('#edit');const values=await page.evaluate(()=>installed.layout.values);assert.equal(values.a.x,100);assert.equal(values.b.x,264);assert.match(await page.locator('#swatch').getAttribute('style'),/oklch/);assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('.wasm'))),false);assert.deepEqual(errors,[]);report.browsers[name]='passed';}finally{await browser.close();}
+ }
+ await mkdir(new URL('../test-results/',import.meta.url),{recursive:true});await writeFile(new URL('../test-results/package.json',import.meta.url),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
+}finally{if(server)await new Promise(resolve=>server.httpServer.close(resolve));await rm(temp,{recursive:true,force:true});}

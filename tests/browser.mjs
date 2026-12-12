@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, preview } from 'vite';
-import { chromium, webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const configFile = `${root}tests/fixtures/composition/vite.config.mjs`;
@@ -36,7 +36,7 @@ const assertGeometry = (values) => {
 };
 
 try {
-  for (const [name, browserType] of [['chromium', chromium], ['webkit', webkit]]) {
+  for (const [name, browserType] of [['chromium', chromium], ['firefox', firefox], ['webkit', webkit]]) {
     const browser = await browserType.launch({ headless: true });
     try {
       const page = await browser.newPage({ viewport: { width: 1100, height: 1200 }, deviceScaleFactor: 1 });
@@ -95,7 +95,7 @@ try {
           const program = await runtime.compile('@layout .test-flow { box: one(> .box); box.width == root.width / 2; }');
           globalThis.testRegistration = runtime.register(program);
           await globalThis.testRegistration.ready;
-        }, `/@fs/${root}browser/index.mjs`);
+        }, `/@fs/${root}investigations/retired-api/browser/index.mjs`);
         await page.locator('.test-flow[data-gss-ready]').waitFor();
         assert.equal(await page.locator('.test-flow .box').evaluate((box) => Math.round(box.getBoundingClientRect().width)), 200);
         await page.evaluate(() => globalThis.testRegistration());
@@ -108,7 +108,7 @@ try {
           const program = await runtime.compile('@layout .test-flow { box: one(> .missing); box.width == 200px; }');
           globalThis.testRegistration = runtime.register(program);
           await globalThis.testRegistration.ready;
-        }, `/@fs/${root}browser/index.mjs`);
+        }, `/@fs/${root}investigations/retired-api/browser/index.mjs`);
         assert.equal(await page.locator('.test-flow').getAttribute('data-gss-error'), 'BINDING_CARDINALITY');
         await page.locator('.test-flow .box').evaluate((box) => box.classList.add('missing'));
         await page.locator('.test-flow[data-gss-ready]').waitFor();
@@ -120,7 +120,7 @@ try {
           const program = await runtime.compile('@layout .test-flow { box: one(> .box); box.width == 100px; box.width == 200px; }');
           globalThis.testRegistration = runtime.register(program);
           await globalThis.testRegistration.ready;
-        }, `/@fs/${root}browser/index.mjs`);
+        }, `/@fs/${root}investigations/retired-api/browser/index.mjs`);
         assert.ok(await page.locator('.test-flow').getAttribute('data-gss-error'));
         assert.equal(await page.locator('.test-flow .box').evaluate((box) => box.style.width), '13px');
         assert.equal(await page.locator('.test-flow .box').evaluate((box) => box.style.inlineSize), '');
@@ -136,7 +136,7 @@ try {
           const program = await runtime.compile('@layout .test-flow { box: one(> .box); box.width == root.width; box.width >= 180px; }');
           globalThis.testRegistration = runtime.register(program);
           await globalThis.testRegistration.ready;
-        }, `/@fs/${root}browser/index.mjs`);
+        }, `/@fs/${root}investigations/retired-api/browser/index.mjs`);
         assert.ok(await page.locator('.test-flow').getAttribute('data-gss-error'));
         await page.evaluate(() => document.querySelector('#recovery-style').sheet.insertRule('.test-flow { width: 400px !important; }'));
         await page.locator('.test-flow[data-gss-ready]').waitFor();

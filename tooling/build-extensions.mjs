@@ -1,0 +1,10 @@
+import { spawnSync } from 'node:child_process';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+const root = new URL('../', import.meta.url);
+const run = (command,args) => { const result=spawnSync(command,args,{cwd:root,stdio:'inherit'});if(result.error)throw result.error;if(result.status!==0)throw new Error(`${command} failed`); };
+run('cargo',['build','--manifest-path','extensions/rust/Cargo.toml','--locked','--release','--target','wasm32-unknown-unknown']);
+await mkdir(new URL('dist/geometry/',root),{recursive:true});
+run('wasm-bindgen',['--target','web','--out-dir','dist/geometry','--out-name','gss_geometry','extensions/rust/target/wasm32-unknown-unknown/release/gss_geometry.wasm']);
+const wasm=await readFile(new URL('dist/geometry/gss_geometry_bg.wasm',root));
+await writeFile(new URL('dist/geometry/metrics.json',root),JSON.stringify({wasmBytes:wasm.length,wasmGzipBytes:gzipSync(wasm).length},null,2));

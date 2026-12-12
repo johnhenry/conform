@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { chromium, webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 /** Exercise computed geometry, not just CSS parser support.
  * @example node tests/css-capabilities.mjs
@@ -50,7 +50,7 @@ const probe = async page => {
   return results;
 };
 const report={};
-for(const [name,type] of [['chromium',chromium],['webkit',webkit]]){
+for(const [name,type] of [['chromium',chromium],['firefox',firefox],['webkit',webkit]]){
   const browser=await type.launch();
   try{const page=await browser.newPage({viewport:{width:800,height:600}});report[name]={version:browser.version(),...await probe(page)};console.log(name,report[name]);}
   finally{await browser.close();}

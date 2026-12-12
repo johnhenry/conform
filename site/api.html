@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conform · Property model API</title><link rel="stylesheet" href="./relationships.css"><link rel="stylesheet" href="./demo.css"></head><body data-demo-page="api"><!-- demo-shell:header --><main id="demo-main" tabindex="-1">
+<section class="hero"><div><p class="eyebrow">REFERENCES · EQUALITY · BUDGETS</p><h1>Properties first.<br>Fewer special cases.</h1><p class="lead">A property is an affine expression. Share values, distribute a total, or write an equation. One model owns the geometry; CSS owns its presentation.</p><div class="actions"><a class="button primary" href="./">Open the workspace</a><a class="button" href="#reference">Method reference</a></div></div><pre class="hero-code"><code>import { createLayout, share, equal } from "@johnhenry/conform";
+
+const layout = createLayout({
+  bounds: { width: 760, height: 420 },
+  objects: {
+    photo: { x: 32, y: 60, width: 140, height: 90 },
+    caption: { x: 196, y: 60, width: 100, height: 80 },
+  },
+});
+const photo = layout.object("photo");
+const caption = layout.object("caption");
+layout.add(
+  share([photo.width, caption.width]),
+  share([photo.centerY, caption.centerY]),
+  equal(caption.left, photo.right.plus(24)),
+);
+layout.edit(photo.width, 180);</code></pre></section>
+<section id="relationships"><div class="section-heading"><h2>One vocabulary for every edge and axis.</h2></div><p><code>layout.object(nameOrOriginalObject)</code> returns references owned by that layout. They are expressions, not numbers or DOM elements. Read numeric output from <code>layout.values</code>.</p><div class="code-grid"><pre><code>// Share dimensions:
+share([photo.width, caption.width]);
+share([photo.height, caption.height]);
+
+// Align edges even when sizes differ:
+share([photo.right, caption.right]);
+share([photo.bottom, caption.bottom]);
+
+// Cross-property equality:
+share([photo.width, caption.height]);</code></pre><div><h3>Derived properties are real expressions.</h3><p><code>right = x + width</code>, <code>bottom = y + height</code>, and <code>centerX = x + width / 2</code>. The solver can change the underlying geometry to satisfy them.</p><p>Names and original objects identify members. A deleted reference stays invalid if the same name is reused; undo restores its original identity. References from different layouts cannot be combined.</p><p>Edits are strong preferences. Explicit preference tiers precede size preservation, then position preservation. Required rules and bounds always hold. Equal-cost outcomes are not a stable tie-break contract.</p></div></div><h3>Rendering remains explicit.</h3><pre><code>const result = layout.edit(photo, { x: 80 });
+if (result.ok) {
+  const box = layout.values.photo;
+  Object.assign(photoElement.style, {
+    position: "absolute", left: `${box.x}px`, top: `${box.y}px`,
+    width: `${box.width}px`, height: `${box.height}px`,
+  });
+}</code></pre><p>The containing element uses <code>position: relative</code>. A rejected edit preserves the last accepted values. No DOM binding or selector lookup is implicit.</p></section>
+<section id="recipes"><h2>Convenient recipes, ordinary rules.</h2><p>Import names for common relationships from <code>@johnhenry/conform/recipes</code>. They compose the same primitives, with the same solving, failure recovery, and history. Resolve objects with <code>layout.object</code> first.</p><pre><code>import { equalWidth, rightOf, centerOn } from "@johnhenry/conform/recipes";
+
+layout.add(equalWidth([photo, caption], {strength: "strong"}), rightOf(caption, photo, {gap:24}));
+// Exactly share([photo.width, caption.width], {strength: "strong"}) and
+// equal(caption.left, photo.right.plus(24)).
+
+// Rule groups need no spread; add is still one atomic operation:
+layout.add(centerOn(photo, layout.container));</code></pre><p>Recipes accept the same strength and weight options as primitives. Rules are required by default. Equal dimensions and budget distribution remain different operations. The palette example below uses the <code>complementary</code> recipe.</p></section>
+<section id="allocation"><div class="section-heading"><h2>Distribute a budget on either axis.</h2><span class="pill">Same model · same history</span></div><p><code>share</code> makes values equal. <code>distribute</code> constrains their sum and bounds, then prefers a ratio. It accepts 2–16 expressions, including heights and container-relative totals. Ratio preferences yield to a strong edit.</p><div class="demo"><div class="toolbar"><label>Axis <select id="axis"><option value="width">Width</option><option value="height">Height</option></select></label><label>Total <input id="total" type="number" value="600"> px</label><label>Ratio <select id="ratio"><option value="2,1,1">2 : 1 : 1</option><option value="3,2,1">3 : 2 : 1</option><option value="1,1,1">1 : 1 : 1</option></select></label><button id="allocate">Apply budget</button><button id="panel-undo">Undo</button><button id="impossible">Try a 200px budget</button></div><div class="panel-scroll"><div id="panels"><div data-panel="left"><span>A</span><strong></strong></div><div data-panel="center"><span>B</span><strong></strong></div><div data-panel="right"><span>C</span><strong></strong></div></div></div><div class="toolbar"><label>Edit <select id="selected-panel"><option>left</option><option>center</option><option>right</option></select></label><label>Requested size <input id="requested-width" type="range" min="0" max="600" value="300"><output id="requested-label">300px</output></label><button id="request-width">Apply request</button></div><output id="panel-status" role="status"></output></div><pre><code id="allocation-code"></code></pre><p>Minimums are 80px here. Changing the axis starts a fresh example. The preview uses CSS flex flow to display the allocated sizes; this example does not constrain object positions.</p></section>
+<section id="affine"><h2>The same API for nested scalar variables.</h2><p>Use <code>createModel</code> when values are not rectangles. References belong to a model. Bounds and rules are required; edits are strong preferences. Read an expression with <code>model.value(expression)</code>.</p><pre><code>import { createModel, equal, sum } from "@johnhenry/conform";
+const model = createModel({
+  values: { left: 300, right: 300 },
+  bounds: { left: {min:80}, right: {min:80} },
+});
+model.add(equal(sum([model.variable("left"), model.variable("right")]), 600));
+model.edit("left", 400); // { left:400, right:200 }
+// Nested values work too: model.variable("spacing.large").
+// layout.variable("photo.right") === layout.object("photo").right</code></pre><button id="run-affine">Edit left to 400</button><output id="affine-status" role="status">Ready.</output></section>
+<section id="colors"><h2>Color relationships, with explicit limits.</h2><p>These are OKLCH channels, not CSS color strings. Share lightness or chroma, and connect hues using degree offsets. The solver keeps hue unwrapped; only CSS output wraps it to 0–360 degrees. A 180° offset is an OKLCH hue complement, not a guarantee of visual harmony or accessible contrast.</p><div class="toolbar"><label>Brand hue <input id="color-hue" type="number" value="70" step="10"></label><label>Chroma <input id="color-chroma" type="number" value="0.08" min="0" step="0.01"></label><button id="color-apply">Apply color patch</button><button id="color-undo">Undo</button><button id="color-invalid">Try out-of-gamut chroma</button></div><div class="palette-swatches"><figure><div data-swatch="brand" class="color-swatch"></div><figcaption>brand<code data-color-value="brand"></code></figcaption></figure><figure><div data-swatch="accent" class="color-swatch"></div><figcaption>accent<code data-color-value="accent"></code></figcaption></figure><figure><div data-swatch="muted" class="color-swatch"></div><figcaption>muted<code data-color-value="muted"></code></figcaption></figure></div><output id="color-status" role="status"></output><pre><code>import { createPalette, share } from "@johnhenry/conform";
+import { complementary } from "@johnhenry/conform/recipes";
+const palette = createPalette({ colors: {
+  brand: { lightness:.65, chroma:.08, hue:30 },
+  accent: { lightness:.65, chroma:.08, hue:210 },
+  muted: { lightness:.65, chroma:.03, hue:30 },
+}});
+const brand = palette.color("brand");
+const accent = palette.color("accent");
+const muted = palette.color("muted");
+palette.add(
+  share([brand.lightness, accent.lightness, muted.lightness]),
+  share([brand.chroma, accent.chroma]),
+  complementary(accent, brand),
+  share([brand.hue, muted.hue]),
+);
+palette.edit(brand, {hue:70, chroma:.08});
+// palette.variable("brand.hue") is the same reference.
+swatch.style.background = palette.css("accent");</code></pre><p>Default <code>gamut: "srgb"</code> rejects a candidate outside sRGB and retains the accepted state. It does not search for another in-gamut solution. <code>gamut: "css"</code> allows browser gamut mapping; displayed colors may differ from solved relationships. No clipping or contrast optimization is performed by this model.</p><p>Use CSS relative colors for one-way derivation. Use this model when several editable colors must satisfy persistent relationships and recover atomically from rejected changes.</p></section>
+<!-- api-reference --></main><script type="module" src="./api.mjs"></script><!-- demo-shell:footer --></body></html>

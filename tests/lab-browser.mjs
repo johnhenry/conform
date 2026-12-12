@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
-import { chromium, webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
 await mkdir(results, { recursive: true });
 const configFile = fileURLToPath(new URL('./fixtures/composition/vite.config.mjs', import.meta.url));
@@ -12,7 +12,7 @@ const server = process.env.GSS_TEST_PRODUCTION
 if (server.listen) await server.listen();
 const ready = async (page) => page.waitForFunction(() => globalThis.gssLab?.registration.controllers[0]?.lastSolution && !globalThis.gssLab.registration.controllers[0].lastDiagnostic && document.querySelector('.studio').hasAttribute('data-gss-ready'));
 try {
-  for (const [name, type] of [['chromium', chromium], ['webkit', webkit]]) {
+  for (const [name, type] of [['chromium', chromium], ['firefox', firefox], ['webkit', webkit]]) {
     const browser = await type.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });

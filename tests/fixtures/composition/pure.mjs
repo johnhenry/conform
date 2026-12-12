@@ -4,7 +4,7 @@ import gssSource from './pure.gss?raw';
 import cssSource from './pure-native.css?raw';
 import sharedSource from './pure-common.css?raw';
 import metrics from '../../../dist/metrics.json';
-import { compile, register } from '../../../browser/index.mjs';
+import { compile, register } from '../../../investigations/retired-api/browser/index.mjs';
 
 const $ = selector => document.querySelector(selector);
 const examples = [...document.querySelectorAll('.example')];

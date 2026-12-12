@@ -1,21 +1,42 @@
 {
-  "name": "@gss/layout",
+  "name": "@johnhenry/conform",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Rust constraint layout for browser applications",
+  "description": "JavaScript relationship models, affine constraints, and optional specialized solvers",
   "license": "MIT",
   "exports": {
     ".": {
-      "types": "./browser/index.d.ts",
-      "import": "./browser/index.mjs"
+      "types": "./model/index.d.mts",
+      "import": "./model/index.mjs"
     },
-    "./vite": "./tooling/vite.mjs",
-    "./compiler": "./tooling/compiler.mjs",
-    "./auto": "./browser/auto.mjs"
+    "./extensions": {
+      "types": "./extensions/index.d.mts",
+      "import": "./extensions/index.mjs"
+    },
+    "./extensions/geometry": {
+      "types": "./extensions/geometry.d.mts",
+      "import": "./extensions/geometry.mjs"
+    },
+    "./extensions/diagram": {
+      "types": "./extensions/diagram.d.mts",
+      "import": "./extensions/diagram.mjs"
+    },
+    "./extensions/physics": {
+      "types": "./extensions/physics.d.mts",
+      "import": "./extensions/physics.mjs"
+    },
+    "./model": {
+      "types": "./model/index.d.mts",
+      "import": "./model/index.mjs"
+    },
+    "./recipes": {
+      "types": "./model/recipes.d.mts",
+      "import": "./model/recipes.mjs"
+    }
   },
   "scripts": {
-    "build": "node tooling/build.mjs",
+    "build": "npm run build:example",
     "dev": "vite --config tooling/site.config.mjs",
     "build:example": "vite build --config tooling/site.config.mjs",
     "test": "node --test tests/*.test.mjs",
@@ -29,13 +50,65 @@
     "dev:fixtures": "vite --config tests/fixtures/composition/vite.config.mjs",
     "build:fixtures": "vite build --config tests/fixtures/composition/vite.config.mjs",
     "test:typed": "node tests/typed-browser.mjs",
-    "test:site": "node tests/site-browser.mjs"
+    "test:site": "node tests/demo-shell-browser.mjs",
+    "prepack": "node tooling/package-check.mjs",
+    "test:release": "node tests/release-browser.mjs",
+    "test:package": "node tests/package.mjs",
+    "bench:release": "node tests/release-performance.mjs",
+    "licenses": "node tooling/notices.mjs",
+    "build:extensions": "node tooling/build-extensions.mjs",
+    "test:extensions": "cargo test --manifest-path extensions/rust/Cargo.toml && node --test tests/extensions.test.mjs tests/extension-scene.test.mjs && node tests/extensions-browser.mjs",
+    "test:package:extensions": "node tests/package-extensions.mjs",
+    "test:editor": "node --test tests/editor-engines.test.mjs && node tests/editor-browser.mjs",
+    "bench:editor-depth": "node investigations/editor-depth/run.mjs && node investigations/editor-depth/browser.mjs",
+    "test:relationships": "node --test tests/relationships.test.mjs && node tests/relationships-browser.mjs",
+    "bench:affine": "node investigations/affine-backends/run.mjs",
+    "test:affine:browser": "node tests/affine-browser.mjs",
+    "test:demo-shell": "node tests/demo-shell-browser.mjs",
+    "test:model": "node --test tests/model.test.mjs tests/scalars.test.mjs",
+    "build:legacy": "node tooling/build.mjs",
+    "test:api": "node tests/relationships-browser.mjs",
+    "test:types": "tsc --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false tests/signatures.types.mts"
   },
   "devDependencies": {
+    "@dimforge/rapier2d-compat": "^0.21.0",
+    "elkjs": "^0.12.2",
     "playwright": "^1.58.0",
+    "typescript": "5.9.3",
     "vite": "^7.3.0"
   },
   "engines": {
     "node": ">=22.12"
+  },
+  "files": [
+    "model/",
+    "extensions/*.mjs",
+    "extensions/*.d.mts",
+    "dist/geometry/",
+    "docs/model.md",
+    "docs/colors.md",
+    "docs/editor.md",
+    "docs/solver-lab.md",
+    "docs/packaging.md",
+    "LICENSE",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md",
+    "tooling/package-check.mjs",
+    "docs/recipes.md"
+  ],
+  "peerDependencies": {
+    "@dimforge/rapier2d-compat": "^0.21.0",
+    "elkjs": "^0.12.2"
+  },
+  "peerDependenciesMeta": {
+    "elkjs": {
+      "optional": true
+    },
+    "@dimforge/rapier2d-compat": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@lume/kiwi": "0.4.4"
   }
 }

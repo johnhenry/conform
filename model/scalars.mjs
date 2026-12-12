@@ -1,0 +1,84 @@
+import {createBackend,normalizeRow} from './backend.mjs';
+import {read,flattenRules,readDescriptor,expression,finite} from './expressions.mjs';
+const clone=value=>structuredClone(value);
+const flatten=(value,prefix='',output={})=>{
+ if(!value||Object.getPrototypeOf(value)!==Object.prototype||!Object.keys(value).length)throw new TypeError('Use a nonempty plain object of numeric values');
+ for(const [key,item]of Object.entries(value)){
+  if(!/^[a-z][a-zA-Z0-9_]{0,31}$/.test(key)||['constructor','prototype'].includes(key))throw new TypeError('Invalid variable path segment');
+  const path=prefix?`${prefix}.${key}`:key;
+  if(path.split('.').length>8)throw new TypeError('Use at most eight path segments');
+  if(typeof item==='number')output[path]=finite(item);else flatten(item,path,output);
+ }
+ if(Object.keys(output).length>128)throw new TypeError('Use at most 128 variables');return output;
+};
+const expand=flat=>{const result={};for(const [path,value]of Object.entries(flat)){const parts=path.split('.');let target=result;for(const key of parts.slice(0,-1))target=target[key]??={};target[parts.at(-1)]=value;}return result;};
+const combine=(a,b,factor=-1)=>{const terms={...a.terms};for(const [key,n]of Object.entries(b.terms))terms[key]=(terms[key]??0)+factor*n;return {constant:a.constant+factor*b.constant,terms};};
+const scaled=(e,n)=>({constant:e.constant*n,terms:Object.fromEntries(Object.entries(e.terms).map(([k,v])=>[k,v*n]))});
+const number=n=>({constant:n,terms:{}});
+/** Create a model of owned scalar variables, including nested paths.
+ * @example const model=createModel({values:{spacing:{small:8,large:24}}});
+ * model.add(equal(model.variable('spacing.large'),model.variable('spacing.small').times(3)));
+ */
+export const createModel=options=>createScalarModel(options);
+// Domain validation runs before any mutation becomes visible, including gesture previews.
+export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject)=>{
+ const owner={},token={},refs=new Map(),past=[],future=[];
+ let state={values:flatten(values),rules:[]},sequence=0,gesture;
+ const limits=clone(bounds);
+ for(const [path,range]of Object.entries(limits)){
+  if(!Object.hasOwn(state.values,path)||!range||Object.keys(range).some(key=>!['min','max'].includes(key)))throw new TypeError('Unknown variable or invalid bounds');
+  if(range.min!==undefined)finite(range.min);if(range.max!==undefined)finite(range.max);
+  if(range.min!==undefined&&range.max!==undefined&&range.min>range.max)throw new TypeError('Minimum exceeds maximum');
+ }
+ const check=value=>{const data=read(value);if(data.owner&&data.owner!==owner)throw new TypeError('Reference belongs to another model');for(const path of Object.keys(data.terms))if(!Object.hasOwn(state.values,path))throw new TypeError('Unknown variable');return {constant:data.constant,terms:{...data.terms}};};
+ const variable=path=>{if(typeof path!=='string'||!Object.hasOwn(state.values,path))throw new TypeError('Unknown variable path');if(!refs.has(path))refs.set(path,expression({constant:0,terms:{[path]:1},refs:[{owner,token,id:path}],owner}));return refs.get(path);};
+ const serialize=rule=>{const {expressions,total,...rest}=readDescriptor(rule);return {...clone(rest),expressions:expressions.map(e=>check(expression(e))),...(total?{total:check(expression(total))}:{})};};
+ const solve=(draft,edit)=>{
+  if(draft.rules.length>64)throw new TypeError('Use at most 64 rule groups');
+  const rows=[],add=(a,b,operator='==',strength='required',weight=1)=>{rows.push(normalizeRow(combine(a,b),operator,strength,weight));};
+  for(const [path,range]of Object.entries(limits)){const e=check(variable(path));if(range.min!==undefined)add(e,number(range.min),'>=');if(range.max!==undefined)add(e,number(range.max),'<=');}
+  for(const rule of draft.rules){const e=rule.expressions;
+   if(rule.type==='share')e.slice(1).forEach(item=>add(item,e[0],'==',rule.strength,rule.weight));
+   else if(rule.type==='distribute'){
+    add(e.reduce((a,b)=>combine(a,b,1),number(0)),rule.total);
+    e.forEach((item,i)=>{add(item,number(rule.min[i]),'>=');if(rule.max)add(item,number(rule.max[i]),'<=');if(i)add(scaled(item,1/rule.ratio[i]),scaled(e[i-1],1/rule.ratio[i-1]),'==',rule.strength,rule.weight);});
+   }else add(e[0],e[1],{equal:'==',atLeast:'>=',atMost:'<='}[rule.type],rule.strength,rule.weight);
+  }
+  if(edit)for(const [expression,target]of edit)add(expression,number(target),'==','strong');
+  for(const [path,n]of Object.entries(draft.values))add(check(variable(path)),number(n),'==','value-stay');
+  const backend=createBackend({tiers:['strong','medium','weak','value-stay','stay']});let solved;
+  try{solved=backend.solve({names:Object.keys(draft.values),normalized:rows});}finally{backend.dispose();}
+  Object.values(solved).forEach(finite);
+  for(const r of rows.filter(r=>r.strength==='required')){const residual=r.constant+r.terms.reduce((v,[k,n])=>v+n*solved[k],0);if((r.operator==='=='?Math.abs(residual):r.operator==='>='?-residual:residual)>1e-6)throw Object.assign(new Error('Required constraints exceeded numerical tolerance'),{code:'conflict'});}
+  validate(expand(solved));return {...draft,values:solved};
+ };
+ const result=extra=>({ok:true,values:expand(state.values),...extra});
+ const failure=e=>({ok:false,reason:['conflict','domain'].includes(e.code)?e.code:'invalid',message:e.message,values:expand(state.values)});
+ const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
+ const remember=before=>{if(JSON.stringify(before)!==JSON.stringify(state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
+ const attempt=(change,edit,record=true)=>{const before=clone(state);try{const draft=clone(state);change(draft);state=solve(draft,edit);if(record)remember(before);return result();}catch(e){state=before;return failure(e);}};
+ const ids=handle=>{const selected=typeof handle==='string'?[handle]:handle?.ids;if(!Array.isArray(selected)||!selected.length||selected.some(id=>!state.rules.some(r=>r.id===id)))throw new TypeError('Unknown rule handle');return selected;};
+ const resolveTarget=target=>{
+  if(typeof target==='string'&&Object.hasOwn(state.values,target))return {scalar:variable(target)};
+  try{check(target);return {scalar:target};}catch(error){if(!resolveObject)throw error;return {properties:resolveObject(target)};}
+ };
+ const update=(target,value,record=true,resolved=false)=>{try{
+  const ref=resolved?target:resolveTarget(target);let edits;
+  if(ref.scalar!==undefined){if(typeof value!=='number')throw new TypeError('Scalar edits require a number');edits=[[check(ref.scalar),finite(value)]];}
+  else{
+   if(!value||Object.getPrototypeOf(value)!==Object.prototype||!Object.keys(value).length||Object.keys(value).some(key=>!Object.hasOwn(ref.properties,key)))throw new TypeError('Provide a nonempty patch of known channels');
+   edits=Object.entries(value).map(([key,n])=>[check(ref.properties[key]),finite(n)]);
+  }
+  return attempt(()=>{},edits,record);
+ }catch(e){return failure(e);}};
+ const api={variable,value:target=>{const e=check(typeof target==='string'?variable(target):target);return e.constant+Object.entries(e.terms).reduce((n,[k,c])=>n+c*state.values[k],0);},
+  get values(){return expand(state.values);},get snapshot(){return {version:1,kind:'scalars',values:expand(state.values),bounds:clone(limits),rules:clone(state.rules)};},get canUndo(){return !!past.length;},get canRedo(){return !!future.length;},
+  add:(...rules)=>{idle();try{if(!rules.length)throw new TypeError('Provide at least one rule');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>d.rules.push(...added));return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
+  remove:handle=>{idle();try{const selected=ids(handle);return attempt(d=>{d.rules=d.rules.filter(r=>!selected.includes(r.id));});}catch(e){return failure(e);}},
+  replace:(handle,...rules)=>{idle();try{const selected=ids(handle);if(!rules.length)throw new TypeError('Provide replacement rules');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>{d.rules=[...d.rules.filter(r=>!selected.includes(r.id)),...added];});return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
+  edit:(target,value)=>{idle();return update(target,value);},
+  undo:()=>{idle();if(past.length){future.push(clone(state));state=past.pop();}return result();},redo:()=>{idle();if(future.length){past.push(clone(state));state=future.pop();}return result();},
+  beginEdit:target=>{idle();const ref=resolveTarget(target);const before=clone(state),active={};gesture=active;const ensure=()=>{if(gesture!==active)throw new Error('Gesture is closed');};return {update:value=>{ensure();return update(ref,value,false,true);},commit:()=>{ensure();gesture=undefined;remember(before);return result();},cancel:()=>{ensure();gesture=undefined;state=before;return result();}};},
+ };
+ state=solve(state);return api;
+};

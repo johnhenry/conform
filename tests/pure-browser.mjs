@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
-import { chromium, webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 const configFile = fileURLToPath(new URL('./fixtures/composition/vite.config.mjs', import.meta.url));
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
 await mkdir(results, { recursive: true });
@@ -27,7 +27,7 @@ const setWidth = async (page, name, width) => {
 };
 let cases = 0;
 try {
-  for (const [name,type] of [['chromium',chromium],['webkit',webkit]]) {
+  for (const [name,type] of [['chromium',chromium],['firefox',firefox],['webkit',webkit]]) {
     const browser = await type.launch();
     try {
       const page = await browser.newPage({viewport:{width:1440,height:1000}});

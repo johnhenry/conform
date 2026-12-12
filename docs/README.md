@@ -1,31 +1,16 @@
 # Documentation
 
-Start with the repository [README](../README.md) for build prerequisites and the public demo. This is an experimental local package, not a published historical-GSS-compatible release.
+Conform uses a property model for editable geometry. CSS handles ordinary layout and presentation.
 
-## Current implementation
+- [Property model](model.md): references, sharing, distribution, equations, ownership, transactions, limits, and migration.
+- [Workspace](editor.md): forms, code, gestures, recovery, and measurements.
+- [When to use constraints](decision-guide.md): CSS and solver boundaries.
+- [Solver lab](solver-lab.md): specialized algorithms, playback, editable inputs, and actual JavaScript source.
+- [Site maintenance](site.md): routes, builds, and checks.
+- [Local installation](packaging.md): package status and setup.
 
-| Guide | Covers |
-| --- | --- |
-| [Decision guide](decision-guide.md) | When native CSS is sufficient and when a solver may justify its cost |
-| [Language](language.md) | Syntax, ownership, geometry, units, strengths, collections, and limits |
-| [CSS-first layouts](css-first.md) | Measured DOM inputs and CSS custom-property outputs |
-| [Typed values](typed-values.md) | Application inputs, signed/scalar variables, virtual rectangles, connections, and migration |
-| [Browser API](browser.md) | Vite, runtime compilation, registration, mounting, events, and cleanup |
-| [Architecture](architecture.md) | Rust model/compiler/solver, native API, Wasm, and expansion |
-| [Public site](site.md) | Relationship editor, optional worker, signal demos, recovery, and verification |
-| [Limitations](limitations.md) | Implemented behavior versus unsupported features |
+The API page contains a detailed method reference. The package is experimental, not production-certified. Only the new model and specialized solver runners are exported. Historical code and experiments are not a supported API.
 
-## Proposals and extension boundaries
+- [Colors](colors.md): OKLCH channels, complements, gamut policy, and CSS alternatives.
 
-[Configurable core recovery](recovery-design.md) is a proposal; its option names are not callable API. [Solver extensions](solver-extensions.md) separates the implemented shelf heuristic from candidate external backends, which are not integrated.
-
-## Historical regression fixtures
-
-[Constraint Lab](demo-lab.md), [Constraint Observatory](observatory.md), and [CSS comparison](pure-css.md) describe retained test fixtures, not pages in the public site. The workspace, collection workbench, and allocator comparison are documented in the CSS-first/browser guides.
-
-| Surface | Development command | Production build | Output |
-| --- | --- | --- | --- |
-| Public site | `npm run dev` (port 4173) | `npm run build:example` | `site/dist/` |
-| Regression fixtures | `npm run dev:fixtures -- --port 4180` | `npm run build:fixtures` | `tests/fixtures/composition/dist/` |
-
-Run `npm run build` first to create the native compiler, Wasm, and payload metrics. Browser tests launch their own server and require Playwright Chromium/WebKit. `npm run check` covers Rust formatting, Clippy, native tests, rustdoc, and Node tests; it does not run browser tests. Set `GSS_TEST_PRODUCTION=1` for browser suites after building their corresponding surface. `npm run test:css` probes native CSS directly and needs no site build. See [CI](../.github/workflows/ci.yml) for the full development/production matrix.
+- [Optional recipes](recipes.md): familiar geometry and color conveniences composed from primitives.

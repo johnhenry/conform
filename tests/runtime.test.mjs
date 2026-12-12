@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compile, configure, LayoutError, mount, register } from '../browser/index.mjs';
+import { compile, configure, LayoutError, mount, register } from '../investigations/retired-api/browser/index.mjs';
 
 test('register is safe during server rendering and exposes an idempotent lifecycle', async () => {
   const dispose = register({ version: 1, css: '.card { color: red }', layouts: [] });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
-import { chromium, webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 const configFile=fileURLToPath(new URL('./fixtures/composition/vite.config.mjs',import.meta.url));
 const server=process.env.GSS_TEST_PRODUCTION?await preview({configFile,preview:{host:'127.0.0.1',port:0,strictPort:false}}):await createServer({configFile,server:{host:'127.0.0.1',port:0,strictPort:false}});
 if(server.listen)await server.listen();
@@ -10,7 +10,7 @@ const url=`http://127.0.0.1:${server.httpServer.address().port}/workbench.html`;
 await mkdir(new URL('../test-results/',import.meta.url),{recursive:true});
 const settled=page=>page.waitForFunction(()=>globalThis.gssObservatory&&!gssObservatory.busy&&document.querySelector('#status').dataset.state==='active');
 try{
-  for(const [name,type] of [['chromium',chromium],['webkit',webkit]]){
+  for(const [name,type] of [['chromium',chromium],['firefox',firefox],['webkit',webkit]]){
     const browser=await type.launch();
     try{
       const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));

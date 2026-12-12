@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createServer, preview } from 'vite';
-import { chromium, webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 
 const results = fileURLToPath(new URL('../test-results/', import.meta.url));
 await mkdir(results, { recursive: true });
@@ -34,7 +34,7 @@ const waitWidths = async (page, sidebar, inspector) => page.waitForFunction(([a,
     && Math.abs(root.querySelector('.properties').getBoundingClientRect().width - b) < .1;
 }, [sidebar, inspector]);
 try {
-  for (const [name, type] of [['chromium', chromium], ['webkit', webkit]]) {
+  for (const [name, type] of [['chromium', chromium], ['firefox', firefox], ['webkit', webkit]]) {
     const browser = await type.launch();
     try {
       const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });

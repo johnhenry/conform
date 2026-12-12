@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { compileFile } from '../tooling/compiler.mjs';
 
-test('native compiler preserves CSS and emits versioned layout programs', async () => {
+test('portable compiler preserves CSS and emits versioned layout programs', async () => {
   const program = await compileFile(new URL('./fixtures/composition/composition.gss', import.meta.url).pathname);
   assert.equal(program.version, 1);
   assert.equal(program.layouts.length, 1);
@@ -14,7 +14,7 @@ test('native compiler preserves CSS and emits versioned layout programs', async 
   assert.ok(!program.css.includes('@layout'));
 });
 
-test('native compiler errors include original filename and source position', async () => {
+test('portable compiler errors include original filename and source position', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'gss-tooling-'));
   const file = path.join(dir, 'invalid.gss');
   try {
@@ -25,4 +25,11 @@ test('native compiler errors include original filename and source position', asy
       return true;
     });
   } finally { await rm(dir, { recursive: true }); }
+});
+
+// Compare the shipped compiler with the source-checkout native executable.
+test('portable and native compilation produce identical programs', async () => {
+  const file=new URL('./fixtures/composition/composition.gss',import.meta.url).pathname;
+  const binary=new URL(`../dist/bin/gss${process.platform==='win32'?'.exe':''}`,import.meta.url).pathname;
+  assert.deepEqual(await compileFile(file),await compileFile(file,{binary}));
 });

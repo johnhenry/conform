@@ -121,7 +121,7 @@ for (const id of ['priority', 'requirement']) $('#'+id).addEventListener('change
 $('#load').addEventListener('click', async () => {
   setBusy(true); const start = performance.now();
   try {
-    runtime = await import('../../../browser/index.mjs');
+    runtime = await import('../../../investigations/retired-api/browser/index.mjs');
     await runtime.compile('');
     wasm = await import('../../../dist/wasm/gss_layout.js');
     await compilePolicy();

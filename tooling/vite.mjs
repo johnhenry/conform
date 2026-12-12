@@ -3,7 +3,7 @@ import { compileFile } from './compiler.mjs';
 
 const cssSuffix = '?gss.css';
 const runtimeId = 'virtual:gss-runtime';
-const runtimePath = fileURLToPath(new URL('../browser/index.mjs', import.meta.url));
+const runtimePath = fileURLToPath(new URL('../investigations/retired-api/browser/index.mjs', import.meta.url));
 
 /**
  * Compile .gss imports and automatically register their scoped layouts.
@@ -35,7 +35,7 @@ const gss = (options = {}) => {
       return {
         code: `import ${JSON.stringify(cssId(id))};\n`
           + `import { register } from ${JSON.stringify(runtimeId)};\n`
-          + `const program = ${JSON.stringify(runtimeProgram)};\n`
+          + `const program = JSON.parse(${JSON.stringify(JSON.stringify(runtimeProgram))});\n`
           + 'const state = import.meta.hot ? import.meta.hot.data : {};\n'
           + 'const registration = register(program, { css: false });\n'
           + 'state.registration = registration;\n'

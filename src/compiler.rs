@@ -1343,6 +1343,33 @@ struct ExprInfo {
 
 /// Validate a layout received from a compiler or deserialized program.
 pub fn validate_layout(layout: &Layout) -> Result<(), Diagnostic> {
+    for binding in layout.bindings.values() {
+        // Expanded internal bindings retain their type with an empty selector.
+        let valid = match binding.kind {
+            BindingKind::One => binding.value_type.is_none() || binding.selector.is_empty(),
+            BindingKind::All | BindingKind::Optional => binding.value_type.is_none(),
+            BindingKind::Variable => {
+                binding.selector.is_empty() && binding.value_type != Some(ValueType::Rect)
+            }
+            BindingKind::Input => {
+                binding.selector.is_empty()
+                    && matches!(
+                        binding.value_type,
+                        Some(ValueType::Length | ValueType::SignedLength | ValueType::Number)
+                    )
+            }
+            BindingKind::Virtual => {
+                binding.selector.is_empty() && binding.value_type == Some(ValueType::Rect)
+            }
+        };
+        if !valid {
+            return Err(Diagnostic::new(
+                "binding_type",
+                "Binding kind, selector, and value type are incompatible.",
+                &binding.span,
+            ));
+        }
+    }
     if is_dynamic(layout) {
         let (expanded, _) = expand(layout, None)?;
         return validate_layout(&expanded);

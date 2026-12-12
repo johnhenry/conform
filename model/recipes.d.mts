@@ -1,0 +1,16 @@
+import type {Expression,Rule,Preference} from './index.mjs';
+export const equalWidth:(items:ReadonlyArray<{readonly width:Expression}>,options?:Preference)=>Rule;
+export const equalHeight:(items:ReadonlyArray<{readonly height:Expression}>,options?:Preference)=>Rule;
+export const alignLeft:(items:ReadonlyArray<{readonly left:Expression}>,options?:Preference)=>Rule;
+export const alignRight:(items:ReadonlyArray<{readonly right:Expression}>,options?:Preference)=>Rule;
+export const alignTop:(items:ReadonlyArray<{readonly top:Expression}>,options?:Preference)=>Rule;
+export const alignBottom:(items:ReadonlyArray<{readonly bottom:Expression}>,options?:Preference)=>Rule;
+export const alignCenterX:(items:ReadonlyArray<{readonly centerX:Expression}>,options?:Preference)=>Rule;
+export const alignCenterY:(items:ReadonlyArray<{readonly centerY:Expression}>,options?:Preference)=>Rule;
+export const rightOf:(item:{readonly left:Expression},anchor:{readonly right:Expression},options?:Preference&{gap?:Expression|number})=>Rule;
+export const leftOf:(item:{readonly right:Expression},anchor:{readonly left:Expression},options?:Preference&{gap?:Expression|number})=>Rule;
+export const above:(item:{readonly bottom:Expression},anchor:{readonly top:Expression},options?:Preference&{gap?:Expression|number})=>Rule;
+export const below:(item:{readonly top:Expression},anchor:{readonly bottom:Expression},options?:Preference&{gap?:Expression|number})=>Rule;
+export const equalSize:(items:ReadonlyArray<{readonly width:Expression;readonly height:Expression}>,options?:Preference)=>[Rule,Rule];
+export const centerOn:(item:{readonly centerX:Expression;readonly centerY:Expression},anchor:{readonly centerX:Expression;readonly centerY:Expression},options?:Preference)=>[Rule,Rule];
+export const complementary:(accent:{readonly hue:Expression},base:{readonly hue:Expression},options?:Preference)=>Rule;
