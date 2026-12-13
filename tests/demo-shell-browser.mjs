@@ -29,6 +29,15 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
      assert.ok(await layer.locator('.hljs-keyword').count());
     }
    }
+   for(const select of await page.locator('select').all()){
+    const style=await select.evaluate(el=>{
+     const css=getComputedStyle(el);
+     return [css.paddingRight,css.backgroundPositionX,css.appearance];
+    });
+    assert.equal(style[0],'36px');
+    assert.match(style[1],/12px/);
+    assert.equal(style[2],'none');
+   }
    const theme=await page.evaluate(()=>({background:getComputedStyle(document.documentElement).backgroundColor,font:getComputedStyle(document.documentElement).fontFamily,header:getComputedStyle(document.querySelector('.demo-header')).backgroundColor}));
    if(baseline)assert.deepEqual(theme,baseline);else baseline=theme;
    if(name==='webkit')await page.locator('.demo-skip').focus();else await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.className),'demo-skip');await page.keyboard.press('Enter');assert.equal(await page.evaluate(()=>document.activeElement.id),'demo-main');
