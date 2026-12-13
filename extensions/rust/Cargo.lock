@@ -50,6 +50,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "constrain-geometry"
+version = "0.1.0"
+dependencies = [
+ "clarabel",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "darling"
 version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -161,16 +171,6 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
-]
-
-[[package]]
-name = "gss-geometry"
-version = "0.1.0"
-dependencies = [
- "clarabel",
- "serde",
- "serde_json",
- "wasm-bindgen",
 ]
 
 [[package]]

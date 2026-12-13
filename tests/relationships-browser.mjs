@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {createServer,preview} from 'vite';
 import {chromium,firefox,webkit} from 'playwright';
 const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
-const server=process.env.GSS_TEST_PRODUCTION?await preview({configFile,preview:{port:0,strictPort:false}}):await createServer({configFile,server:{port:0,strictPort:false}});if(server.listen)await server.listen();
+const server=process.env.CONSTRAIN_TEST_PRODUCTION?await preview({configFile,preview:{port:0,strictPort:false}}):await createServer({configFile,server:{port:0,strictPort:false}});if(server.listen)await server.listen();
 const url=`http://127.0.0.1:${server.httpServer.address().port}/`;
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5);
 try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){

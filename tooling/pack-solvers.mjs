@@ -13,7 +13,7 @@ for(const [kind,peer] of [['geometry'],['diagram','elkjs'],['physics','@dimforge
   const name='@johnhenry/constrain-'+kind;
   const files=['LICENSE','THIRD_PARTY_NOTICES.md','extensions/index.mjs','extensions/index.d.mts',
    ...['.mjs','.worker.mjs','.d.mts'].map(ext=>'extensions/'+kind+ext)];
-  if(kind==='geometry')files.push('dist/geometry/gss_geometry.js','dist/geometry/gss_geometry_bg.wasm');
+  if(kind==='geometry')files.push('dist/geometry/constrain_geometry.js','dist/geometry/constrain_geometry_bg.wasm');
   for(const file of files)await cp(file,join(dir,file));
   const entry='./extensions/'+kind;
   await writeFile(join(dir,'package.json'),JSON.stringify({

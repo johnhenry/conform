@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
 const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url));
-const temp=await mkdtemp(path.join(tmpdir(),'gss-extension-consumer-'));let server;
+const temp=await mkdtemp(path.join(tmpdir(),'constrain-extension-consumer-'));let server;
 try{
  const {stdout}=await run('npm',['pack','--json','--pack-destination',temp],{cwd:root});const packed=JSON.parse(stdout)[0];
  const dependencies={'@johnhenry/constrain':`file:./${packed.filename}`};
@@ -17,7 +17,7 @@ try{
   for(const {name,filename} of parts)dependencies[name]='file:./'+filename;
  }
  for(const name of ['vite','elkjs','@dimforge/rapier2d-compat'])dependencies[name]=JSON.parse(await readFile(path.join(root,'node_modules',name,'package.json'),'utf8')).version;
- for(const file of ['extensions/geometry.worker.mjs','extensions/diagram.worker.mjs','extensions/physics.worker.mjs','extensions/index.d.mts','dist/geometry/gss_geometry_bg.wasm'])assert.ok(packed.files.some(f=>f.path===file),file);
+ for(const file of ['extensions/geometry.worker.mjs','extensions/diagram.worker.mjs','extensions/physics.worker.mjs','extensions/index.d.mts','dist/geometry/constrain_geometry_bg.wasm'])assert.ok(packed.files.some(f=>f.path===file),file);
  await writeFile(path.join(temp,'package.json'),JSON.stringify({private:true,type:'module',dependencies}));
  await writeFile(path.join(temp,'vite.config.mjs'),"export default {base:'/nested/solvers/',build:{target:'es2022'}};\n");
  await writeFile(path.join(temp,'index.html'),`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self'"><title>Packaged solver workers</title><script type="module" src="./index.mjs"></script>`);
@@ -35,7 +35,7 @@ try{
  };
  globalThis.runInstalled=async family=>{using runner=family==='diagram'?createDiagramRunner():family==='physics'?createPhysicsRunner():createGeometryRunner();return await runner.run(models[family],{revision:7,timeoutMs:30000});};
  `);
- await run('npm',['install','--ignore-scripts',...(process.env.GSS_PACKAGE_ONLINE==='1'?[]:['--prefer-offline']),'--no-audit','--no-fund'],{cwd:temp,maxBuffer:4*1024*1024});
+ await run('npm',['install','--ignore-scripts',...(process.env.CONSTRAIN_PACKAGE_ONLINE==='1'?[]:['--prefer-offline']),'--no-audit','--no-fund'],{cwd:temp,maxBuffer:4*1024*1024});
  await run(process.execPath,[path.join(temp,'node_modules/vite/bin/vite.js'),'build'],{cwd:temp,maxBuffer:4*1024*1024});
  const {preview}=await import(pathToFileURL(path.join(temp,'node_modules/vite/dist/node/index.js')));
  server=await preview({root:temp,configFile:path.join(temp,'vite.config.mjs'),preview:{host:'127.0.0.1',port:0,strictPort:false,headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self'"}}});

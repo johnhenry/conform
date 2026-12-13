@@ -12,7 +12,7 @@ The Start page explains owned property references, share/equation descriptors, a
 
 In the [timeline](https://johnhenry.github.io/constrain/#timeline), drag the blue cut or focus it and use the arrow keys. Locking the total keeps the sequence at 12 seconds. Unlocking pins the current length of clip B instead. The cut control spans 1–11 seconds in both modes. The playhead switches from Earthrise to Mars at the cut. Before cut and At cut compare the last tenth of a second of A with the first frame of B. Both clips simulate pans across still images. No video file or decoder is needed.
 
-The local asset [earthrise.jpg](../site/earthrise.jpg) is [Earthrise by William Anders, Apollo 8, NASA](https://science.nasa.gov/resource/image-earthrise/). Clip B uses [mars.jpg](../site/mars.jpg), a [Viking mosaic from NASA](https://science.nasa.gov/photojournal/global-color-views-of-mars/). The page renders the crop overlay and pans in CSS.
+The local asset [earthrise.jpg](https://github.com/johnhenry/constrain/blob/main/site/earthrise.jpg) is [Earthrise by William Anders, Apollo 8, NASA](https://science.nasa.gov/resource/image-earthrise/). Clip B uses [mars.jpg](https://github.com/johnhenry/constrain/blob/main/site/mars.jpg), a [Viking mosaic from NASA](https://science.nasa.gov/photojournal/global-color-views-of-mars/). The page renders the crop overlay and pans in CSS.
 
 ## Commands
 
@@ -23,7 +23,7 @@ The local asset [earthrise.jpg](../site/earthrise.jpg) is [Earthrise by William 
 - `npm run test:editor`: checks the editing workflow and replay.
 - `npm run test:extensions`: checks specialized algorithms and their previews; requires prepared extension assets.
 
-Set `GSS_TEST_PRODUCTION=1` after building to test production output. CI runs both development and production checks. The default site build does not compile source-language stylesheets or include the former studio runtime.
+Set `CONSTRAIN_TEST_PRODUCTION=1` after building to test production output. CI runs both development and production checks. Run `npm run test:browser` for all four current demo suites. After building extensions and the site, `npm run check:branding` checks source files, built assets and the npm package contents. The original MIT attribution and the previous workspace storage key are preserved.
 
 The API page includes a static method reference generated from `tooling/api-reference.mjs`, covering property-model, scalar-affine, and specialized runner APIs. Entries include signatures, arguments, limits, results, and failure behavior. Each entry links to its example on Start. The reference is readable without JavaScript. Solver lab exposes adapter/worker source on demand alongside each call example.
 

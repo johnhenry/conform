@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {createServer,preview} from 'vite';
 import {chromium,firefox,webkit} from 'playwright';
 const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
-const server=process.env.GSS_TEST_PRODUCTION?await preview({configFile,preview:{port:0,strictPort:false}}):await createServer({configFile,server:{port:0,strictPort:false}});if(server.listen)await server.listen();
+const server=process.env.CONSTRAIN_TEST_PRODUCTION?await preview({configFile,preview:{port:0,strictPort:false}}):await createServer({configFile,server:{port:0,strictPort:false}});if(server.listen)await server.listen();
 const url=`http://127.0.0.1:${server.httpServer.address().port}/workspace.html`;
 const settled=page=>page.waitForFunction(()=>globalThis.workflow&&!workflow.pending);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<.05,`${a} != ${b}`);
@@ -40,8 +40,37 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  assert.equal(await page.innerText('.js-editor .hljs-comment'),'// comment');
  await page.fill('#design-code','while(true){}');await page.click('#apply-code');await page.click('#refresh-code');
  assert.match(await page.innerText('#code-status'),/matches/);
- await page.evaluate(saved=>localStorage.setItem('gss-affine-workspace-v2',JSON.stringify(saved)),persisted);
+ const previous='gss-affine-workspace-v2',current='constrain-workspace-v2';
+ const seed=async()=>page.evaluate(({previous,current,persisted})=>{
+  localStorage.setItem(previous,JSON.stringify(persisted));
+  localStorage.removeItem(current);
+ },{previous,current,persisted});
+ const readSaved=key=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+ await page.evaluate(({previous,current})=>{
+  localStorage.removeItem(current);
+  localStorage.setItem(previous,'{"version":2,"nodes":[]}');
+ },{previous,current});
  await page.reload();await settled(page);
+ assert.deepEqual(await page.evaluate(()=>workflow.model),initial);
+ assert.deepEqual(await readSaved(previous),{version:2,nodes:[]});
+ await seed();
+ await page.addInitScript(()=>{
+  if(sessionStorage.getItem('deny-write')==='yes'){
+   Storage.prototype.setItem=()=>{throw new DOMException('Full','QuotaExceededError');};
+  }
+ });
+ await page.evaluate(()=>sessionStorage.setItem('deny-write','yes'));
+ await page.reload();await settled(page);
+ assert.deepEqual(await page.evaluate(()=>workflow.model),persisted);
+ assert.deepEqual(await readSaved(previous),persisted);
+ assert.equal(await readSaved(current),null);
+ await page.evaluate(()=>sessionStorage.removeItem('deny-write'));
+ await page.reload();await settled(page);
+ assert.deepEqual(await readSaved(current),persisted);
+ assert.equal(await readSaved(previous),null);
+ await page.evaluate(({previous,initial})=>localStorage.setItem(previous,JSON.stringify(initial)),{previous,initial});
+ await page.reload();await settled(page);
+ assert.deepEqual(await page.evaluate(()=>workflow.model),persisted);
  const source=await page.locator('#design-code').inputValue();await page.locator('#design-code').fill(source+'\nlayout.edit(refs.a.width, 160);');await page.click('#apply-code');await page.waitForFunction(()=>document.querySelector('#code-status').textContent.startsWith('Code applied'));near((await page.evaluate(()=>workflow.model)).nodes[0].width,160);await page.click('#undo');
  const recipeSource=source.replaceAll('@johnhenry/constrain/model','@johnhenry/constrain')+'\nimport { equalSize as matchSize } from "@johnhenry/constrain/recipes";\nlayout.add(matchSize([refs.a, refs.c]));';
  await page.locator('#design-code').fill(recipeSource);await page.click('#apply-code');await page.waitForFunction(()=>document.querySelector('#code-status').textContent.startsWith('Code applied'));const matched=await page.evaluate(()=>workflow.model);near(matched.nodes[0].width,matched.nodes[2].width);near(matched.nodes[0].height,matched.nodes[2].height);await page.click('#undo');assert.deepEqual(await page.evaluate(()=>workflow.model),persisted);

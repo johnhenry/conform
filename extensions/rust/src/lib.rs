@@ -1,4 +1,4 @@
-//! Optional geometry algorithms. No DOM access and no changes to GSS priority semantics.
+//! Optional geometry algorithms. These run independently of the editable model solver.
 use clarabel::{algebra::CscMatrix, solver::*};
 use serde::Deserialize;
 use serde_json::{Value, json};

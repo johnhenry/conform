@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {createServer,preview} from 'vite';
 import {chromium,firefox,webkit} from 'playwright';
 const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
-const server=process.env.GSS_TEST_PRODUCTION?await preview({configFile,preview:{host:'127.0.0.1',port:0,strictPort:false}}):await createServer({configFile,server:{host:'127.0.0.1',port:0,strictPort:false}});if(server.listen)await server.listen();
+const server=process.env.CONSTRAIN_TEST_PRODUCTION?await preview({configFile,preview:{host:'127.0.0.1',port:0,strictPort:false}}):await createServer({configFile,server:{host:'127.0.0.1',port:0,strictPort:false}});if(server.listen)await server.listen();
 const base=`http://127.0.0.1:${server.httpServer.address().port}`;
 const pages=[['/','Start'],['/workspace.html','Workspace'],['/extensions.html','Solver lab'],['/api.html','API']];
 await mkdir(new URL('../test-results/',import.meta.url),{recursive:true});

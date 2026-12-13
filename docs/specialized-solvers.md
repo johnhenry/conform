@@ -42,7 +42,7 @@ try {
 } finally { runner.dispose(); }
 ```
 
-- `direction?` defaults to `RIGHT` and also accepts `LEFT`, `UP` or `DOWN`. Supply 1–200 nodes with positive dimensions up to 10,000 and 0–500 edges referencing existing node IDs. IDs must be nonempty strings unique across both lists. `__gss_graph_root__` is reserved. Bad endpoints yield `invalid-model`.
+- `direction?` defaults to `RIGHT` and also accepts `LEFT`, `UP` or `DOWN`. Supply 1–200 nodes with positive dimensions up to 10,000 and 0–500 edges referencing existing node IDs. IDs must be nonempty strings unique across both lists. `__constrain_graph_root__` is reserved. Bad endpoints yield `invalid-model`.
 - `graph` has `width`, `height`, `children: {id,x,y,width,height}[]` and `edges: {id,sections?}[]`. Each section has `startPoint`, optional `bendPoints[]` and `endPoint`, each point shaped `{x,y}`. Draw these in order. Handle missing sections explicitly.
 
 ## Quadratic preferences

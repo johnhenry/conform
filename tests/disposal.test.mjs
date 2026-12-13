@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createRunner} from '../extensions/index.mjs';
-const directory=await mkdtemp(join(tmpdir(),'gss-using-'));
+const directory=await mkdtemp(join(tmpdir(),'constrain-using-'));
 after(()=>rm(directory,{recursive:true,force:true}));
 await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../node_modules/typescript/bin/tsc',import.meta.url)),'--module','NodeNext','--moduleResolution','NodeNext','--target','ES2022','--strict','--rootDir','tests','--outDir',directory,'tests/disposal.fixture.mts'],{cwd:fileURLToPath(new URL('../',import.meta.url))});
 const scoped=await import(pathToFileURL(join(directory,'disposal.fixture.mjs')));

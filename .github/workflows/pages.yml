@@ -35,6 +35,7 @@ jobs:
       - run: npm ci
       - run: npm run build:extensions
       - run: npm run build:example -- --base=/constrain/
+      - run: npm run check:branding
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/dist

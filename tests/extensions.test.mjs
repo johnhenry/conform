@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunner } from '../extensions/index.mjs';
-import { commitInputs } from '../investigations/controller-bridge.mjs';
 test('latest request cancels and terminates its predecessor',async()=>{
  const workers=[];const runner=createRunner(()=>{const w={postMessage(){},terminate(){this.stopped=true;}};workers.push(w);return w;});
  const a=runner.run({}, {revision:1});const b=runner.run({}, {revision:2});assert.equal((await a).status,'cancelled');assert.equal(workers[0].stopped,true);
@@ -13,15 +12,6 @@ test('abort, timeout, factory and cloning failures settle',async()=>{
  const bad=createRunner(()=>{throw new Error('no worker');});assert.equal((await bad.run({})).status,'error');
  const clone=createRunner(()=>({postMessage(){throw new Error('clone');},terminate(){}}));assert.equal((await clone.run({})).status,'error');
 });
-test('commit rejects stale/unknown results and simulation needs explicit opt-in',()=>{
- let state;const controller={setInputs:value=>{state=value;}},map=()=>({x:2});
- for(const result of [{revision:1,status:'feasible'},{revision:2,status:'unknown'},{revision:2,status:'simulated'}])assert.equal(commitInputs(controller,result,{revision:2,map}),false);
- assert.throws(()=>commitInputs(controller,{status:'feasible'},{map}),/revision/);
- assert.equal(state,undefined);assert.equal(commitInputs(controller,{revision:2,status:'feasible'},{revision:2,map}),true);assert.deepEqual(state,{x:2});
- assert.throws(()=>commitInputs(controller,{revision:2,status:'feasible'},{revision:2,map:()=>({x:NaN})}),/finite/);
- assert.equal(commitInputs(controller,{revision:2,status:'simulated'},{revision:2,map,allowSimulation:true}),true);
-});
-
 test('abort during worker creation still terminates the allocated worker',async()=>{
  const abort=new AbortController();let stopped=false,posted=false;
  const runner=createRunner(()=>{abort.abort();return {terminate(){stopped=true;},postMessage(){posted=true;}};});

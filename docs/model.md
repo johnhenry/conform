@@ -100,7 +100,7 @@ equal(caption.left,photo.right.plus(24));
 distribute([photo.width,caption.width],{total:600,min:80});
 ```
 
-There are no old helper aliases. New optional [recipes](recipes.md) rebuild precise conveniences from these primitives. Historical regression fixtures remain in the checkout but are excluded from the package. Colors use the same vocabulary; see [colors](colors.md).
+There are no old helper aliases. New optional [recipes](recipes.md) rebuild precise conveniences from these primitives. Colors use the same vocabulary; see [colors](colors.md).
 
 Geometry reserves `container` for its root bounds reference; `constructor` and `prototype` are reserved in all model schemas. Names otherwise start lowercase and may contain letters, digits and underscores.
 

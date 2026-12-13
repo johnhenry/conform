@@ -15,3 +15,5 @@ Runner objects support `[Symbol.dispose]()` as well as explicit `dispose()`. Nat
 Run `npm run build:extensions` then `npm run pack:solvers` to generate private tarballs under `dist/packages/`. Install the desired .tgz file in a worker-capable bundler project. Use the same runner API with `@johnhenry/constrain-geometry`, `@johnhenry/constrain-diagram` or `@johnhenry/constrain-physics` as the import path. Each contains the shared runner and its own worker. Geometry includes the compiled module. Diagram pulls in ELK and physics pulls in Rapier. None requires the core. The combined package retains its original subpaths for compatibility.
 
 Run `CONSTRAIN_STANDALONE=1 npm run test:package:extensions` to exercise all five problem families from these tarballs in a nested-path consumer.
+
+The geometry build produces `constrain_geometry.js` and `constrain_geometry_bg.wasm` under `dist/geometry/`. The package file list includes only current geometry outputs and metrics. Use `CONSTRAIN_PACKAGE_ONLINE=1` to allow the extension consumer test to use normal registry caching instead of preferring offline installs.

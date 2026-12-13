@@ -11,3 +11,7 @@ Edits are strong preferences; explicit preference tiers precede size preservatio
 The code editor evaluates trusted JavaScript in a worker with a two-second limit. Create `layout` using named imports from `@johnhenry/constrain/model`. Syntax errors, rejected API operations, exceptions, and timeouts retain accepted output. Form changes preserve unapplied drafts; Use current design replaces the draft. Concurrent changes invalidate pending code results. Code drafts are not persisted; the accepted model is. Worker execution is not a security sandbox.
 
 Replay runs nine requirement changes plus repeated edits, then restores the design. Timings distinguish worker execution, input-to-DOM, and next-frame opportunity; none is actual painted-frame latency. Measurements are not a claim that generic affine solving beats specialized arithmetic.
+
+## Workspace storage
+
+The workspace saves accepted designs under `constrain-workspace-v2`. On load it prefers the current valid design. If only an older valid design is available, the workspace validates the geometry and rules, saves a copy under the new key and then removes the old entry. If writing fails, the design remains available in memory and the original stays in storage for a later retry.

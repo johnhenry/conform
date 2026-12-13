@@ -6,12 +6,33 @@ import {fromSnapshot} from '../../model/layout.mjs';
 import {runCode} from './code-client.mjs';
 import {designCode, presetModel} from './presentation.mjs';
 const $=selector=>document.querySelector(selector);
-const storageKey='gss-affine-workspace-v2';
+const storageKey='constrain-workspace-v2';
+const previousKey='gss-affine-workspace-v2';
 let model=initialModel(),selected='a',client=createClient();
 let history=[],future=[],revision=0,pending=false,rejected,gesture,frame,comparing=false,lastMetrics;
 const metrics=[];
 let codeDirty=false,codeTask;
-try{const stored=JSON.parse(localStorage.getItem(storageKey));if(stored){validate(stored);verify(stored,stored.nodes);model=stored;selected=model.nodes[0].id;}}catch{}
+// Restore before migrating so failed writes cannot lose the accepted design.
+for(const key of [storageKey,previousKey]){
+ try{
+  const raw=localStorage.getItem(key);
+  if(raw===null)continue;
+  const stored=JSON.parse(raw);
+  validate(stored);
+  verify(stored,stored.nodes);
+  model=stored;
+  selected=model.nodes[0].id;
+ }catch{continue;}
+ if(key===previousKey){
+  try{
+   localStorage.setItem(storageKey,JSON.stringify(model));
+   localStorage.removeItem(previousKey);
+  }catch{
+   $('#saved').textContent='Previous design loaded. Local migration unavailable.';
+  }
+ }
+ break;
+}
 const save=()=>{try{localStorage.setItem(storageKey,JSON.stringify(model));$('#saved').textContent='Accepted design saved locally';}catch{$('#saved').textContent='Local storage unavailable; current session only';}};
 const status=(state,message)=>{$('#status').dataset.state=state;$('#status').textContent=message;};
 const select=id=>{selected=id;for(const card of $('#canvas').querySelectorAll('.card'))card.classList.toggle('selected',card.dataset.id===id);};

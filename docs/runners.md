@@ -46,7 +46,7 @@ export const createPreview = (validate, draw, report) => {
 };
 ```
 
-Supply callbacks that check each rectangle against the submitted bounds and gaps, draw accepted placements and explain failures. See [the demo validator](../site/scene-model.mjs). Revisions guard against already-resolved results whose callbacks have yet to run. They are caller labels, not an ordering policy.
+Supply callbacks that check each rectangle against the submitted bounds and gaps, draw accepted placements and explain failures. See [the demo validator](https://github.com/johnhenry/constrain/blob/main/site/scene-model.mjs). Revisions guard against already-resolved results whose callbacks have yet to run. They are caller labels, not an ordering policy.
 
 ## Contract
 

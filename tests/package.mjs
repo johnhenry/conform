@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {chromium,firefox,webkit} from 'playwright';
-const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url)),temp=await mkdtemp(path.join(tmpdir(),'gss-consumer-'));let server;
+const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url)),temp=await mkdtemp(path.join(tmpdir(),'constrain-consumer-'));let server;
 try{
  const {stdout}=await run('npm',['pack','--json','--pack-destination',temp],{cwd:root});const packed=JSON.parse(stdout)[0],files=packed.files.map(f=>f.path);
  for(const file of ['model/index.mjs','model/index.d.mts','model/scalars.mjs','model/colors.mjs','model/backend.mjs'])assert.ok(files.includes(file),file);
@@ -15,8 +15,18 @@ try{
  const viteVersion=JSON.parse(await readFile(path.join(root,'node_modules/vite/package.json'),'utf8')).version;
  await writeFile(path.join(temp,'package.json'),JSON.stringify({private:true,type:'module',dependencies:{'@johnhenry/constrain':`file:./${packed.filename}`,vite:viteVersion}}));
  await run('npm',['install','--ignore-scripts','--prefer-offline','--no-audit','--no-fund'],{cwd:temp,maxBuffer:4*1024*1024});
+ // Check relative documentation links in the installed package.
+ const installed=path.join(temp,'node_modules/@johnhenry/constrain');
+ for(const file of files.filter(name=>name==='README.md'||name.startsWith('docs/'))){
+  const text=await readFile(path.join(installed,file),'utf8');
+  for(const [,href] of text.matchAll(/\]\(([^)]+)\)/g)){
+   if(/^(?:[a-z]+:|#)/i.test(href))continue;
+   const target=path.posix.join(path.posix.dirname(file),href.split('#')[0]);
+   assert.ok(files.includes(target),file+' links to missing '+target);
+  }
+ }
  // Compile the published guide against the installed tarball, outside this checkout.
- const guide=await readFile(path.join(root,'docs/typescript.md'),'utf8');
+ const guide=await readFile(path.join(installed,'docs/typescript.md'),'utf8');
  const examples=[...guide.matchAll(/```ts\n([\s\S]*?)```/g)];
  assert.ok(examples.length>=4);
  const paths=await Promise.all(examples.map(async ([,code],i)=>{

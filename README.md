@@ -316,11 +316,10 @@ Open [the local workspace](http://127.0.0.1:4173/workspace.html). The [Start pag
 npm test
 npm run test:types
 npx playwright install chromium firefox webkit
+npm run build:extensions
 npm run build
-GSS_TEST_PRODUCTION=1 npm run test:demo-shell
-GSS_TEST_PRODUCTION=1 npm run test:editor
-GSS_TEST_PRODUCTION=1 npm run test:api
-GSS_TEST_PRODUCTION=1 npm run test:extensions
+npm run check:branding
+CONSTRAIN_TEST_PRODUCTION=1 npm run test:browser
 ```
 
 [Full API reference](https://johnhenry.github.io/constrain/api.html#reference) · [Documentation index](https://github.com/johnhenry/constrain/blob/main/docs/README.md) · [MIT license](LICENSE)
