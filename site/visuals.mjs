@@ -72,9 +72,10 @@ const end=cancel=>{
 setRatio();
 frame.onpointerdown=e=>{
  if(drag||e.button!==0)return;
+ e.preventDefault();
  frame.focus({preventScroll:true});
  begin(e.target.dataset.corner||'',e.clientX,e.clientY);
- if(drag){drag.id=e.pointerId;frame.setPointerCapture(e.pointerId);}
+ if(drag){drag.id=e.pointerId;e.target.setPointerCapture(e.pointerId);}
 };
 const moveCrop=e=>{
  if(drag?.id!==e.pointerId)return;

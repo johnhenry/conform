@@ -1,7 +1,7 @@
 .crop-stage,.type-stage{position:relative;align-self:center;overflow:hidden;border-radius:10px;margin:10px auto;background:#e6ecf3}
 .crop-stage{width:min(100%,310px);aspect-ratio:1}
 .crop-stage img{width:100%;height:100%;display:block}
-#crop-box{position:absolute;cursor:move;touch-action:none;box-shadow:0 0 0 600px #14203499,inset 0 0 0 2px white;background:linear-gradient(90deg,transparent 33%,#ffffff55 33% 33.5%,transparent 33.5% 66%,#ffffff55 66% 66.5%,transparent 66.5%),linear-gradient(transparent 33%,#ffffff55 33% 33.5%,transparent 33.5% 66%,#ffffff55 66% 66.5%,transparent 66.5%)}
+#crop-box{position:absolute;cursor:move;user-select:none;touch-action:none;box-shadow:0 0 0 600px #14203499,inset 0 0 0 2px white;background:linear-gradient(90deg,transparent 33%,#ffffff55 33% 33.5%,transparent 33.5% 66%,#ffffff55 66% 66.5%,transparent 66.5%),linear-gradient(transparent 33%,#ffffff55 33% 33.5%,transparent 33.5% 66%,#ffffff55 66% 66.5%,transparent 66.5%)}
 #crop-box i{position:absolute;width:28px;height:28px;display:grid;place-items:center;cursor:nwse-resize}
 #crop-box i::before{content:"";background:var(--blue);border:2px solid white;width:12px;height:12px;border-radius:4px}
 #crop-box [data-corner^=n]{top:-9px}
