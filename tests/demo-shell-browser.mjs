@@ -71,15 +71,23 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   assert.match(await page.innerText('#funds'),/50%/);
   await page.locator('#contradiction').click();
   assert.match(await page.locator('#decision').innerText(),/retained/);
-  assert.equal(await page.locator('#examples article').count(),6);
-  for(const [title,minima] of [['Video trim',[0,1,1]],['Image crop',[160,90]],['Responsive type',[320,24]]]){
-   const sliders=page.locator('#cards article').filter({hasText:title}).locator('input');
-   for(const [index,min] of minima.entries()){
-    const slider=sliders.nth(index);
-    await slider.press('Home');
-    assert.equal(await slider.getAttribute('min'),String(min));
-    assert.equal(Number(await slider.inputValue()),min);
-   }
+  assert.equal(await page.locator('#examples article').count(),2);
+  const stages=page.locator('#envelope input');
+  await stages.first().fill('400');
+  const durations=await stages.evaluateAll(inputs=>inputs.map(input=>input.valueAsNumber));
+  assert.equal(durations.reduce((a,b)=>a+b),1000);
+  assert.equal(await page.locator('#envelope circle').first().getAttribute('cx'),'160');
+  await stages.last().press('End');
+  assert.equal(await page.locator('#envelope circle').last().getAttribute('cx'),'0');
+  await page.locator('#tokens input').last().fill('72');
+  assert.deepEqual(await page.locator('#tokens input').evaluateAll(inputs=>inputs.map(input=>input.valueAsNumber)),[12,36,72]);
+  assert.deepEqual(await page.locator('.spacing-sample').evaluate(el=>{
+   const css=getComputedStyle(el);
+   return [css.padding,css.gap,getComputedStyle(el.firstElementChild,'::after').width];
+  }),['72px','36px','12px']);
+  for(const id of ['tokens','envelope']){
+   await page.locator('#'+id+' summary').click();
+   assert.ok(await page.locator('#'+id+' pre .hljs-keyword').count());
   }
   await page.goto(base+'/api.html#method-expression-times');
   await page.locator('#method-expression-times a').click();

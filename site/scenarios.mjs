@@ -13,15 +13,6 @@ export const funds = () => {
   return model;
 };
 
-export const timeline = () => {
-  const model = constrain({ start: 5, end: 20, duration: 15 }, {
-    bounds: { start: { min: 0 }, end: { max: 60 }, duration: { min: 1 } }
-  });
-  const { start, end, duration } = model.refs;
-  model.add(equal(duration, end.minus(start)));
-  return model;
-};
-
 export const envelope = () => {
   const model = constrain({ attack: 100, hold: 600, release: 300 });
   const { attack, hold, release } = model.refs;
@@ -30,34 +21,9 @@ export const envelope = () => {
   return model;
 };
 
-export const crop = () => {
-  const model = constrain({ width: 640, height: 360 }, {
-    bounds: { width: { min: 160, max: 1280 } }
-  });
-  const { width, height } = model.refs;
-  model.add(equal(height, width.times(9).dividedBy(16)));
-  return model;
-};
-
-export const typography = () => {
-  const model = constrain({ viewport: 800, heading: 36 }, {
-    bounds: { viewport: { min: 320, max: 1600 } }
-  });
-  const { viewport, heading } = model.refs;
-  model.add(equal(heading, viewport.dividedBy(40).plus(16)));
-  return model;
-};
-
 export const tokens = () => {
-  const model = constrain({ unit: 4, gap: 12, padding: 24 });
+  const model = constrain({ unit: 8, gap: 24, padding: 48 });
   const { unit, gap, padding } = model.refs;
   model.add(equal(gap, unit.times(3)), equal(padding, gap.times(2)));
-  return model;
-};
-
-export const pricing = () => {
-  const model = constrain({ net: 100, tax: 20, gross: 120 });
-  const { net, tax, gross } = model.refs;
-  model.add(equal(tax, net.times(0.2)), equal(gross, net.plus(tax)));
   return model;
 };

@@ -27,15 +27,16 @@ for(const key of Object.keys(temperature.refs)){
  field.onblur=()=>{field.value=round(temperature.values[key]);render(temperature.values);};
 }
 
-const code=name=>"import { constrain, equal, atLeast, total, prefer } from '@johnhenry/constrain';\n\n"+
+const imports={funds:'constrain, atLeast, total, prefer, equal',envelope:'constrain, atLeast, total',tokens:'constrain, equal'};
+const code=name=>"import { "+imports[name]+" } from '@johnhenry/constrain';\n\n"+
  source.split('export const '+name+' = () => {')[1].split('  return model;')[0].trim().replaceAll('\n  ','\n');
-const controls=(name,root,maxima,unit,minima=[])=>{
+const controls=(name,root,maxima,unit)=>{
  const model=examples[name]();
  model.clearHistory();
  const fields=Object.keys(model.refs).map((key,i)=>{
   const label=document.createElement('label'),number=document.createElement('span'),input=document.createElement('input');
-  label.append(number,key,input);root.append(label);
-  input.type='range';input.min=minima[i]??0;input.max=maxima[i];input.step='any';
+  number.ariaHidden="true";label.append(number,key,input);root.append(label);
+  input.type='range';input.min=0;input.max=maxima[i];input.step='any';
   let gesture;
   input.oninput=()=>{
    gesture??=model.beginEdit(key);
@@ -53,7 +54,7 @@ const controls=(name,root,maxima,unit,minima=[])=>{
    gesture.commit();gesture=undefined;
    if(name==='funds')byId('undo').disabled=!model.canUndo;
   };
-  return values=>{input.value=values[key];number.textContent=round(values[key])+unit;};
+  return values=>{input.value=values[key];number.textContent=round(values[key])+unit;input.setAttribute('aria-valuetext',number.textContent);};
  });
  const draw=values=>fields.forEach(update=>update(values));
  draw(model.values);model.subscribe(draw);return model;
@@ -69,20 +70,29 @@ byId('undo').onclick=()=>{
  const available=funds.canUndo;
  funds.undo();byId('undo').disabled=!funds.canUndo;byId('decision').textContent=available?'Restored the previous edit.':'No earlier edits.';
 };
-for(const [name,title,hint,maxima,unit,minima] of [
- ['timeline','Video trim','Fit the clip inside one minute. Leave at least one second.',[59,60,60],' s',[0,1,1]],
- ['envelope','Audio envelope','Divide a one-second sound into attack, hold and release.',[1000,1000,1000],' ms'],
- ['crop','Image crop','Resize either dimension of a 16∶9 crop.',[1280,720],' px',[160,90]],
- ['typography','Responsive type','Pick a heading size to find the matching preview width.',[1600,56],' px',[320,24]],
- ['tokens','Spacing tokens','Change padding to infer the base unit and gap.',[16,48,96],' px'],
- ['pricing','Price calculator','Work backwards from a total including 20% tax. Floating-point illustration only.',[200,40,240],'']
-]){
- const card=document.createElement('article');
- card.innerHTML='<h3></h3><p></p><div></div><details><summary>View model</summary><pre></pre></details>';
- card.querySelector('h3').textContent=title;card.querySelector('p').textContent=hint;
- controls(name,card.querySelector('div'),maxima,unit,minima);
- card.querySelector('pre').textContent=code(name);byId('cards').append(card);
-}
+const preview=(name,maxima,unit,render)=>{
+ const card=byId(name);
+ const model=controls(name,card.querySelector('.sliders'),maxima,unit);
+ card.querySelector('pre').textContent=code(name);
+ render(model.values);
+ model.subscribe(render);
+};
+
+const chart=byId('envelope').querySelector('svg');
+preview('envelope',[1000,1000,1000],' ms',({attack,hold})=>{
+ const peak=attack*0.4,fade=(attack+hold)*0.4;
+ const points=`0,110 ${peak},10 ${fade},10 400,110`;
+ chart.querySelector('polygon').setAttribute('points',points);
+ chart.querySelector('polyline').setAttribute('points',points);
+ chart.querySelectorAll('circle').forEach((dot,i)=>dot.setAttribute('cx',i?fade:peak));
+});
+
+const sample=byId('tokens').querySelector('.spacing-sample');
+preview('tokens',[16,48,96],' px',({unit,gap,padding})=>{
+ sample.style.setProperty('--unit',unit+'px');
+ sample.style.gap=gap+'px';
+ sample.style.padding=padding+'px';
+});
 
 // Direct links from the reference can point into a collapsed example group.
 const revealExample=()=>{
