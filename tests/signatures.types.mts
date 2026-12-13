@@ -35,3 +35,12 @@ const solveScoped=async()=>{
 layout.edit(layout.refs.photo.width,120);
 palette.edit(palette.refs.brand,{hue:60});
 model.edit(model.refs.a,3);
+
+const restored=createLayout.from(layout.snapshot);
+restored.transaction(m=>m.add(equal(m.refs.photo.width,90,{name:'Portrait'})));
+using watch=restored.observe(values=>values.photo.width);
+using move=restored.beginEdit(restored.refs.photo.x);
+move.update(12);
+const cloned=createModel.from(createModel({values:{count:3}}).snapshot).clone();
+cloned.subscribe(v=>v.count.toFixed());
+createPalette.from(createPalette({colors:{ink:{lightness:0,chroma:0,hue:0}}}).snapshot).clone().css('ink');

@@ -10,7 +10,8 @@ export const validate=model=>{fromSnapshot(model);};
 export const verify=(model,nodes)=>{const expected=fromSnapshot({...model,nodes}).values;for(const node of nodes)for(const key of ['x','y','width','height'])if(Math.abs(node[key]-expected[node.id][key])>1e-5)throw new Error('Geometry does not satisfy the model');};
 export const acceptedModel=(model,nodes)=>({...clone(model),nodes:clone(nodes)});
 export const labelExpression=e=>[...Object.entries(e.terms).filter(([,v])=>v).map(([key,n])=>`${n===1?'':`${n} × `}${key}`),...(e.constant||!Object.keys(e.terms).length?[String(e.constant)]:[])].join(' + ');
-export const labelRule=rule=>rule.type==='share'?rule.expressions.map(labelExpression).join(' = '):rule.type==='distribute'?`Distribute ${labelExpression(rule.total)} across ${rule.expressions.map(labelExpression).join(', ')} (${rule.ratio.join(':')})`:`${labelExpression(rule.expressions[0])} ${{equal:'=',atLeast:'≥',atMost:'≤'}[rule.type]} ${labelExpression(rule.expressions[1])}`;
+export const labelRule=rule=>(rule.disabled?'Paused · ':'')+(rule.name?rule.name+' · ':'')+formatRule(rule);
+const formatRule=rule=>rule.type==='share'?rule.expressions.map(labelExpression).join(' = '):rule.type==='distribute'?`Distribute ${labelExpression(rule.total)} across ${rule.expressions.map(labelExpression).join(', ')} (${rule.ratio.join(':')})`:`${labelExpression(rule.expressions[0])} ${{equal:'=',atLeast:'≥',atMost:'≤'}[rule.type]} ${labelExpression(rule.expressions[1])}`;
 export const formRule=(layout,{type,refs,amount,ratio})=>{
  const properties=refs.split(',').map(s=>s.trim()).filter(Boolean).map(path=>{const parts=path.split('.');if(parts.length!==2)throw new Error('Use properties such as a.width, b.right');const box=parts[0]==='container'?layout.container:layout.object(parts[0]);if(!Object.hasOwn(box,parts[1]))throw new Error('Unknown property: '+path);return box[parts[1]];});
  if(type==='share')return share(properties);

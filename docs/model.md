@@ -110,3 +110,5 @@ palette.add(equal(accent.hue, brand.hue.plus(180)));
 Each model exposes a frozen reference tree matching its values. Layout and palette members are the same objects returned by object(name) and color(name). Scalar leaves are the same expressions as variable(path). Read layout.refs again after adding or deleting objects, undoing, or redoing membership changes. Existing references stay valid while the original member exists. Bounds remain on layout.container.
 
 Nested scalar models fit editable time ranges, budgets and audio automation. In a timeline the end of a clip equals its start plus duration. In a budget, line items must sum to a fixed amount. In an envelope, attack, decay and release can share a duration budget. All three use existing numeric expressions. Choosing a clip order or converting between logarithmic and linear volume needs additional application logic.
+
+See the [shared lifecycle guide](lifecycle.md) for named rules, editing sessions, restore, subscriptions and diagnostics.

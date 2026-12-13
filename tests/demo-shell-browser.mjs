@@ -6,7 +6,7 @@ import {chromium,firefox,webkit} from 'playwright';
 const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
 const server=process.env.GSS_TEST_PRODUCTION?await preview({configFile,preview:{host:'127.0.0.1',port:0,strictPort:false}}):await createServer({configFile,server:{host:'127.0.0.1',port:0,strictPort:false}});if(server.listen)await server.listen();
 const base=`http://127.0.0.1:${server.httpServer.address().port}`;
-const pages=[['/','Workspace'],['/api.html','API'],['/extensions.html','Solver lab']];
+const pages=[['/','Start'],['/workspace.html','Workspace'],['/api.html','API'],['/extensions.html','Solver lab']];
 await mkdir(new URL('../test-results/',import.meta.url),{recursive:true});
 try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  const browser=await type.launch();try{
@@ -25,9 +25,18 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
    await page.screenshot({path:`test-results/unified-${name}-${label.replaceAll(' ','-')}-mobile.png`});await page.setViewportSize({width:1440,height:1000});
   }
   for(const [route,label]of pages){await page.locator('.demo-header nav a').filter({hasText:label}).click();await page.waitForURL(base+route);assert.equal(await page.locator('.demo-header [aria-current="page"]').textContent(),label);}
-  for(const legacy of ['/editor.html','/studio.html']){await page.goto(base+legacy);await page.waitForURL(base+'/');assert.equal(await page.locator('#canvas').count(),1);}
+  await page.goto(base+'/');
+  await page.locator('#fahrenheit').fill('212');
+  await page.locator('#fahrenheit').press('Tab');
+  assert.equal(await page.locator('#celsius').inputValue(),'100');
+  await page.locator('#celsius').fill('0');
+  assert.equal(await page.locator('#fahrenheit').inputValue(),'32');
+  await page.locator('#contradiction').click();
+  assert.match(await page.locator('#decision').innerText(),/retained/);
+  assert.equal(await page.locator('#examples article').count(),6);
+  for(const legacy of ['/editor.html','/studio.html']){await page.goto(base+legacy);await page.waitForURL(base+'/workspace.html');assert.equal(await page.locator('#canvas').count(),1);}
   assert.deepEqual(errors,[]);
-  const native=await browser.newPage({javaScriptEnabled:false});await native.goto(base+'/api.html');assert.ok(await native.locator('[data-api-method]').count()>=40);assert.equal(await native.locator('.demo-header nav a').count(),3);await native.locator('.demo-header a[href="./"]').first().click();await native.waitForURL(base+'/');assert.equal(await native.locator('.demo-header [aria-current="page"]').textContent(),'Workspace');await native.close();
+  const native=await browser.newPage({javaScriptEnabled:false});await native.goto(base+'/api.html');assert.ok(await native.locator('[data-api-method]').count()>=40);assert.equal(await native.locator('.demo-header nav a').count(),4);await native.locator('.demo-header a[href="./"]').first().click();await native.waitForURL(base+'/');assert.equal(await native.locator('.demo-header [aria-current="page"]').textContent(),'Start');await native.close();
   console.log(`${name}: shared theme, navigation, anchors, keyboard skip, mobile and no-JS shell passed`);
  }finally{await browser.close();}
 }}finally{await server.close();}

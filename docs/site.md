@@ -1,6 +1,6 @@
 # Demo site
 
-The site has three public pages: Workspace (`/`), API (`/api.html`), and Solver lab (`/extensions.html`). `/editor.html` and `/studio.html` redirect to the workspace for existing bookmarks.
+The site has four public pages. Start (`/`), Workspace (`/workspace.html`), API (`/api.html`), and Solver lab (`/extensions.html`). `/editor.html` and `/studio.html` redirect to the workspace for existing bookmarks.
 
 `tooling/demo-shell.mjs` renders shared navigation, active-page labels, section links, skip link, and footer into HTML during development and builds. `site/demo.css` owns common colors, typography, focus treatments, and responsive layout. Navigation works without client JavaScript; interactive examples require it.
 

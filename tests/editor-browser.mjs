@@ -5,7 +5,7 @@ import {createServer,preview} from 'vite';
 import {chromium,firefox,webkit} from 'playwright';
 const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
 const server=process.env.GSS_TEST_PRODUCTION?await preview({configFile,preview:{port:0,strictPort:false}}):await createServer({configFile,server:{port:0,strictPort:false}});if(server.listen)await server.listen();
-const url=`http://127.0.0.1:${server.httpServer.address().port}/`;
+const url=`http://127.0.0.1:${server.httpServer.address().port}/workspace.html`;
 const settled=page=>page.waitForFunction(()=>globalThis.workflow&&!workflow.pending);
 const near=(a,b)=>assert.ok(Math.abs(a-b)<.05,`${a} != ${b}`);
 const drag=async(page,selector,dx,dy)=>{const box=await page.locator(selector).boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+dx,box.y+box.height/2+dy,{steps:8});await page.mouse.up();await settled(page);};

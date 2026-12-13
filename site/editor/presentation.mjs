@@ -18,12 +18,12 @@ export const expressionCode=e=>{
  if(!parts.length)return String(e.constant);let text=parts.shift();for(const part of parts)text+=`.plus(${part})`;if(e.constant)text+=`.plus(${e.constant})`;return text;
 };
 export const ruleCode=rule=>{
- const expr=rule.expressions.map(expressionCode),options=rule.strength==='required'&&rule.weight===1?'':`, ${JSON.stringify({strength:rule.strength,weight:rule.weight})}`;
+ const expr=rule.expressions.map(expressionCode),options=!rule.name&&rule.strength==='required'&&rule.weight===1?'':`, ${JSON.stringify({name:rule.name,strength:rule.strength,weight:rule.weight})}`;
  if(rule.type==='share')return `share([${expr.join(', ')}]${options})`;
- if(rule.type==='distribute')return `distribute([${expr.join(', ')}], { total: ${expressionCode(rule.total)}, min: ${JSON.stringify(rule.min)}, ${rule.max?`max: ${JSON.stringify(rule.max)}, `:''}ratio: ${JSON.stringify(rule.ratio)}, strength: ${JSON.stringify(rule.strength)}, weight: ${rule.weight} })`;
+ if(rule.type==='distribute')return `distribute([${expr.join(', ')}], { total: ${expressionCode(rule.total)}, min: ${JSON.stringify(rule.min)}, ${rule.max?`max: ${JSON.stringify(rule.max)}, `:''}${rule.name?"name: "+JSON.stringify(rule.name)+", ":""}ratio: ${JSON.stringify(rule.ratio)}, strength: ${JSON.stringify(rule.strength)}, weight: ${rule.weight} })`;
  return `${rule.type}(${expr.join(', ')}${options})`;
 };
 /** Generate editable model code using only public operations.
  * @example designCode(presetModel('edges'))
  */
-export const designCode=model=>`import { ${['createLayout',...new Set(model.rules.map(r=>r.type))].join(', ')} } from "@johnhenry/conform/model";\n\nconst layout = createLayout({\n  bounds: { width: ${model.width}, height: ${model.height} },\n  inset: ${model.inset}, minSize: ${model.minSize},\n  objects: ${JSON.stringify(Object.fromEntries(model.nodes.map(({id,...box})=>[id,box])),null,2)},\n});\nconst { refs } = layout;${model.rules.length?'\n\nlayout.add(\n  '+model.rules.map(ruleCode).join(',\n  ')+',\n);':''}\n\nconsole.log(layout.values);`;
+export const designCode=model=>model.rules.some(rule=>rule.disabled)?`import { createLayout } from "@johnhenry/conform/model";\nconst layout = createLayout.from(${JSON.stringify(model,null,2)});\n`:`import { ${['createLayout',...new Set(model.rules.map(r=>r.type))].join(', ')} } from "@johnhenry/conform/model";\n\nconst layout = createLayout({\n  bounds: { width: ${model.width}, height: ${model.height} },\n  inset: ${model.inset}, minSize: ${model.minSize},\n  objects: ${JSON.stringify(Object.fromEntries(model.nodes.map(({id,...box})=>[id,box])),null,2)},\n});\nconst { refs } = layout;${model.rules.length?'\n\nlayout.add(\n  '+model.rules.map(ruleCode).join(',\n  ')+',\n);':''}\n\nconsole.log(layout.values);`;

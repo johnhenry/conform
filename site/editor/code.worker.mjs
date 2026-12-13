@@ -4,9 +4,12 @@ import {validate,verify} from './model.mjs';
 self.onmessage=async({data:source})=>{
  try{
   if(typeof source!=='string'||source.length>100000)throw new Error('Code must be at most 100,000 characters.');
-  const bindings={...api,createLayout:options=>new Proxy(api.createLayout(options),{
+  const checked=model=>new Proxy(model,{
    get:(layout,key)=>{const value=layout[key];if(typeof value!=='function')return value;return (...args)=>{const result=value(...args);if(result?.ok===false)throw new Error(result.message);return result;};},
-  })};
+  });
+  const createLayout=options=>checked(api.createLayout(options));
+  createLayout.from=saved=>checked(api.createLayout.from(saved));
+  const bindings={...api,createLayout};
   const body=source.replace(/import\s*\{([^}]+)\}\s*from\s*(['"])@johnhenry\/conform(\/(?:model|recipes))?\2\s*;?/g,(_,names,quote,entry)=>{
    const namespace=entry==='/recipes'?recipes:bindings;
    const entries=names.split(',').map(name=>name.trim()).filter(Boolean).map(name=>{

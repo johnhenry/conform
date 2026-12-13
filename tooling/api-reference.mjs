@@ -13,7 +13,7 @@ export const referenceGroups = [
       },
       {
         "name": "share",
-        "signature": "share(expressions, { strength = \"required\", weight = 1 } = {})",
+        "signature": "share(expressions, { strength = \"required\", weight = 1, name? } = {})",
         "description": "Make every expression in the array equal. This covers equal dimensions, aligned edges/centers, and cross-axis equality.",
         "arguments": "2\u201316 distinct expressions owned by the same layout. strength is required, strong, medium, or weak. weight is positive and \u22641000000.",
         "returns": "Returns a rule descriptor; call layout.add to solve. Invalid descriptors throw. A failed addition keeps the accepted model.",
@@ -21,7 +21,7 @@ export const referenceGroups = [
       },
       {
         "name": "distribute",
-        "signature": "distribute(expressions, { total, min = 0, max?, ratio?, strength = \"medium\", weight = 1 })",
+        "signature": "distribute(expressions, { total, min = 0, max?, ratio?, strength = \"medium\", weight = 1, name? })",
         "description": "Require the expression sum to equal total and enforce member bounds. Prefer adjacent values divided by their ratios to agree. Ratios are soft preferences, not mandatory proportions.",
         "arguments": "2\u201316 distinct expressions. total is a number or same-layout expression. min/max are nonnegative scalars or arrays of matching length. Ratios default to ones and must be .01\u2013100. strength is strong, medium, or weak.",
         "returns": "Returns one rule group. Constructor validation throws; layout.add or replace reports infeasibility atomically. Default minimums do not override the model\u2019s minimum rectangle dimensions.",
@@ -29,7 +29,7 @@ export const referenceGroups = [
       },
       {
         "name": "equal",
-        "signature": "equal(a, b, { strength = \"required\", weight = 1 } = {})",
+        "signature": "equal(a, b, { strength = \"required\", weight = 1, name? } = {})",
         "description": "Declare a = b as an affine equation or inequality.",
         "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
         "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
@@ -37,7 +37,7 @@ export const referenceGroups = [
       },
       {
         "name": "atLeast",
-        "signature": "atLeast(a, b, { strength = \"required\", weight = 1 } = {})",
+        "signature": "atLeast(a, b, { strength = \"required\", weight = 1, name? } = {})",
         "description": "Declare a \u2265 b as an affine equation or inequality.",
         "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
         "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
@@ -45,7 +45,7 @@ export const referenceGroups = [
       },
       {
         "name": "atMost",
-        "signature": "atMost(a, b, { strength = \"required\", weight = 1 } = {})",
+        "signature": "atMost(a, b, { strength = \"required\", weight = 1, name? } = {})",
         "description": "Declare a \u2264 b as an affine equation or inequality.",
         "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
         "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
@@ -58,6 +58,44 @@ export const referenceGroups = [
         "arguments": "Read-only getter on layouts, palettes and scalar models. Container bounds remain on layout.container.",
         "returns": "Frozen reference tree. Read layout.refs again after membership changes. A deleted object\u2019s references remain stale if its name is reused.",
         "example": "const { refs } = layout;\nlayout.add(share([refs.photo.right, refs.caption.right]));\nconst { brand, accent } = palette.refs;"
+      }
+    ]
+  },
+  {
+    "title": "Expression arithmetic",
+    "scope": "All models",
+    "items": [
+      {
+        "name": "expression.plus",
+        "signature": "expression.plus(value)",
+        "description": "Build a sum without mutating its operands. Derived edges use this same algebra.",
+        "arguments": "A same-layout expression or finite scalar, magnitude \u22641000000. Resulting coefficients/constants have the same bound.",
+        "returns": "Returns an expression. Mixing layouts or invalid numbers throws.",
+        "example": "const gapEnd = photo.right.plus(24);"
+      },
+      {
+        "name": "expression.minus",
+        "signature": "expression.minus(value)",
+        "description": "Subtract another expression or a numeric constant.",
+        "arguments": "Number or expression from the same owner.",
+        "returns": "New immutable expression; invalid or foreign inputs throw.",
+        "example": "equal(caption.left,photo.right.minus(12));"
+      },
+      {
+        "name": "expression.times",
+        "signature": "expression.times(scalar)",
+        "description": "Scale an expression; use negative scalars for subtraction.",
+        "arguments": "A finite number, magnitude \u22641000000. Products of variables are nonlinear and unsupported.",
+        "returns": "Returns a new expression; original unchanged. Invalid scalars or arithmetic overflow throw.",
+        "example": "const difference = photo.width.plus(caption.width.times(-1));"
+      },
+      {
+        "name": "expression.dividedBy",
+        "signature": "expression.dividedBy(scalar)",
+        "description": "Divide by a constant, preserving affine semantics.",
+        "arguments": "Finite nonzero scalar; variable division is not affine.",
+        "returns": "New immutable expression; zero or overflow throws.",
+        "example": "share([photo.width.dividedBy(2),caption.width]);"
       }
     ]
   },
@@ -104,22 +142,6 @@ export const referenceGroups = [
         "arguments": "Expression, number, or exact variable path string.",
         "returns": "Finite number; foreign or stale references throw.",
         "example": "model.value(model.variable(\"spacing.large\").minus(4));"
-      },
-      {
-        "name": "expression.minus",
-        "signature": "expression.minus(value)",
-        "description": "Subtract another expression or a numeric constant.",
-        "arguments": "Number or expression from the same owner.",
-        "returns": "New immutable expression; invalid or foreign inputs throw.",
-        "example": "equal(caption.left,photo.right.minus(12));"
-      },
-      {
-        "name": "expression.dividedBy",
-        "signature": "expression.dividedBy(scalar)",
-        "description": "Divide by a constant, preserving affine semantics.",
-        "arguments": "Finite nonzero scalar; variable division is not affine.",
-        "returns": "New immutable expression; zero or overflow throws.",
-        "example": "share([photo.width.dividedBy(2),caption.width]);"
       },
       {
         "name": "palette.color",
@@ -171,7 +193,7 @@ export const referenceGroups = [
         "name": "equalWidth",
         "signature": "equalWidth(items, options = {})",
         "description": "Require equal width expressions by composing share. No solve occurs until added to a model.",
-        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
         "example": "layout.add(equalWidth([photo,caption], {strength:\"strong\"}));"
       },
@@ -179,7 +201,7 @@ export const referenceGroups = [
         "name": "equalHeight",
         "signature": "equalHeight(items, options = {})",
         "description": "Require equal height expressions by composing share. No solve occurs until added to a model.",
-        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
         "example": "layout.add(equalHeight([photo,caption], {strength:\"strong\"}));"
       },
@@ -187,7 +209,7 @@ export const referenceGroups = [
         "name": "alignLeft",
         "signature": "alignLeft(items, options = {})",
         "description": "Require equal left expressions by composing share. No solve occurs until added to a model.",
-        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
         "example": "layout.add(alignLeft([photo,caption], {strength:\"strong\"}));"
       },
@@ -195,7 +217,7 @@ export const referenceGroups = [
         "name": "alignRight",
         "signature": "alignRight(items, options = {})",
         "description": "Require equal right expressions by composing share. No solve occurs until added to a model.",
-        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
         "example": "layout.add(alignRight([photo,caption], {strength:\"strong\"}));"
       },
@@ -203,7 +225,7 @@ export const referenceGroups = [
         "name": "alignTop",
         "signature": "alignTop(items, options = {})",
         "description": "Require equal top expressions by composing share. No solve occurs until added to a model.",
-        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
         "example": "layout.add(alignTop([photo,caption], {strength:\"strong\"}));"
       },
@@ -211,7 +233,7 @@ export const referenceGroups = [
         "name": "alignBottom",
         "signature": "alignBottom(items, options = {})",
         "description": "Require equal bottom expressions by composing share. No solve occurs until added to a model.",
-        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
         "example": "layout.add(alignBottom([photo,caption], {strength:\"strong\"}));"
       },
@@ -219,7 +241,7 @@ export const referenceGroups = [
         "name": "alignCenterX",
         "signature": "alignCenterX(items, options = {})",
         "description": "Require equal centerX expressions by composing share. No solve occurs until added to a model.",
-        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
         "example": "layout.add(alignCenterX([photo,caption], {strength:\"strong\"}));"
       },
@@ -227,13 +249,13 @@ export const referenceGroups = [
         "name": "alignCenterY",
         "signature": "alignCenterY(items, options = {})",
         "description": "Require equal centerY expressions by composing share. No solve occurs until added to a model.",
-        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
         "example": "layout.add(alignCenterY([photo,caption], {strength:\"strong\"}));"
       },
       {
         "name": "rightOf",
-        "signature": "rightOf(item, anchor, { gap = 0, strength = \"required\", weight = 1 } = {})",
+        "signature": "rightOf(item, anchor, { gap = 0, strength = \"required\", weight = 1, name? } = {})",
         "description": "Require item.left = anchor.right + gap. This is a coupled equality, not a one-way assignment.",
         "arguments": "Owned references, then an options object. gap is a finite number or same-model expression; negative gaps permit overlap. strength and weight match equal. The other axis is unconstrained.",
         "returns": "One Rule; invalid options or mixed-owner expressions throw.",
@@ -241,7 +263,7 @@ export const referenceGroups = [
       },
       {
         "name": "leftOf",
-        "signature": "leftOf(item, anchor, { gap = 0, strength = \"required\", weight = 1 } = {})",
+        "signature": "leftOf(item, anchor, { gap = 0, strength = \"required\", weight = 1, name? } = {})",
         "description": "Require item.right = anchor.left \u2212 gap. This is a coupled equality, not a one-way assignment.",
         "arguments": "Owned references, then an options object. gap is a finite number or same-model expression; negative gaps permit overlap. strength and weight match equal. The other axis is unconstrained.",
         "returns": "One Rule; invalid options or mixed-owner expressions throw.",
@@ -249,7 +271,7 @@ export const referenceGroups = [
       },
       {
         "name": "above",
-        "signature": "above(item, anchor, { gap = 0, strength = \"required\", weight = 1 } = {})",
+        "signature": "above(item, anchor, { gap = 0, strength = \"required\", weight = 1, name? } = {})",
         "description": "Require item.bottom = anchor.top \u2212 gap. This is a coupled equality, not a one-way assignment.",
         "arguments": "Owned references, then an options object. gap is a finite number or same-model expression; negative gaps permit overlap. strength and weight match equal. The other axis is unconstrained.",
         "returns": "One Rule; invalid options or mixed-owner expressions throw.",
@@ -257,7 +279,7 @@ export const referenceGroups = [
       },
       {
         "name": "below",
-        "signature": "below(item, anchor, { gap = 0, strength = \"required\", weight = 1 } = {})",
+        "signature": "below(item, anchor, { gap = 0, strength = \"required\", weight = 1, name? } = {})",
         "description": "Require item.top = anchor.bottom + gap. This is a coupled equality, not a one-way assignment.",
         "arguments": "Owned references, then an options object. gap is a finite number or same-model expression; negative gaps permit overlap. strength and weight match equal. The other axis is unconstrained.",
         "returns": "One Rule; invalid options or mixed-owner expressions throw.",
@@ -267,7 +289,7 @@ export const referenceGroups = [
         "name": "equalSize",
         "signature": "equalSize(items, options = {})",
         "description": "Share width and height separately for 2\u201316 objects.",
-        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {strength,weight}, exactly as for share.",
+        "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "Two Rules, accepted directly as a group by add or replace.",
         "example": "layout.add(equalSize([photo,caption], {strength:\"strong\"}));"
       },
@@ -275,7 +297,7 @@ export const referenceGroups = [
         "name": "centerOn",
         "signature": "centerOn(item, anchor, options = {})",
         "description": "Share both center coordinates. Does not constrain dimensions or containment.",
-        "arguments": "Two object facades and optional {strength,weight}. Both center equations use these preferences.",
+        "arguments": "Two object facades and optional {name,strength,weight}. Both center equations use these preferences.",
         "returns": "Two Rules. Pass directly to add or replace for one atomic operation and handle.",
         "example": "layout.add(centerOn(photo,layout.container));"
       },
@@ -283,9 +305,111 @@ export const referenceGroups = [
         "name": "complementary",
         "signature": "complementary(accent, base, options = {})",
         "description": "Require accent.hue = base.hue + 180 using equal. Hues remain unwrapped OKLCH coordinates; this is not a contrast or harmony guarantee.",
-        "arguments": "Color references from one palette and optional {strength,weight}. Lightness, chroma and alpha are unconstrained.",
+        "arguments": "Color references from one palette and optional {name,strength,weight}. Lightness, chroma and alpha are unconstrained.",
         "returns": "One Rule. The palette gamut policy applies to candidate values.",
         "example": "palette.add(complementary(accent,brand,{strength:\"weak\"}));"
+      }
+    ]
+  },
+  {
+    "title": "State, history and diagnostics",
+    "scope": "@johnhenry/conform",
+    "items": [
+      {
+        "name": "model.subscribe",
+        "signature": "model.subscribe([target,] listener)",
+        "description": "After a committed value change, call the listener synchronously. Render initial state yourself. Deleted targets produce undefined.",
+        "arguments": "Optional expression or path followed by a listener.",
+        "returns": "An unsubscribe function.",
+        "example": "const stop = model.subscribe(model.refs.duration, console.log);"
+      },
+      {
+        "name": "model.observe",
+        "signature": "model.observe([target,] listener)",
+        "description": "Subscribe for a lexical scope. The observer detaches when the scope ends.",
+        "arguments": "Optional expression or path followed by a listener.",
+        "returns": "A synchronous disposable.",
+        "example": "using observer = model.observe(console.log);"
+      },
+      {
+        "name": "model.transaction",
+        "signature": "model.transaction(fn)",
+        "description": "Solve mutations in order. A rejected mutation rolls back the group. Exceptions roll back and propagate.",
+        "arguments": "Synchronous callback receiving the model. No nesting, gestures or history navigation.",
+        "returns": "One result and at most one undo step.",
+        "example": "model.transaction(m => { m.edit(\"x\", 2); m.edit(\"y\", 5); });"
+      },
+      {
+        "name": "model.preview",
+        "signature": "model.preview(fn)",
+        "description": "Run an isolated trial, restoring history and values on exit. External side effects still occur.",
+        "arguments": "Synchronous callback receiving the model. No nesting, gestures or history navigation.",
+        "returns": "Candidate values or failure.",
+        "example": "const trial = model.preview(m => m.edit(\"x\", 2));"
+      },
+      {
+        "name": "model.explain",
+        "signature": "model.explain(target)",
+        "description": "Replay the latest accepted edit without each enabled rule. Only rules that individually improve the target are listed. Bounds and joint causes may be absent.",
+        "arguments": "Expression or path.",
+        "returns": "Requested number or null, accepted number and limitedBy names or IDs.",
+        "example": "model.add(atMost(model.refs.x, 10, { name: \"Cap\" })); model.edit(\"x\", 11); model.explain(\"x\");"
+      },
+      {
+        "name": "model.disable",
+        "signature": "model.disable(handle)",
+        "description": "Suspend a group without removing its ID. Suspended rules survive snapshots.",
+        "arguments": "Handle or rule ID.",
+        "returns": "Mutation result.",
+        "example": "model.disable(handle);"
+      },
+      {
+        "name": "model.enable",
+        "signature": "model.enable(handle)",
+        "description": "Reinstate a suspended rule if feasible. A conflict keeps it suspended.",
+        "arguments": "Handle or rule ID.",
+        "returns": "Mutation result.",
+        "example": "model.enable(handle);"
+      },
+      {
+        "name": "model.clone",
+        "signature": "model.clone()",
+        "description": "Start an independent model with the same committed values and rules. Obtain fresh refs from the copy.",
+        "arguments": "None.",
+        "returns": "New instance with empty history.",
+        "example": "const copy = model.clone();"
+      },
+      {
+        "name": "model.reset",
+        "signature": "model.reset()",
+        "description": "Restore the construction state, including rules present when imported. Reset can be undone.",
+        "arguments": "None.",
+        "returns": "Mutation result.",
+        "example": "model.reset();"
+      },
+      {
+        "name": "createModel.from",
+        "signature": "createModel.from(snapshot)",
+        "description": "Restore validated values and rules. Invalid snapshots throw.",
+        "arguments": "Matching factory snapshot including version and rules.",
+        "returns": "New model with fresh references and empty history.",
+        "example": "const copy = createModel.from(saved);"
+      },
+      {
+        "name": "createLayout.from",
+        "signature": "createLayout.from(snapshot)",
+        "description": "Restore validated values and rules. Invalid snapshots throw.",
+        "arguments": "Matching factory snapshot including version and rules.",
+        "returns": "New model with fresh references and empty history.",
+        "example": "const copy = createLayout.from(saved);"
+      },
+      {
+        "name": "createPalette.from",
+        "signature": "createPalette.from(snapshot)",
+        "description": "Restore validated values and rules. Invalid snapshots throw.",
+        "arguments": "Matching factory snapshot including version and rules.",
+        "returns": "New model with fresh references and empty history.",
+        "example": "const copy = createPalette.from(saved);"
       }
     ]
   },
@@ -308,22 +432,6 @@ export const referenceGroups = [
         "arguments": "Read-only ObjectReference. Its x/y are fixed at zero; dimensions follow layout.resize.",
         "returns": "Derived edges and centers are supported. Editing a container expression is only a preference and cannot override its fixed bounds; use resize.",
         "example": "layout.add(share([photo.centerX, layout.container.centerX]));"
-      },
-      {
-        "name": "expression.plus",
-        "signature": "expression.plus(value)",
-        "description": "Build a sum without mutating its operands. Derived edges use this same algebra.",
-        "arguments": "A same-layout expression or finite scalar, magnitude \u22641000000. Resulting coefficients/constants have the same bound.",
-        "returns": "Returns an expression. Mixing layouts or invalid numbers throws.",
-        "example": "const gapEnd = photo.right.plus(24);"
-      },
-      {
-        "name": "expression.times",
-        "signature": "expression.times(scalar)",
-        "description": "Scale an expression; use negative scalars for subtraction.",
-        "arguments": "A finite number, magnitude \u22641000000. Products of variables are nonlinear and unsupported.",
-        "returns": "Returns a new expression; original unchanged. Invalid scalars or arithmetic overflow throw.",
-        "example": "const difference = photo.width.plus(caption.width.times(-1));"
       }
     ]
   },

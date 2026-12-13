@@ -1,3 +1,5 @@
+import {lifecycle,importRules} from './lifecycle.mjs';
+import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
 import {read,flattenRules,readDescriptor,expression,finite} from './expressions.mjs';
 const clone=value=>structuredClone(value);
@@ -21,8 +23,8 @@ const number=n=>({constant:n,terms:{}});
  */
 export const createModel=options=>createScalarModel(options);
 // Domain validation runs before any mutation becomes visible, including gesture previews.
-export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject)=>{
- const owner={},token={},refs=new Map(),past=[],future=[];
+export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject,{saved,gamut,from=createModel.from}={})=>{
+ const trace={},owner={},token={},refs=new Map(),past=[],future=[];
  let state={values:flatten(values),rules:[]},sequence=0,gesture;
  const limits=clone(bounds);
  for(const [path,range]of Object.entries(limits)){
@@ -33,11 +35,11 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
  const check=value=>{const data=read(value);if(data.owner&&data.owner!==owner)throw new TypeError('Reference belongs to another model');for(const path of Object.keys(data.terms))if(!Object.hasOwn(state.values,path))throw new TypeError('Unknown variable');return {constant:data.constant,terms:{...data.terms}};};
  const variable=path=>{if(typeof path!=='string'||!Object.hasOwn(state.values,path))throw new TypeError('Unknown variable path');if(!refs.has(path))refs.set(path,expression({constant:0,terms:{[path]:1},refs:[{owner,token,id:path}],owner}));return refs.get(path);};
  const serialize=rule=>{const {expressions,total,...rest}=readDescriptor(rule);return {...clone(rest),expressions:expressions.map(e=>check(expression(e))),...(total?{total:check(expression(total))}:{})};};
- const solve=(draft,edit)=>{
+ const solve=(draft,edit,lock=false)=>{
   if(draft.rules.length>64)throw new TypeError('Use at most 64 rule groups');
   const rows=[],add=(a,b,operator='==',strength='required',weight=1)=>{rows.push(normalizeRow(combine(a,b),operator,strength,weight));};
   for(const [path,range]of Object.entries(limits)){const e=check(variable(path));if(range.min!==undefined)add(e,number(range.min),'>=');if(range.max!==undefined)add(e,number(range.max),'<=');}
-  for(const rule of draft.rules){const e=rule.expressions;
+  for(const rule of draft.rules){if(rule.disabled)continue;const e=rule.expressions;
    if(rule.type==='share')e.slice(1).forEach(item=>add(item,e[0],'==',rule.strength,rule.weight));
    else if(rule.type==='distribute'){
     add(e.reduce((a,b)=>combine(a,b,1),number(0)),rule.total);
@@ -45,7 +47,7 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
    }else add(e[0],e[1],{equal:'==',atLeast:'>=',atMost:'<='}[rule.type],rule.strength,rule.weight);
   }
   if(edit)for(const [expression,target]of edit)add(expression,number(target),'==','strong');
-  for(const [path,n]of Object.entries(draft.values))add(check(variable(path)),number(n),'==','value-stay');
+  for(const [path,n]of Object.entries(draft.values))add(check(variable(path)),number(n),'==',lock?'required':'value-stay');
   const backend=createBackend({tiers:['strong','medium','weak','value-stay','stay']});let solved;
   try{solved=backend.solve({names:Object.keys(draft.values),normalized:rows});}finally{backend.dispose();}
   Object.values(solved).forEach(finite);
@@ -56,7 +58,7 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
  const failure=e=>({ok:false,reason:['conflict','domain'].includes(e.code)?e.code:'invalid',message:e.message,values:expand(state.values)});
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
  const remember=before=>{if(JSON.stringify(before)!==JSON.stringify(state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
- const attempt=(change,edit,record=true)=>{const before=clone(state);try{const draft=clone(state);change(draft);state=solve(draft,edit);if(record)remember(before);return result();}catch(e){state=before;return failure(e);}};
+ const attempt=(change,edit,record=true)=>{const before=clone(state);try{const draft=clone(state);change(draft);state=solve(draft,edit);if(edit)trace.last={draft,edits:edit};if(record)remember(before);return result();}catch(e){state=before;return failure(e);}};
  const ids=handle=>{const selected=typeof handle==='string'?[handle]:handle?.ids;if(!Array.isArray(selected)||!selected.length||selected.some(id=>!state.rules.some(r=>r.id===id)))throw new TypeError('Unknown rule handle');return selected;};
  const resolveTarget=target=>{
   if(typeof target==='string'&&Object.hasOwn(state.values,target))return {scalar:variable(target)};
@@ -82,7 +84,7 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
    return tree;
   },
   variable,value:target=>{const e=check(typeof target==='string'?variable(target):target);return e.constant+Object.entries(e.terms).reduce((n,[k,c])=>n+c*state.values[k],0);},
-  get values(){return expand(state.values);},get snapshot(){return {version:1,kind:'scalars',values:expand(state.values),bounds:clone(limits),rules:clone(state.rules)};},get canUndo(){return !!past.length;},get canRedo(){return !!future.length;},
+  get values(){return expand(state.values);},get snapshot(){return {version:1,...(gamut?{kind:'palette',gamut}:{kind:'scalars'}),values:expand(state.values),bounds:clone(limits),rules:clone(state.rules)};},get canUndo(){return !!past.length;},get canRedo(){return !!future.length;},
   add:(...rules)=>{idle();try{if(!rules.length)throw new TypeError('Provide at least one rule');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>d.rules.push(...added));return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
   remove:handle=>{idle();try{const selected=ids(handle);return attempt(d=>{d.rules=d.rules.filter(r=>!selected.includes(r.id));});}catch(e){return failure(e);}},
   replace:(handle,...rules)=>{idle();try{const selected=ids(handle);if(!rules.length)throw new TypeError('Provide replacement rules');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>{d.rules=[...d.rules.filter(r=>!selected.includes(r.id)),...added];});return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
@@ -90,5 +92,18 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
   undo:()=>{idle();if(past.length){future.push(clone(state));state=past.pop();}return result();},redo:()=>{idle();if(future.length){past.push(clone(state));state=future.pop();}return result();},
   beginEdit:target=>{idle();const ref=resolveTarget(target);const before=clone(state),active={};gesture=active;const ensure=()=>{if(gesture!==active)throw new Error('Gesture is closed');};return {update:value=>{ensure();return update(ref,value,false,true);},commit:()=>{ensure();gesture=undefined;remember(before);return result();},cancel:()=>{ensure();gesture=undefined;state=before;return result();}};},
  };
- state=solve(state);return api;
+ if(saved){
+  state.rules=importRules(api,saved.rules,serialize,descriptorFromRule);
+  sequence=Math.max(0,...state.rules.map(r=>Number(r.id.slice(1))));
+ }
+ state=solve(state,null,!!saved);
+ const replay=(draft,edits,e)=>{
+  const solved=solve(draft,edits);
+  return e.constant+Object.entries(e.terms).reduce((v,[path,n])=>v+n*solved.values[path],0);
+ };
+ return lifecycle(api,{capture:()=>clone(state),restore:s=>{state=clone(s);},past,future,remember,idle,attempt,result,trace,replay,from});
+};
+createModel.from=saved=>{
+ if(saved?.version!==1||saved.kind!=='scalars'||!saved.bounds)throw new TypeError('Invalid scalar snapshot');
+ return createScalarModel(saved,undefined,undefined,{saved});
 };

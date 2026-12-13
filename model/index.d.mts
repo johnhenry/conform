@@ -1,21 +1,31 @@
+/// <reference lib="esnext.disposable" />
 export interface Box {x:number;y:number;width:number;height:number}
 export interface Expression {plus(value:Expression|number):Expression;times(scalar:number):Expression;minus(value:Expression|number):Expression;dividedBy(scalar:number):Expression}
 export interface ObjectReference {readonly x:Expression;readonly y:Expression;readonly width:Expression;readonly height:Expression;readonly left:Expression;readonly top:Expression;readonly right:Expression;readonly bottom:Expression;readonly centerX:Expression;readonly centerY:Expression}
 export type Target=string|Box|ObjectReference;
 export type Strength='required'|'strong'|'medium'|'weak';
-export interface Preference {strength?:Strength;weight?:number}
+export interface Preference {name?:string;strength?:Strength;weight?:number}
 declare const descriptor:unique symbol;
 export interface Rule {readonly [descriptor]:true}
 export type RuleGroup=Rule|readonly RuleGroup[];
 export interface Handle {readonly ids:readonly string[]}
 export interface SerializedExpression {constant:number;terms:Record<string,number>}
-export interface StoredRule {id:string;type:'share'|'distribute'|'equal'|'atLeast'|'atMost';expressions:SerializedExpression[];strength:Strength;weight:number;total?:SerializedExpression;min?:number[];max?:number[]|null;ratio?:number[]}
+export interface StoredRule {name?:string;disabled?:boolean;id:string;type:'share'|'distribute'|'equal'|'atLeast'|'atMost';expressions:SerializedExpression[];strength:Strength;weight:number;total?:SerializedExpression;min?:number[];max?:number[]|null;ratio?:number[]}
 export interface Snapshot {version:2;width:number;height:number;inset:number;minSize:number;nodes:Array<Box&{id:string}>;rules:StoredRule[]}
 export type Result={ok:true;values:Record<string,Box>;handle?:Handle}|{ok:false;reason:'invalid'|'conflict';message:string;values:Record<string,Box>;draft?:Snapshot};
 export type AddResult=Extract<Result,{ok:true}>&{handle:Handle}|Extract<Result,{ok:false}>;
-export interface Gesture<P=Partial<Box>,R=Result> {update(patch:P):R;commit():R;cancel():R}
+export interface Gesture<P=Partial<Box>,R=Result> {[Symbol.dispose]():void;update(patch:P):R;commit():R;cancel():R}
 export type PathGesture<S extends string,P,R>=string extends S?Gesture<number,R>|Gesture<P,R>:S extends `${string}.${string}`?Gesture<number,R>:Gesture<P,R>;
-export interface Layout {
+export interface Lifecycle<V,R,M> {
+ subscribe(listener:(values:V)=>void):()=>void;
+ subscribe(target:string|Expression,listener:(value:number|undefined)=>void):()=>void;
+ observe(listener:(values:V)=>void):Disposable;
+ observe(target:string|Expression,listener:(value:number|undefined)=>void):Disposable;
+ transaction(fn:(model:M)=>unknown):R;preview(fn:(model:M)=>unknown):R;
+ enable(handle:Handle|string):R;disable(handle:Handle|string):R;reset():R;clone():M;
+ explain(target:string|Expression):{requested:number|null;accepted:number;limitedBy:string[]};
+}
+export interface Layout extends Lifecycle<Record<string,Box>,Result,Layout> {
  readonly refs:Readonly<Record<string,ObjectReference>>;
  variable(path:string):Expression;value(expression:Expression|number|string):number;
  object(target:Target):ObjectReference;
@@ -25,9 +35,9 @@ export interface Layout {
  resize(bounds:{width?:number;height?:number}):Result;addObject(name:string,box:Box):Result;deleteObject(target:Target):Result;
  beginEdit(target:Expression):Gesture<number>;beginEdit<S extends string>(target:S):PathGesture<S,Partial<Box>,Result>;beginEdit(target:Box|ObjectReference):Gesture<Partial<Box>>;undo():Result;redo():Result;
 }
-export const createLayout:(options:{bounds:{width:number;height:number};objects:Record<string,Box>;inset?:number;minSize?:number})=>Layout;
+export const createLayout:((options:{bounds:{width:number;height:number};objects:Record<string,Box>;inset?:number;minSize?:number})=>Layout) & {from:(snapshot:Snapshot)=>Layout};
 export const share:(properties:ReadonlyArray<Expression|number>,options?:Preference)=>Rule;
-export const distribute:(properties:ReadonlyArray<Expression|number>,options:{total:Expression|number;min?:number|number[];max?:number|number[];ratio?:number[];strength?:Exclude<Strength,'required'>;weight?:number})=>Rule;
+export const distribute:(properties:ReadonlyArray<Expression|number>,options:{name?:string;total:Expression|number;min?:number|number[];max?:number|number[];ratio?:number[];strength?:Exclude<Strength,'required'>;weight?:number})=>Rule;
 export const equal:(a:Expression|number,b:Expression|number,options?:Preference)=>Rule;
 export const atLeast:typeof equal;
 export const atMost:typeof equal;
@@ -37,20 +47,21 @@ export type ScalarResult<T=NumericValues>={ok:true;values:T;handle?:Handle}|{ok:
 export type ScalarAddResult<T=NumericValues>=Extract<ScalarResult<T>,{ok:true}>&{handle:Handle}|Extract<ScalarResult<T>,{ok:false}>;
 export interface ScalarGesture<T=NumericValues> extends Gesture<number,ScalarResult<T>> {}
 export type References<T> = T extends number ? Expression : {readonly [K in keyof T]-?:References<T[K]>};
-export interface ScalarModel<T=NumericValues>{
+export interface ScalarModel<T=NumericValues> extends Lifecycle<T,ScalarResult<T>,ScalarModel<T>>{
  readonly refs:References<T>;
  variable(path:string):Expression;value(target:string|Expression|number):number;
  readonly values:T;readonly snapshot:{version:1;kind:'scalars';values:T;bounds:Record<string,{min?:number;max?:number}>;rules:StoredRule[]};readonly canUndo:boolean;readonly canRedo:boolean;
  add(...rules:RuleGroup[]):ScalarAddResult<T>;remove(handle:Handle|string):ScalarResult<T>;replace(handle:Handle|string,...rules:RuleGroup[]):ScalarAddResult<T>;
  edit(target:string|Expression,value:number):ScalarResult<T>;beginEdit(target:string|Expression):ScalarGesture<T>;undo():ScalarResult<T>;redo():ScalarResult<T>;
 }
-export const createModel:<T extends NumericValues>(options:{values:T;bounds?:Record<string,{min?:number;max?:number}>})=>ScalarModel<T>;
+export const createModel:(<T extends NumericValues>(options:{values:T;bounds?:Record<string,{min?:number;max?:number}>})=>ScalarModel<T>) & {from:<T extends NumericValues>(snapshot:ScalarModel<T>['snapshot'])=>ScalarModel<T>};
 export const sum:(values:ReadonlyArray<Expression|number>)=>Expression;
 export interface OKLCH {lightness:number;chroma:number;hue:number;alpha?:number}
 export interface ColorReference {readonly lightness:Expression;readonly chroma:Expression;readonly hue:Expression;readonly alpha:Expression}
 export type PaletteValues=Record<string,Required<OKLCH>>;
 export type ColorTarget=string|OKLCH|ColorReference;
-export interface Palette extends Omit<ScalarModel<PaletteValues>,'edit'|'beginEdit'>{
+export interface Palette extends Omit<ScalarModel<PaletteValues>,'edit'|'beginEdit'|'snapshot'|keyof Lifecycle<unknown,unknown,unknown>>, Lifecycle<PaletteValues,ScalarResult<PaletteValues>,Palette>{
+ readonly snapshot:Omit<ScalarModel<PaletteValues>['snapshot'],'kind'>&{kind:'palette';gamut:'srgb'|'css'};
  edit(target:string|Expression,value:number):ScalarResult<PaletteValues>;
  edit(target:ColorTarget,patch:Partial<OKLCH>):ScalarResult<PaletteValues>;
  beginEdit(target:Expression):ScalarGesture<PaletteValues>;
@@ -60,4 +71,4 @@ export interface Palette extends Omit<ScalarModel<PaletteValues>,'edit'|'beginEd
  css(target:string|OKLCH|ColorReference):string;
  readonly gamut:'srgb'|'css';
 }
-export const createPalette:(options:{colors:Record<string,OKLCH>;gamut?:'srgb'|'css'})=>Palette;
+export const createPalette:((options:{colors:Record<string,OKLCH>;gamut?:'srgb'|'css'})=>Palette) & {from:(snapshot:Palette['snapshot'])=>Palette};

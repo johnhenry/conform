@@ -11,15 +11,21 @@ const temp=await mkdtemp(path.join(tmpdir(),'gss-extension-consumer-'));let serv
 try{
  const {stdout}=await run('npm',['pack','--json','--pack-destination',temp],{cwd:root});const packed=JSON.parse(stdout)[0];
  const dependencies={'@johnhenry/conform':`file:./${packed.filename}`};
+ if(process.env.CONFORM_STANDALONE){
+  delete dependencies['@johnhenry/conform'];
+  const parts=JSON.parse((await run(process.execPath,['tooling/pack-solvers.mjs',temp],{cwd:root})).stdout);
+  for(const {name,filename} of parts)dependencies[name]='file:./'+filename;
+ }
  for(const name of ['vite','elkjs','@dimforge/rapier2d-compat'])dependencies[name]=JSON.parse(await readFile(path.join(root,'node_modules',name,'package.json'),'utf8')).version;
  for(const file of ['extensions/geometry.worker.mjs','extensions/diagram.worker.mjs','extensions/physics.worker.mjs','extensions/index.d.mts','dist/geometry/gss_geometry_bg.wasm'])assert.ok(packed.files.some(f=>f.path===file),file);
  await writeFile(path.join(temp,'package.json'),JSON.stringify({private:true,type:'module',dependencies}));
  await writeFile(path.join(temp,'vite.config.mjs'),"export default {base:'/nested/solvers/',build:{target:'es2022'}};\n");
  await writeFile(path.join(temp,'index.html'),`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self'"><title>Packaged solver workers</title><script type="module" src="./index.mjs"></script>`);
+ const prefix=process.env.CONFORM_STANDALONE?'@johnhenry/conform-':'@johnhenry/conform/extensions/';
  await writeFile(path.join(temp,'index.mjs'),`
- import {createGeometryRunner} from '@johnhenry/conform/extensions/geometry';
- import {createDiagramRunner} from '@johnhenry/conform/extensions/diagram';
- import {createPhysicsRunner} from '@johnhenry/conform/extensions/physics';
+ import {createGeometryRunner} from '${prefix}geometry';
+ import {createDiagramRunner} from '${prefix}diagram';
+ import {createPhysicsRunner} from '${prefix}physics';
  const models={
  packing:{kind:'packing',width:100,height:100,gap:2,budget:1000,items:[{id:'a',width:20,height:20},{id:'b',width:30,height:30}]},
  quadratic:{kind:'quadratic',variables:1,targets:[{coefficients:[1],target:5,weight:1}],constraints:[]},

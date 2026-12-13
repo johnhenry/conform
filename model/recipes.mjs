@@ -5,7 +5,7 @@ const property=(item,key)=>{
  return value;
 };
 const sharing=(items,key,options)=>{if(!Array.isArray(items))throw new TypeError('Provide an array of items');return share(items.map(item=>property(item,key)),options);};
-const gapOptions=options=>{if(!options||Object.getPrototypeOf(options)!==Object.prototype||Object.keys(options).some(key=>!['gap','strength','weight'].includes(key)))throw new TypeError('Provide an options object');return options;};
+const gapOptions=options=>{if(!options||Object.getPrototypeOf(options)!==Object.prototype||Object.keys(options).some(key=>!['name','gap','strength','weight'].includes(key)))throw new TypeError('Provide an options object');return options;};
 /** Share widths. @example layout.add(equalWidth([photo,caption,sidebar])); */
 export const equalWidth=(items,options)=>sharing(items,'width',options);
 /** Share heights. @example layout.add(equalHeight([photo,caption])); */

@@ -1,3 +1,5 @@
+import {lifecycle,importRules} from './lifecycle.mjs';
+import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
 import {read,expression,finite,property,boxReference,facadeInfo,flattenRules,readDescriptor,equal,atLeast,atMost,share,distribute} from './expressions.mjs';
 const fields=['x','y','width','height'],clone=value=>structuredClone(value);
@@ -8,7 +10,7 @@ const scale=(item,n)=>({constant:item.constant*n,terms:Object.fromEntries(Object
 const constant=n=>({constant:n,terms:{}});
 const field=(id,key)=>({constant:0,terms:{[`${id}.${key}`]:1}});
 const dependencies=rule=>new Set([...rule.expressions,...(rule.total?[rule.total]:[])].flatMap(e=>Object.keys(e.terms).map(key=>key.split('.')[0])).filter(id=>id!=='$root'));
-const solve=(state,edit)=>{
+const solve=(state,edit,lock=false)=>{
  requireValue(state.nodes.length>=1&&state.nodes.length<=16,'Use 1–16 objects');requireValue(state.rules.length<=64,'Use at most 64 rule groups');
  requireValue(state.width>0&&state.height>0&&state.width<=10000&&state.height<=10000,'Canvas dimensions must be positive and ≤10000');
  finite(state.width);finite(state.height);finite(state.inset);finite(state.minSize);requireValue(state.inset>=0&&state.minSize>0,'Use nonnegative inset and positive minSize');
@@ -16,7 +18,7 @@ const solve=(state,edit)=>{
  const rows=[],add=(a,b,operator='==',strength='required',weight=1)=>{rows.push(normalizeRow(sum(a,scale(b,-1)),operator,strength,weight));};
  add(field('$root','width'),constant(state.width));add(field('$root','height'),constant(state.height));add(field('$root','x'),constant(0));add(field('$root','y'),constant(0));
  for(const n of state.nodes){add(field(n.id,'x'),constant(state.inset),'>=');add(field(n.id,'y'),constant(state.inset),'>=');add(field(n.id,'width'),constant(state.minSize),'>=');add(field(n.id,'height'),constant(state.minSize),'>=');add(sum(field(n.id,'x'),field(n.id,'width')),constant(state.width-state.inset),'<=');add(sum(field(n.id,'y'),field(n.id,'height')),constant(state.height-state.inset),'<=');}
- for(const r of state.rules){
+ for(const r of state.rules){if(r.disabled)continue;
   for(const e of [...r.expressions,...(r.total?[r.total]:[])]){finite(e.constant);for(const [key,n]of Object.entries(e.terms)){const [id,prop]=key.split('.');requireValue((id==='$root'||names.has(id))&&fields.includes(prop),'Rule references an absent object or unknown property');finite(n);}}
   if(r.type==='share')for(const e of r.expressions.slice(1))add(e,r.expressions[0],'==',r.strength,r.weight);
   else if(r.type==='distribute'){
@@ -25,7 +27,7 @@ const solve=(state,edit)=>{
  }
  // Active edit wins over size stays; position stays are the lowest public tier.
  if(edit)for(const [e,target]of edit)add(e,constant(target),'==','strong',1);
- for(const n of state.nodes)for(const key of fields)add(field(n.id,key),constant(n[key]),'==',['width','height'].includes(key)?'size-stay':'position-stay',1);
+ for(const n of state.nodes)for(const key of fields)add(field(n.id,key),constant(n[key]),'==',lock?'required':['width','height'].includes(key)?'size-stay':'position-stay',1);
  requireValue(rows.length<=2048,'Expanded model exceeds 2048 constraints');
  const variableNames=[...new Set(rows.flatMap(r=>r.terms.map(([name])=>name)))];
  const backend=createBackend({tiers:['strong','medium','weak','size-stay','position-stay','stay']});let values;
@@ -38,8 +40,8 @@ const solve=(state,edit)=>{
  * @example const layout=createLayout({bounds:{width:600,height:400},objects:{photo:{x:16,y:16,width:100,height:80}}});
  */
 export const createLayout=options=>makeLayout(options);
-const makeLayout=({bounds,objects,inset=16,minSize=48},saved)=>{
- const owner={},rootToken={},refs=new WeakMap(),past=[],future=[];let sequence=0,gesture;
+const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
+ const trace={},owner={},rootToken={},refs=new WeakMap(),past=[],future=[];let sequence=0,gesture;
  requireValue(objects&&typeof objects==='object'&&!Array.isArray(objects),'Provide named objects');
  let bindings=new Map(Object.entries(objects)),tokens=new Map(Object.keys(objects).map(id=>[id,{}]));
  requireValue(new Set(bindings.values()).size===bindings.size,'Register each original object only once');
@@ -47,7 +49,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved)=>{
  const values=()=>Object.fromEntries(state.nodes.map(({id,...box})=>[id,box]));
  const result=extra=>({ok:true,values:values(),...extra});
  const capture=()=>({state:clone(state),bindings:new Map(bindings),tokens:new Map(tokens)});
- const restore=entry=>{state=entry.state;bindings=entry.bindings;tokens=entry.tokens;};
+ const restore=entry=>{state=entry.state;bindings=new Map(entry.bindings);tokens=new Map(entry.tokens);};
  const remember=before=>{if(JSON.stringify(before.state)!==JSON.stringify(state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
  const resolve=target=>{
@@ -59,7 +61,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved)=>{
  const check=data=>{requireValue(!data.owner||data.owner===owner,'References belong to another layout');for(const ref of data.refs)requireValue(ref.id==='$root'?ref.token===rootToken:tokens.get(ref.id)===ref.token,'Stale or foreign property reference');return {constant:data.constant,terms:{...data.terms}};};
  const serialize=descriptor=>{const {expressions,total,...rest}=readDescriptor(descriptor);return {...clone(rest),expressions:expressions.map(check),...(total?{total:check(total)}:{})};};
  const failure=error=>({ok:false,reason:error.code==='conflict'?'conflict':'invalid',message:error.message,values:values()});
- const attempt=(change,edits,record=true)=>{const before=capture(),draft=clone(state);try{change(draft);state=solve(draft,edits);if(record)remember(before);return result();}catch(error){restore(before);return {...failure(error),...(error.code==='conflict'?{draft:clone(draft)}:{})};}};
+ const attempt=(change,edits,record=true)=>{const before=capture(),draft=clone(state);try{change(draft);state=solve(draft,edits);if(edits)trace.last={draft,edits};if(record)remember(before);return result();}catch(error){restore(before);return {...failure(error),...(error.code==='conflict'?{draft:clone(draft)}:{})};}};
  const modify=(target,patch,record=true)=>{
   try{let edits;
    if(typeof patch==='number')edits=[[check(read(typeof target==='string'?api.variable(target):target)),finite(patch)]];
@@ -85,23 +87,26 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved)=>{
   beginEdit:target=>{idle();if(typeof target==='string'&&target.includes('.'))target=api.variable(target);const info=facadeInfo(target);let resolved=target;try{check(read(target));}catch{resolved=object(info?target:resolve(target));}const before=capture(),token={};gesture=token;const active=()=>requireValue(gesture===token,'Gesture is closed');return {update:patch=>{active();return modify(resolved,patch,false);},commit:()=>{active();gesture=undefined;remember(before);return result();},cancel:()=>{active();gesture=undefined;restore(before);return result();}};},
  };
  if(saved){
-  const ids=new Set();const imported=saved.rules.map(rule=>{requireValue(/^r[1-9][0-9]*$/.test(rule.id)&&!ids.has(rule.id),'Invalid rule ID');ids.add(rule.id);sequence=Math.max(sequence,Number(rule.id.slice(1)));return {...serialize(descriptorFromRule(api,rule)),id:rule.id};});
-  state=solve({...state,rules:imported});
+  const rules=importRules(api,saved.rules,serialize,descriptorFromRule);
+  sequence=Math.max(0,...rules.map(r=>Number(r.id.slice(1))));
+  state=solve({...state,rules,...(exact?{nodes:clone(saved.nodes)}:{})},null,exact);
  }
- return api;
+ const replay=(draft,edits,e)=>{
+  const solved=solve(draft,edits);
+  return e.constant+Object.entries(e.terms).reduce((v,[path,n])=>{
+   const [id,key]=path.split('.');
+   return v+n*(id==='$root'?{x:0,y:0,width:solved.width,height:solved.height}:solved.nodes.find(node=>node.id===id))[key];
+  },0);
+ };
+ return lifecycle(api,{capture,restore,past,future,remember,idle,attempt,result,trace,replay,from:createLayout.from});
 };
 /** Restore the wire format used by the workspace worker; public code uses createLayout.
  * @example const layout=fromSnapshot(snapshot);
  */
-export const fromSnapshot=snapshot=>{
+export const fromSnapshot=(snapshot,exact=false)=>{
  requireValue(snapshot?.version===2&&Array.isArray(snapshot.nodes)&&Array.isArray(snapshot.rules),'Invalid model snapshot');
  const objects={};for(const {id,...box}of snapshot.nodes){requireValue(validName(id)&&!Object.hasOwn(objects,id),'Invalid object ID');objects[id]=box;}
- return makeLayout({bounds:{width:snapshot.width,height:snapshot.height},objects,inset:snapshot.inset,minSize:snapshot.minSize},snapshot);
+ return makeLayout({bounds:{width:snapshot.width,height:snapshot.height},objects,inset:snapshot.inset,minSize:snapshot.minSize},snapshot,exact);
 };
-export const descriptorFromRule=(layout,rule)=>{
- const convert=e=>{requireValue(e&&e.terms&&typeof e.terms==='object'&&!Array.isArray(e.terms),'Invalid expression');let result=expression({constant:finite(e.constant),terms:{},refs:[],owner:null});for(const [key,n]of Object.entries(e.terms)){const parts=key.split('.');requireValue(parts.length===2&&fields.includes(parts[1]),'Invalid property');const ref=parts[0]==='$root'?layout.container:layout.object(parts[0]);result=result.plus(ref[parts[1]].times(finite(n)));}return result;};
- requireValue(Array.isArray(rule.expressions),'Invalid expressions');const expr=rule.expressions.map(convert),options={strength:rule.strength,weight:rule.weight};
- if(rule.type==='share')return share(expr,options);
- if(rule.type==='distribute')return distribute(expr,{...options,total:convert(rule.total),min:rule.min,max:rule.max??undefined,ratio:rule.ratio});
- requireValue(['equal','atLeast','atMost'].includes(rule.type)&&expr.length===2,'Invalid constraint');return {equal,atLeast,atMost}[rule.type](...expr,options);
-};
+createLayout.from=snapshot=>fromSnapshot(snapshot,true);
+export {descriptorFromRule};

@@ -1,8 +1,51 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conform · Workspace</title><link rel="stylesheet" href="./editor/style.css"><link rel="stylesheet" href="./demo.css"></head><body data-demo-page="workspace">
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Conform · Bidirectional state for JavaScript</title>
+<link rel="stylesheet" href="./demo.css"><link rel="stylesheet" href="./start.css">
+</head><body data-demo-page="home">
 <!-- demo-shell:header -->
-<main id="demo-main" tabindex="-1"><div class="intro"><p class="eyebrow">JAVASCRIPT RELATIONSHIPS · CSS PRESENTATION</p><h1>Keep the relationships.<br>Change the design.</h1><p>Drag and resize the cards. The Related cards example links A and B with equal widths, aligned tops, and a fixed gap. Edit their relationships and inspect how the design responds.</p></div>
-<details class="walkthrough"><summary>Start here: three edits to try</summary><ol><li>Load “Related cards”, then move A: B follows while C stays independent.</li><li>Resize B: A keeps the same width. Undo restores the gesture.</li><li>Share a.left and b.left. It contradicts their gap. Remove a reported rule to retry, or discard the draft.</li></ol><p>Need integration code? <a href="./api.html">Open the API examples</a>.</p></details><div class="toolbar"><label>Load example <select id="preset"><option value="related">Related cards</option><option value="chain">Three-card chain</option><option value="free">Independent cards</option><option value="edges">Shared right edges</option><option value="budget">Distributed widths</option></select></label><button id="load-preset">Load preset</button><button id="undo">Undo</button><button id="redo">Redo</button><button id="add">Add card</button><button id="remove">Delete selected</button></div>
-<div class="editor-grid"><section class="workspace" aria-labelledby="canvas-title"><div class="canvas-heading"><h2 id="canvas-title">Design canvas</h2><span id="saved">Saved locally after each committed edit</span></div><div class="dimensions"><label>Canvas width <input id="canvas-width" type="number" min="96" max="1600" step="10"></label><label>Height <input id="canvas-height" type="number" min="96" max="1000" step="10"></label><button id="resize-canvas">Resize canvas</button></div><p id="keyboard-help">Drag a card or its corner handle. Keyboard: focus a card, use arrows to move, Shift + arrows to resize, Alt for 1px steps; Escape cancels a gesture. Undo restores one entire gesture.</p><div class="canvas-scroll"><div id="canvas" aria-label="Editable card canvas"></div></div><output id="status" role="status" aria-live="polite">Starting JavaScript implementation…</output><p id="timing"></p><div id="conflict" hidden><h3>Draft rejected · accepted design retained</h3><p id="conflict-message"></p><ul id="conflict-rules"></ul><p>Canvas bounds and minimum dimensions remain required. Removing a relationship below retries the rejected draft; nothing is relaxed automatically.</p><button id="discard">Discard draft</button></div></section>
-<aside><h2>Persistent relationships</h2><form id="relationship-form"><label>Operation <select id="rule-type"></select></label><label>Properties, separated by commas <input id="rule-refs" value="a.width, b.width" spellcheck="false"></label><label>Offset, constant, or total <input id="rule-amount" type="number" value="0"></label><label>Distribution ratios <input id="rule-ratio" value="1,1" spellcheck="false"></label><button id="add-rule" type="submit">Add rule</button></form><p class="hint">Share makes all listed values equal. Equal / At least / At most compare the first property with the second plus the offset (or just a constant). Distribute divides a total using the supplied ratios. Properties include x, y, width, height, left, top, right, bottom, centerX, centerY.</p><ul id="rules"></ul><p class="hint">Only relationships you add are enforced. Unrelated cards may overlap. Delete a card to remove its referencing relationships in the same undoable edit.</p><details><summary>The exact editing policy</summary><p>All geometry is solved together. Edits are strong preferences. Explicit strong, medium, and weak preferences precede size preservation, then position preservation. Required constraints and bounds must hold. Equal-cost solutions may move different objects; add a constraint when a specific placement matters.</p><p>Property references are affine expressions. Share and distribute use the same solver as equations; they are not separate layout modes.</p></details></aside></div>
-<section id="comparison"><h2>Replay a sequence of edits</h2><p>The replay starts from a fresh example: drag, resize, add a relationship, change its gap, delete an object, introduce a contradiction, recover deliberately, and resize the canvas. It then samples 40 drag updates. Your design and undo history are restored afterward.</p><button id="compare">Replay edits and measure</button><output id="compare-status" role="status"></output><div class="table-scroll"><table><thead><tr><th>Requirement change</th><th>Result</th><th>Worker time</th></tr></thead><tbody id="comparison-rows"></tbody></table></div><pre id="measurements">Run the replay to measure this browser.</pre><p>Solver time is worker execution. Input-to-DOM includes worker messaging and rendering. The next-animation-frame interval is a rendering opportunity, not proof that pixels were painted. First runs include worker startup. These are local measurements, not performance guarantees.</p></section>
-<section class="inspection" id="inspection"><h2>Edit the design with code</h2><details open><summary>JavaScript for this design</summary><label for="design-code">Editable JavaScript</label><textarea id="design-code" rows="20" spellcheck="false" aria-describedby="code-help"></textarea><div class="toolbar"><button id="apply-code">Apply code</button><button id="refresh-code">Use current design</button></div><output id="code-status" role="status">Code matches the accepted design.</output><p id="code-help">Create a variable named <code>layout</code> using the model API shown here. Apply runs your JavaScript in a worker with a two-second limit, then replaces the design in one undoable edit. Errors keep the accepted design. Form edits preserve an unapplied code draft; Use current design replaces that draft. Code execution is for code you trust, not a security sandbox.</p></details><details><summary>Persistent model</summary><pre id="model-source"></pre></details><p>All application state stays in this browser. No publishing or synchronization.</p></section></main><script type="module" src="./editor/index.mjs"></script><!-- demo-shell:footer --></body></html>
+<main id="demo-main" tabindex="-1">
+<section id="temperature">
+<h1>Declare relationships once.<br><em>Edit from either direction.</em></h1>
+<p class="lead">Which field should drive the calculation? Let the person editing decide. Conform keeps related numbers in sync and tells you what changed.</p>
+<div class="split">
+<div class="panel">
+<h2>Try either field</h2>
+<div class="pair"><label>Celsius °C<input type="number" step="any" id="celsius" value="20"></label><span aria-hidden="true">⇄</span><label>Fahrenheit °F<input type="number" step="any" id="fahrenheit" value="68"></label></div>
+<p>Enter 212°F, then change Celsius to 0. Both edits use the same equation.</p>
+<output id="conversion" role="status"></output>
+</div>
+<pre><code>import { createModel, equal } from '@johnhenry/conform';
+
+const temperature = createModel({
+  values: { celsius: 20, fahrenheit: 68 }
+});
+const { celsius, fahrenheit } = temperature.refs;
+temperature.add(equal(
+  fahrenheit, celsius.times(9).dividedBy(5).plus(32)
+));
+temperature.subscribe(console.log);
+temperature.edit(fahrenheit, 212); // 100°C
+temperature.edit(celsius, 0);      // 32°F</code></pre></div>
+<noscript>Enable JavaScript for live edits. The code and guides work without it.</noscript>
+</section>
+<section id="budget">
+<h2>What if the numbers disagree?</h2>
+<p class="lead">Split 100% between three investments. Keep at least 10% in cash and aim for 30% in bonds. Move stocks past 90% to see which rule limits your edit.</p>
+<div class="split"><div class="panel">
+<div id="funds"></div>
+<button id="contradiction">Require 95% stocks</button> <button id="undo">Undo</button>
+<output id="decision" role="status">The cash reserve is required. The bond target can move.</output>
+</div><pre id="allocation-code"></pre></div>
+</section>
+<section id="examples"><h2>Six more ways to edit</h2>
+<p>Change any slider. Expand the model to see the JavaScript behind it. Values are rounded for display.</p>
+<div id="cards"></div></section>
+<section><h2>When to use Conform</h2>
+<p class="lead">Use CSS for flow and responsive styling. Use a function for a one-way calculation. Reach for Conform when several inputs can lead and the same rules need to hold after every edit.</p>
+<div class="links"><a href="./workspace.html">Drag linked objects ↗</a><a href="./api.html#colors">Edit a palette ↗</a><a href="./api.html#reference">API reference ↗</a><a href="https://github.com/johnhenry/conform#readme">Setup and guides ↗</a></div>
+</section>
+</main>
+<!-- demo-shell:footer -->
+<script type="module" src="./start.mjs"></script></body></html>

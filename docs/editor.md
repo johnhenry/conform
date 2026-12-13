@@ -1,6 +1,6 @@
 # Workspace
 
-The landing page is one editor for the property model. Drag and resize, use generic share/equation/distribution forms, or edit JavaScript directly. Generated code uses `@johnhenry/conform/model`. Presets demonstrate a chain, shared right edges with unequal sizes, and distributed widths.
+The [workspace](https://johnhenry.github.io/conform/workspace.html) is one editor for the property model. Drag and resize, use generic share/equation/distribution forms, or edit JavaScript directly. Generated code uses `@johnhenry/conform/model`. Presets demonstrate a chain, shared right edges with unequal sizes, and distributed widths.
 
 The form accepts comma-separated paths such as `a.right, b.right, c.right`. Share makes them equal. Equal/At least/At most compare the first with the second plus an offset, or with a constant when one path is supplied. Distribute accepts a total and a ratio per path. Full expression building and custom strengths are available in code.
 

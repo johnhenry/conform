@@ -1,8 +1,10 @@
 # Conform
 
-Conform is a JavaScript library for editable layouts, palettes, and numeric models. Declare which relationships should survive an edit, then read the values the solver accepted.
+**Declare relationships once. Edit from either direction.**
 
-[Try the workspace](https://johnhenry.github.io/conform/) · [Explore the API](https://johnhenry.github.io/conform/api.html) · [Open the solver lab](https://johnhenry.github.io/conform/extensions.html)
+Conform manages bidirectional numeric state in JavaScript. When someone trims a clip, changes its duration or moves the end time, the same equation keeps the three fields consistent. No paired change handlers or browser required.
+
+[Try the live examples](https://johnhenry.github.io/conform/) · [Workspace](https://johnhenry.github.io/conform/workspace.html) · [Explore the API](https://johnhenry.github.io/conform/api.html) · [Open the solver lab](https://johnhenry.github.io/conform/extensions.html)
 
 Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Conform is useful when someone can edit either end of a relationship. For example, resizing a caption can resize its photo, move the caption to preserve a gap, and keep both inside the canvas. The application decides how to render the result.
 
@@ -17,6 +19,44 @@ npm ci
 ```
 
 The core examples below run in an ES module in the checkout, including a local `.mjs` file. The package provides TypeScript declarations. The core solver runs in JavaScript. For the full demo or a tarball, see [Build the demo](#build-the-demo).
+
+## Let either field lead
+
+```js
+import { createModel, equal, atMost } from '@johnhenry/conform';
+
+const model = createModel({ values: { celsius: 20, fahrenheit: 68 } });
+const { celsius, fahrenheit } = model.refs;
+model.add(equal(fahrenheit, celsius.times(9).dividedBy(5).plus(32)));
+const stop = model.subscribe(console.log);
+model.edit(fahrenheit, 212); // { celsius: 100, fahrenheit: 212 }
+model.edit(celsius, 0);      // { celsius: 0, fahrenheit: 32 }
+stop();
+
+model.add(atMost(celsius, 100, { name: 'Dial maximum' }));
+model.edit(celsius, 120);
+console.log(model.explain(celsius));
+// { requested: 120, accepted: 100, limitedBy: ['Dial maximum'] }
+```
+
+| Write | Meaning |
+| --- | --- |
+| `start.plus(duration)` | End time |
+| `end.minus(start)` | Duration |
+| `width.times(2)` | Double the width |
+| `width.dividedBy(2)` | Half the width |
+
+Addition and subtraction accept constants or expressions. Multiplication and division require numeric constants, and division by zero throws. These methods create new expressions. JavaScript arithmetic operators do not build constraints.
+
+## Manage edits
+
+- `model.subscribe(celsius, render)` watches one value. Call its returned function to unsubscribe. For scoped observation use `using subscription = model.observe(render)`.
+- `model.preview(m => m.edit(celsius, 80))` returns a candidate and rolls back. `model.transaction(fn)` groups successful mutations into one undo step and rolls back on failure.
+- `disable(handle)` and `enable(handle)` suspend and restore rules. `explain(ref)` checks individual rules by replaying a limited edit. Built-in bounds and jointly binding rules can leave the list empty.
+- `createModel.from(model.snapshot)` restores a detached model. Layouts and palettes have matching factories. `clone()` branches from current state. `reset()` restores the initial state.
+- `using edit = model.beginEdit(celsius)` cancels an uncommitted gesture on scope exit. Use explicit commit or cancel across UI events.
+
+[Lifecycle, persistence and vanilla JS, React, Vue and Svelte integration](docs/lifecycle.md) · [Measured edit costs, bundle size and tradeoffs versus direct Kiwi](docs/benchmarks.md)
 
 ## Keep a caption attached to a photo
 
@@ -131,6 +171,8 @@ Lightness and alpha range from 0 to 1. Chroma is nonnegative. Hue stays unwrappe
 
 ## Specialized solvers
 
+The three worker adapters can also be [packed independently](docs/packaging.md#standalone-solvers) with `npm run pack:solvers`. No npm publication is required.
+
 The [Solver lab](https://johnhenry.github.io/conform/extensions.html) has five independent editors. JSON changes run after a 400 ms pause unless you turn off auto-run. JavaScript drafts require **Run code**. Run only trusted code. Failed runs retain the last accepted preview.
 
 | Problem | Runner and import suffix | Result |
@@ -165,7 +207,7 @@ npm run build:extensions
 npm run dev
 ```
 
-Open [the local workspace](http://127.0.0.1:4173/). The [API page](http://127.0.0.1:4173/api.html) updates as you edit values. The [workspace guide](docs/editor.md) covers gestures, conflict recovery, and editable code.
+Open [the local workspace](http://127.0.0.1:4173/workspace.html). The [API page](http://127.0.0.1:4173/api.html) updates as you edit values. The [workspace guide](docs/editor.md) covers gestures, conflict recovery, and editable code.
 
 `npm run build` writes the production site to `site/dist/`. Pushes to `main` deploy the site to GitHub Pages. To consume the library elsewhere, run `npm pack` after building the extensions, then install the resulting tarball in the consuming project. Diagram and physics consumers need the optional peers `elkjs` and `@dimforge/rapier2d-compat` respectively. [Packaging details](docs/packaging.md)
 

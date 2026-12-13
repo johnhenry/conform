@@ -13,7 +13,8 @@ const linearRGB=({lightness,chroma,hue})=>{
  * @example const palette=createPalette({colors:{brand:{lightness:.65,chroma:.08,hue:30},accent:{lightness:.65,chroma:.08,hue:210}}});
  * palette.add(equal(palette.color('accent').hue,palette.color('brand').hue.plus(180)));
  */
-export const createPalette=({colors,gamut='srgb'})=>{
+export const createPalette=options=>makePalette(options);
+const makePalette=({colors,gamut='srgb'},saved)=>{
  if(!['srgb','css'].includes(gamut))throw new TypeError('Use gamut: srgb or css');
  if(!colors||Object.getPrototypeOf(colors)!==Object.prototype||!Object.keys(colors).length)throw new TypeError('Provide named OKLCH colors');
  const originals=new Map(Object.entries(colors)),references=new Map(),values={},bounds={};
@@ -26,7 +27,7 @@ export const createPalette=({colors,gamut='srgb'})=>{
  }
  const model=createScalarModel({values,bounds},candidate=>{
   if(gamut==='srgb')for(const [name,color]of Object.entries(candidate))if(linearRGB(color).some(n=>n< -1e-7||n>1+1e-7))throw Object.assign(new Error(`${name} is outside sRGB. The previous palette is retained; reduce chroma or change the relationship.`),{code:'domain'});
- },target=>color(target));
+ },target=>color(target),{saved,gamut,from:createPalette.from});
  const resolve=target=>{if(typeof target==='string'&&originals.has(target))return target;for(const [name,original]of originals)if(target===original||target===references.get(name))return name;throw new TypeError('Unknown color reference');};
  for(const name of originals.keys())references.set(name,model.refs[name]);
  const color=target=>references.get(resolve(target));
@@ -36,4 +37,8 @@ export const createPalette=({colors,gamut='srgb'})=>{
   gamut:{value:gamut,enumerable:true},
  });
  return model;
+};
+createPalette.from=saved=>{
+ if(saved?.version!==1||saved.kind!=='palette'||!saved.gamut)throw new TypeError('Invalid palette snapshot');
+ return makePalette({colors:saved.values,gamut:saved.gamut},saved);
 };
