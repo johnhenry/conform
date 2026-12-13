@@ -4,7 +4,7 @@
 
 Constrain manages bidirectional numeric state in JavaScript. When someone trims a clip, changes its duration or moves the end time, the same equation keeps the three fields consistent. No paired change handlers or browser required.
 
-[Try the live examples](https://johnhenry.github.io/constrain/) · [Workspace](https://johnhenry.github.io/constrain/workspace.html) · [Explore the API](https://johnhenry.github.io/constrain/api.html) · [Open the solver lab](https://johnhenry.github.io/constrain/extensions.html)
+[Try the live examples](https://johnhenry.github.io/constrain/) · [Workspace](https://johnhenry.github.io/constrain/workspace.html) · [Open the solver lab](https://johnhenry.github.io/constrain/extensions.html) · [Explore the API](https://johnhenry.github.io/constrain/api.html)
 
 Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Constrain is useful when someone can edit either end of a relationship. For example, resizing a caption can resize its photo, move the caption to preserve a gap, and keep both inside the canvas. The application decides how to render the result.
 
@@ -62,6 +62,29 @@ console.log(model.explain(celsius));
 
 Addition and subtraction accept constants or expressions. By default, multiplication and division take numeric constants. A zero constant divisor throws. For variable factors or divisors, choose the [optional local solver](#multiply-two-editable-values). These methods create new expressions. JavaScript arithmetic operators do not build constraints.
 
+## When to use arrays
+
+| Intent | Call |
+| --- | --- |
+| Pass a collection | `sum([a, b, c])`, `share([a, b])`, `weightedSum([a, b], [2, 1])` |
+| Give each argument a distinct role | `equal(a, b)`, `between(x, 0, 100)`, `spaced(markers, 10)` |
+| Set optional behavior | Put options last, as in `ordered(markers, { gap: 2 })` |
+| Compose rules | `model.add(a, b)`, `model.replace(handle, [a, b])` and `prefer(a, [b, c])` accept rules and nested groups |
+
+```js
+import { constrain, equal, prefer } from '@johnhenry/constrain';
+
+const model = constrain({ x: 0, y: 0 });
+const { x, y } = model.refs;
+const a = equal(x, 10);
+const b = equal(y, 20);
+const result = model.add(prefer(a, b, { strength: 'medium' }));
+// Equivalent to model.add(prefer([a, b], { strength: 'medium' })).
+console.log(result.values); // { x: 10, y: 20 }
+```
+
+`prefer(a)` returns one rule. An array or multiple rule arguments return a flat array, even for `prefer([a])`. Only `prefer` takes a trailing preference object when composing rules. Pass its result directly to `add` or `replace`. Arithmetic, collection and relationship helpers reject extra arguments. Unknown rule options throw a TypeError.
+
 ## Describe a group
 
 ```js
@@ -98,7 +121,7 @@ These helpers compose with the same rule handles and history across layouts, pal
 
 ## Multiply two editable values
 
-`product([width, 2, 3])` is affine. When both dimensions are editable, select the optional solver explicitly. [Try the rectangle demo](https://johnhenry.github.io/constrain/api.html#products).
+`product([width, 2, 3])` is affine. When both dimensions are editable, select the optional solver explicitly. [Try the rectangle demo](https://johnhenry.github.io/constrain/#products).
 
 ```js
 import { createModel, equal, product, proportional } from '@johnhenry/constrain';
@@ -202,7 +225,7 @@ Malformed constructors and rule descriptors can throw. A rejected mutation retur
 
 ## Numeric models
 
-[Move a timeline cut](https://johnhenry.github.io/constrain/api.html#timeline) while keeping two clips adjacent and the sequence exactly 12 seconds long.
+[Move a timeline cut](https://johnhenry.github.io/constrain/#timeline) while keeping two clips adjacent and the sequence exactly 12 seconds long.
 
 ```js
 import { constrain, equal, atLeast } from '@johnhenry/constrain';
@@ -225,7 +248,7 @@ Nested references mirror the shape of `values`. The same model works for budget 
 
 ## Color relationships
 
-[Edit the palette](https://johnhenry.github.io/constrain/api.html#colors) to see a hue complement and shared chroma update together.
+[Edit the palette](https://johnhenry.github.io/constrain/#colors) to see a hue complement and shared chroma update together.
 
 ```js
 import { createPalette, share } from '@johnhenry/constrain';
@@ -281,7 +304,7 @@ npm run build:extensions
 npm run dev
 ```
 
-Open [the local workspace](http://127.0.0.1:4173/workspace.html). The [API page](http://127.0.0.1:4173/api.html) updates as you edit values. The [workspace guide](docs/editor.md) covers gestures, conflict recovery, and editable code.
+Open [the local workspace](http://127.0.0.1:4173/workspace.html). The [Start page](http://127.0.0.1:4173/) updates as you edit values. The [API reference](http://127.0.0.1:4173/api.html) describes the methods. The [workspace guide](docs/editor.md) covers gestures, conflict recovery, and editable code.
 
 `npm run build` writes the production site to `site/dist/`. Pushes to `main` deploy the site to GitHub Pages. To consume the library elsewhere, run `npm pack` after building the extensions, then install the resulting tarball in the consuming project. Diagram and physics consumers need the optional peers `elkjs` and `@dimforge/rapier2d-compat` respectively. [Packaging details](docs/packaging.md)
 

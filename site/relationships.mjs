@@ -10,7 +10,7 @@ const showPanels=(result,sync=false)=>{
  if(result.ok){$('#total').value=rule.total.constant;$('#ratio').value=rule.ratio.join(',');}$('#requested-width').max=total;if(sync)$('#requested-width').value=sizes[$('#selected-panel').value];$('#requested-label').textContent=`${$('#requested-width').value}px`;
  for(const [id,size]of Object.entries(sizes)){const el=$(`[data-panel="${id}"]`);el.style.width=axis==='width'?`${size}px`:'100%';el.style.height=axis==='height'?`${size}px`:'100%';el.querySelector('strong').textContent=`${Math.round(size)}px`;}
  $('#panel-undo').disabled=!panels.canUndo;$('#panel-status').dataset.error=String(!result.ok);$('#panel-status').textContent=result.ok?`Accepted · ${Object.values(sizes).map(n=>n.toFixed(1)).join(' + ')} = ${total.toFixed(1)}px`:result.message+' · accepted sizes retained';
- $('#allocation-code').textContent=`const { left: a, center: b, right: c } = layout.refs;\nconst group = layout.add(distribute([a.${axis}, b.${axis}, c.${axis}], {\n  total: ${rule.total.constant}, min: 80, ratio: [${rule.ratio.join(', ')}],\n}));\n\n// Change one preferred size, preserving the required sum:\nlayout.edit(a.${axis}, 400);\n// Replace the whole group atomically with layout.replace(group.handle, …).`;
+ $('#panel-code').textContent=`const { left: a, center: b, right: c } = layout.refs;\nconst group = layout.add(distribute([a.${axis}, b.${axis}, c.${axis}], {\n  total: ${rule.total.constant}, min: 80, ratio: [${rule.ratio.join(', ')}],\n}));\n\n// Change one preferred size, preserving the required sum:\nlayout.edit(a.${axis}, 400);\n// Replace the whole group atomically with layout.replace(group.handle, …).`;
 };
 const configure=total=>{
  if(!Number.isFinite(total)||total>30000||total<0){

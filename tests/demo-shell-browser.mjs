@@ -6,7 +6,7 @@ import {chromium,firefox,webkit} from 'playwright';
 const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
 const server=process.env.GSS_TEST_PRODUCTION?await preview({configFile,preview:{host:'127.0.0.1',port:0,strictPort:false}}):await createServer({configFile,server:{host:'127.0.0.1',port:0,strictPort:false}});if(server.listen)await server.listen();
 const base=`http://127.0.0.1:${server.httpServer.address().port}`;
-const pages=[['/','Start'],['/workspace.html','Workspace'],['/api.html','API'],['/extensions.html','Solver lab']];
+const pages=[['/','Start'],['/workspace.html','Workspace'],['/extensions.html','Solver lab'],['/api.html','API']];
 await mkdir(new URL('../test-results/',import.meta.url),{recursive:true});
 try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  const browser=await type.launch();try{
@@ -17,7 +17,10 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
    assert.equal(await page.locator('.demo-header [aria-current="page"]').textContent(),label);
    assert.deepEqual(await page.locator('.demo-header nav a').allTextContents(),pages.map(p=>p[1]));
    assert.ok(await page.locator('.demo-context nav a').evaluateAll(links=>links.every(link=>document.querySelector(link.hash))));
-   if(label==='Start'||label==='API'){
+   if(label==='API'){
+    assert.equal(await page.locator('main pre, main input, main select').count(),0);
+    assert.ok(await page.locator('[data-api-method]').count()>=100);
+   }else if(label==='Start'){
     await page.waitForSelector('#allocation-code .hljs-keyword',{state:'attached'});
     assert.ok(await page.locator('pre .hljs-string').count());
    }else{
@@ -61,6 +64,21 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   await page.locator('#contradiction').click();
   assert.match(await page.locator('#decision').innerText(),/retained/);
   assert.equal(await page.locator('#examples article').count(),6);
+  for(const [title,minima] of [['Video trim',[0,1,1]],['Image crop',[160,90]],['Responsive type',[320,24]]]){
+   const sliders=page.locator('#cards article').filter({hasText:title}).locator('input');
+   for(const [index,min] of minima.entries()){
+    const slider=sliders.nth(index);
+    await slider.press('Home');
+    assert.equal(await slider.getAttribute('min'),String(min));
+    assert.equal(Number(await slider.inputValue()),min);
+   }
+  }
+  await page.goto(base+'/api.html#method-expression-times');
+  await page.locator('#method-expression-times a').click();
+  await page.locator('#example-expression-times pre').waitFor({state:'visible'});
+  await page.goto(base+'/api.html#colors');
+  await page.waitForURL(base+'/#colors');
+  assert.ok(await page.locator('#color-hue').isVisible());
   for(const legacy of ['/editor.html','/studio.html']){await page.goto(base+legacy);await page.waitForURL(base+'/workspace.html');assert.equal(await page.locator('#canvas').count(),1);}
   assert.deepEqual(errors,[]);
   const native=await browser.newPage({javaScriptEnabled:false});await native.goto(base+'/api.html');assert.ok(await native.locator('[data-api-method]').count()>=40);assert.equal(await native.locator('.demo-header nav a').count(),4);await native.locator('.demo-header a[href="./"]').first().click();await native.waitForURL(base+'/');assert.equal(await native.locator('.demo-header [aria-current="page"]').textContent(),'Start');await native.close();

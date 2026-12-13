@@ -1,6 +1,6 @@
 /// <reference lib="esnext.disposable" />
 export interface Box {x:number;y:number;width:number;height:number}
-export interface Expression {plus(value:Expression|number):Expression;negated():Expression;squared():Expression;sqrt():Expression;abs():Expression;times(scalar:number|Expression):Expression;minus(value:Expression|number):Expression;dividedBy(scalar:number|Expression):Expression}
+export interface Expression {plus(value:Operand):Expression;negated():Expression;squared():Expression;sqrt():Expression;abs():Expression;times(value:Operand):Expression;minus(value:Operand):Expression;dividedBy(value:Operand):Expression}
 export interface ObjectReference {readonly x:Expression;readonly y:Expression;readonly width:Expression;readonly height:Expression;readonly left:Expression;readonly top:Expression;readonly right:Expression;readonly bottom:Expression;readonly centerX:Expression;readonly centerY:Expression}
 export type Target=string|Box|ObjectReference;
 export type Strength='required'|'strong'|'medium'|'weak';
@@ -34,7 +34,7 @@ export interface Lifecycle<V,R,M> {
 }
 export interface Layout extends Lifecycle<Record<string,Box>,Result,Layout> {
  readonly refs:Readonly<Record<string,ObjectReference>>;
- variable(path:string):Expression;value(expression:Expression|number|string):number;
+ variable(path:string):Expression;value(target:Expression|number|string):number;
  object(target:Target):ObjectReference;
  readonly container:ObjectReference;readonly values:Record<string,Box>;readonly snapshot:Snapshot;readonly canUndo:boolean;readonly canRedo:boolean;
  add(...rules:RuleGroup[]):AddResult;remove(handle:Handle|string):Result;replace(handle:Handle|string,...rules:RuleGroup[]):AddResult;
@@ -43,8 +43,8 @@ export interface Layout extends Lifecycle<Record<string,Box>,Result,Layout> {
  beginEdit(target:Expression):Gesture<number>;beginEdit<S extends string>(target:S):PathGesture<S,Partial<Box>,Result>;beginEdit(target:Box|ObjectReference):Gesture<Partial<Box>>;undo():Result;redo():Result;
 }
 export const createLayout:((options:{bounds:{width:number;height:number};objects:Record<string,Box>;inset?:number;minSize?:number})=>Layout) & {from:(snapshot:Snapshot)=>Layout};
-export const share:(properties:ReadonlyArray<Expression|number>,options?:Preference)=>Rule;
-export const distribute:(properties:ReadonlyArray<Expression|number>,options:{name?:string;total:Expression|number;min?:number|number[];max?:number|number[];ratio?:number[];strength?:Exclude<Strength,'required'>;weight?:number})=>Rule;
+export const share:(values:Inputs,options?:Preference)=>Rule;
+export const distribute:(values:Inputs,options:{name?:string;total:Expression|number;min?:number|readonly number[];max?:number|readonly number[];ratio?:readonly number[];strength?:Exclude<Strength,'required'>;weight?:number})=>Rule;
 export const equal:(a:Expression|number,b:Expression|number,options?:Preference)=>Rule;
 export const atLeast:typeof equal;
 export const atMost:typeof equal;
@@ -103,6 +103,12 @@ export const evenlySpaced:(values:Inputs,options?:Preference)=>Rule;
 export const proportional:(values:Inputs,ratios:readonly number[],options?:Preference)=>Rule[];
 export const mirror:(a:Operand,b:Operand,center:Operand,options?:Preference)=>Rule;
 export const total:(values:Inputs,amount:Operand,options?:Preference)=>Rule;
-export const prefer:<T extends RuleGroup>(rule:T,options?:Omit<Preference,'strength'>&{strength?:Exclude<Strength,'required'>})=>T extends Rule?Rule:Rule[];
+export type SoftPreference=Omit<Preference,'strength'>&{strength?:Exclude<Strength,'required'>};
+export const prefer:{
+ <T extends RuleGroup>(rule:T,options?:SoftPreference):T extends Rule?Rule:Rule[];
+ (first:RuleGroup,second:RuleGroup,...rest:RuleGroup[]|[...RuleGroup[],SoftPreference|undefined]):Rule[];
+ <T extends RuleGroup[]>(...rules:T extends []?never:T):Rule|Rule[];
+ <T extends RuleGroup[]>(...args:T extends []?never:[...T,SoftPreference]):Rule|Rule[];
+};
 type Project<T,P extends string>=P extends keyof T?T[P]:P extends `${infer K}.${infer Rest}`?K extends keyof T?Project<T[K],Rest>:never:never;
 export const select:<T,P extends string>(items:readonly T[],path:P)=>Project<T,P>[];

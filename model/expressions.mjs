@@ -4,28 +4,28 @@ const mergeOwner=(a,b)=>{if(a&&b&&a!==b)throw new TypeError('References belong t
 export const read=value=>typeof value==='number'?{constant:finite(value),terms:{},refs:[],owner:null}:expressions.get(value)??(()=>{throw new TypeError('Expected a property reference, expression, or number');})();
 export const expression=data=>{
  const result=Object.freeze({
-  negated:()=>result.times(-1),
-  squared:()=>result.times(result),
-  sqrt:()=>operation('sqrt',[result]),
-  abs:()=>operation('abs',[result]),
-  minus:value=>result.plus(expression(read(value)).times(-1)),
-  dividedBy:value=>{
+  negated:fixed(()=>result.times(-1)),
+  squared:fixed(()=>result.times(result)),
+  sqrt:fixed(()=>operation('sqrt',[result])),
+  abs:fixed(()=>operation('abs',[result])),
+  minus:fixed(value=>result.plus(expression(read(value)).times(-1))),
+  dividedBy:fixed(value=>{
    if(typeof value!=='number')return operation('divide',[result,value]);
    if(finite(value)===0)throw new TypeError('Cannot divide by zero');
    return result.times(1/value);
-  },
-  plus:value=>{
+  }),
+  plus:fixed(value=>{
    const other=read(value),owner=mergeOwner(data.owner,other.owner);
    if(data.tree||other.tree)return operation('add',[result,value]);
    const terms={...data.terms};
    for(const [key,n]of Object.entries(other.terms))terms[key]=finite((terms[key]??0)+n);
    return expression({constant:finite(data.constant+other.constant),terms,refs:[...data.refs,...other.refs],owner});
-  },
-  times:value=>{
+  }),
+  times:fixed(value=>{
    if(typeof value!=='number'||data.tree)return operation('multiply',[result,value]);
    finite(value);
    return expression({...data,constant:finite(data.constant*value),terms:Object.fromEntries(Object.entries(data.terms).map(([key,n])=>[key,finite(n*value)]))});
-  }
+  })
  });
  expressions.set(result,data);return result;
 };
@@ -49,36 +49,57 @@ export const boxReference=(owner,token,id)=>{
  const result=Object.freeze({...p,left:p.x,top:p.y,right:p.x.plus(p.width),bottom:p.y.plus(p.height),centerX:p.x.plus(p.width.times(.5)),centerY:p.y.plus(p.height.times(.5))});facades.set(result,{owner,token,id});return result;
 };
 export const facadeInfo=value=>facades.get(value);
-const preference=(options={})=>{if(!options||Object.getPrototypeOf(options)!==Object.prototype||Object.keys(options).some(key=>!['strength','weight','name'].includes(key)))throw new TypeError('Use a preference options object with strength and weight');const {name,strength='required',weight=1}=options;if(!['required','strong','medium','weak'].includes(strength)||finite(weight)<=0)throw new TypeError('Invalid strength or weight');if(name!==undefined&&(typeof name!=='string'||!name.trim()||name.length>128))throw new TypeError('Invalid rule name');return {strength,weight,...(name===undefined?{}:{name})};};
+// Fixed signatures include the optional final parameter in fn.length. Keep defaults
+// inside the helper so JavaScript cannot silently discard an extra rule or value.
+export const fixed=fn=>(...args)=>{
+ if(args.length>fn.length)throw new TypeError('Unexpected extra argument. Pass collections as one array and options last.');
+ return fn(...args);
+};
+
+export const ruleOptions=(options={},extra=[])=>{
+ const keys=['strength','weight','name',...extra];
+ if(!options||Object.getPrototypeOf(options)!==Object.prototype||descriptors.has(options)||
+    Reflect.ownKeys(options).some(key=>!keys.includes(key))){
+  throw new TypeError('Expected a final options object with only '+keys.join(', '));
+ }
+ return options;
+};
+const preference=(options,defaultStrength='required')=>{
+ const {name,strength=defaultStrength,weight=1}=ruleOptions(options);
+ if(!['required','strong','medium','weak'].includes(strength)||finite(weight)<=0)throw new TypeError('Invalid strength or weight');
+ if(name!==undefined&&(typeof name!=='string'||!name.trim()||name.length>128))throw new TypeError('Invalid rule name');
+ return {strength,weight,...(name===undefined?{}:{name})};
+};
 const descriptor=data=>{const result=Object.freeze({});descriptors.set(result,data);return result;};
 const constraint=(type,a,b,options)=>{const first=read(a),second=read(b);mergeOwner(first.owner,second.owner);return descriptor({type,expressions:[first,second],...preference(options)});};
 /** Declare an affine equality without solving.
  * @example layout.add(equal(b.left, a.right.plus(24)));
  */
-export const equal=(a,b,options)=>constraint('equal',a,b,options);
-export const atLeast=(a,b,options)=>constraint('atLeast',a,b,options);
-export const atMost=(a,b,options)=>constraint('atMost',a,b,options);
-const list=values=>{if(!Array.isArray(values)||values.length<2||values.length>16)throw new TypeError('Use 2–16 expressions');const entries=values.map(read);entries.reduce((owner,e)=>mergeOwner(owner,e.owner),null);if(new Set(entries.map(e=>JSON.stringify(e.tree??[e.constant,Object.entries(e.terms).sort()]))).size!==entries.length)throw new TypeError('Use distinct expressions');return entries;};
+export const equal=fixed((a,b,options)=>constraint('equal',a,b,options));
+export const atLeast=fixed((a,b,options)=>constraint('atLeast',a,b,options));
+export const atMost=fixed((a,b,options)=>constraint('atMost',a,b,options));
+const list=values=>{if(!Array.isArray(values)||values.length<2||values.length>16)throw new TypeError('Use 2–16 expressions');const entries=Array.from(values,read);entries.reduce((owner,e)=>mergeOwner(owner,e.owner),null);if(new Set(entries.map(e=>JSON.stringify(e.tree??[e.constant,Object.entries(e.terms).sort()]))).size!==entries.length)throw new TypeError('Use distinct expressions');return entries;};
 /** Require all expressions to have the same value.
  * @example layout.add(share([photo.right, caption.right]));
  */
-export const share=(values,options)=>descriptor({type:'share',expressions:list(values),...preference(options)});
+export const share=fixed((values,options)=>descriptor({type:'share',expressions:list(values),...preference(options)}));
 /** Allocate a total; sum and bounds are required, ratios are preferences.
  * @example layout.add(distribute([a.width,b.width], {total:600,min:80,ratio:[2,1]}));
  */
-export const distribute=(values,{total,min=0,max,name,ratio=values?.map(()=>1),strength='medium',weight=1}={})=>{
+export const distribute=fixed((values,options)=>{
+ const {total,min=0,max,name,ratio=values?.map(()=>1),strength='medium',weight=1}=ruleOptions(options,['total','min','max','ratio']);
  const entries=list(values),totalExpr=read(total);entries.forEach(e=>mergeOwner(e.owner,totalExpr.owner));
  const limits=(value,label)=>{const items=Array.isArray(value)?[...value]:entries.map(()=>value);if(items.length!==entries.length||items.some(n=>finite(n)<0))throw new TypeError(`Invalid ${label}`);return items;};
  const minimum=limits(min,'minimums'),maximum=max===undefined?null:limits(max,'maximums');
  if(maximum?.some((n,i)=>n<minimum[i]))throw new TypeError('Maximum must be at least minimum');
- if(!Array.isArray(ratio)||ratio.length!==entries.length||ratio.some(n=>finite(n)<.01||n>100))throw new TypeError('Use one ratio per expression, between .01 and 100');
+ if(!Array.isArray(ratio)||ratio.length!==entries.length||Array.from(ratio).some(n=>finite(n)<.01||n>100))throw new TypeError('Use one ratio per expression, between .01 and 100');
  if(strength==='required')throw new TypeError('Distribution ratio strength must be a preference');
  return descriptor({type:'distribute',expressions:entries,total:totalExpr,min:minimum,max:maximum,ratio:[...ratio],...preference({name,strength,weight})});
-};
+});
 export const readDescriptor=value=>descriptors.get(value)??(()=>{throw new TypeError('Expected a constraint, share, or distribute descriptor');})();
 
 /** Sum affine values. @example sum([a.width,b.width,24]) */
-export const sum=values=>{if(!Array.isArray(values))throw new TypeError('Provide an array');return values.reduce((total,value)=>total.plus(value),expression(read(0)));};
+export const sum=fixed(values=>{if(!Array.isArray(values))throw new TypeError('Provide an array');let result=expression(read(0));for(const value of values)result=result.plus(value);return result;});
 
 // Flatten bounded groups before serialization, preserving one atomic mutation and handle.
 export const flattenRules=groups=>{
@@ -94,17 +115,22 @@ export const flattenRules=groups=>{
 };
 
 /**
- * Convert every rule in a group to a preference. Distribution keeps hard bounds.
- * @example prefer(evenlySpaced(markers))
+ * Apply soft preferences to a rule or a mix of rules and nested groups.
+ * @example prefer(equal(x, 10), equal(y, 20), { strength: 'medium' })
+ * @example prefer([between(x, 0, 10), equal(y, 5)])
  */
-export const prefer=(group,options={})=>{
- const settings=preference({strength:'weak',...options});
+export const prefer=(...groups)=>{
+ // Rule descriptors are opaque frozen objects. Check identity before treating
+ // the trailing object as settings, even when it has no enumerable keys.
+ const last=groups.at(-1);
+ const options=groups.length>1&&!Array.isArray(last)&&!descriptors.has(last)?groups.pop():undefined;
+ const settings=preference(options,'weak');
  if(settings.strength==='required')throw new TypeError('Use a soft strength');
- const rules=flattenRules([group]).map(item=>{
+ const rules=flattenRules(groups).map(item=>{
   const rule=readDescriptor(item);
-  return descriptor({...rule,...settings,weight:options.weight??rule.weight});
+  return descriptor({...rule,...settings,weight:options?.weight??rule.weight});
  });
- return Array.isArray(group)?rules:rules[0];
+ return groups.length===1&&!Array.isArray(groups[0])?rules[0]:rules;
 };
 const requireValue=(ok,msg)=>{if(!ok)throw new TypeError(msg);};
 const fields=['x','y','width','height'];

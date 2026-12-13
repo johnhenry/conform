@@ -1,3 +1,4 @@
+import './relationships.mjs';
 import {constrain,equal} from '../model/index.mjs';
 import * as examples from './scenarios.mjs';
 import source from './scenarios.mjs?raw';
@@ -28,13 +29,13 @@ for(const key of Object.keys(temperature.refs)){
 
 const code=name=>"import { constrain, equal, atLeast, total, prefer } from '@johnhenry/constrain';\n\n"+
  source.split('export const '+name+' = () => {')[1].split('  return model;')[0].trim().replaceAll('\n  ','\n');
-const controls=(name,root,maxima,unit)=>{
+const controls=(name,root,maxima,unit,minima=[])=>{
  const model=examples[name]();
  model.clearHistory();
  const fields=Object.keys(model.refs).map((key,i)=>{
   const label=document.createElement('label'),number=document.createElement('span'),input=document.createElement('input');
   label.append(number,key,input);root.append(label);
-  input.type='range';input.max=maxima[i];input.step='any';
+  input.type='range';input.min=minima[i]??0;input.max=maxima[i];input.step='any';
   let gesture;
   input.oninput=()=>{
    gesture??=model.beginEdit(key);
@@ -68,17 +69,27 @@ byId('undo').onclick=()=>{
  const available=funds.canUndo;
  funds.undo();byId('undo').disabled=!funds.canUndo;byId('decision').textContent=available?'Restored the previous edit.':'No earlier edits.';
 };
-for(const [name,title,hint,maxima,unit] of [
- ['timeline','Video trim','Fit the clip inside one minute. Leave at least one second.',[60,60,60],' s'],
+for(const [name,title,hint,maxima,unit,minima] of [
+ ['timeline','Video trim','Fit the clip inside one minute. Leave at least one second.',[59,60,60],' s',[0,1,1]],
  ['envelope','Audio envelope','Divide a one-second sound into attack, hold and release.',[1000,1000,1000],' ms'],
- ['crop','Image crop','Resize either dimension of a 16∶9 crop.',[1280,720],' px'],
- ['typography','Responsive type','Pick a heading size to find the matching preview width.',[1600,56],' px'],
+ ['crop','Image crop','Resize either dimension of a 16∶9 crop.',[1280,720],' px',[160,90]],
+ ['typography','Responsive type','Pick a heading size to find the matching preview width.',[1600,56],' px',[320,24]],
  ['tokens','Spacing tokens','Change padding to infer the base unit and gap.',[16,48,96],' px'],
  ['pricing','Price calculator','Work backwards from a total including 20% tax. Floating-point illustration only.',[200,40,240],'']
 ]){
  const card=document.createElement('article');
  card.innerHTML='<h3></h3><p></p><div></div><details><summary>View model</summary><pre></pre></details>';
  card.querySelector('h3').textContent=title;card.querySelector('p').textContent=hint;
- controls(name,card.querySelector('div'),maxima,unit);
+ controls(name,card.querySelector('div'),maxima,unit,minima);
  card.querySelector('pre').textContent=code(name);byId('cards').append(card);
 }
+
+// Direct links from the reference can point into a collapsed example group.
+const revealExample=()=>{
+ const item=document.getElementById(location.hash.slice(1));
+ if(!item?.matches('[data-example]'))return;
+ item.closest('details').open=true;
+ item.scrollIntoView();
+};
+window.addEventListener('hashchange',revealExample);
+revealExample();

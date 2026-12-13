@@ -1,0 +1,14 @@
+#reference{padding:44px 0 80px;max-width:1050px;margin:auto}
+#reference h1{margin:0 0 18px}
+#reference nav{display:flex;gap:8px 18px;flex-wrap:wrap;margin:26px 0}
+#reference a{color:var(--blue)}
+.reference-group{border-top:1px solid var(--border);padding:18px 0}
+.reference-group h2{margin:0}
+.reference-group summary{cursor:pointer}
+.reference-group details[open]{background:var(--surface);padding:18px;border-radius:8px}
+.reference-group code,.reference-group dd{overflow-wrap:anywhere}
+.reference-group{margin-top:32px;scroll-margin-top:20px}
+.reference-group details{padding:14px 0;border-top:1px solid var(--line)}
+.reference-group summary code{white-space:normal;overflow-wrap:anywhere}
+.reference-group dt{font-weight:700;margin-top:12px}
+.reference-group dd{margin:4px 0 14px}

@@ -13,17 +13,17 @@ export const referenceGroups = [
       },
       {
         "name": "share",
-        "signature": "share(expressions, { strength = \"required\", weight = 1, name? } = {})",
+        "signature": "share(values, { strength = \"required\", weight = 1, name? } = {})",
         "description": "Make every expression in the array equal. This covers equal dimensions, aligned edges/centers, and cross-axis equality.",
-        "arguments": "2\u201316 distinct expressions owned by the same layout. strength is required, strong, medium, or weak. weight is positive and \u22641000000.",
+        "arguments": "2\u201316 distinct expressions owned by the same model. strength is required, strong, medium, or weak. weight is positive and \u22641000000.",
         "returns": "Returns a rule descriptor; call layout.add to solve. Invalid descriptors throw. A failed addition keeps the accepted model.",
         "example": "layout.add(share([photo.right, caption.right]));\nlayout.add(share([photo.width, caption.height]));"
       },
       {
         "name": "distribute",
-        "signature": "distribute(expressions, { total, min = 0, max?, ratio?, strength = \"medium\", weight = 1, name? })",
+        "signature": "distribute(values, { total, min = 0, max?, ratio?, strength = \"medium\", weight = 1, name? })",
         "description": "Require the expression sum to equal total and enforce member bounds. Prefer adjacent values divided by their ratios to agree. Ratios are soft preferences, not mandatory proportions.",
-        "arguments": "2\u201316 distinct expressions. total is a number or same-layout expression. min/max are nonnegative scalars or arrays of matching length. Ratios default to ones and must be .01\u2013100. strength is strong, medium, or weak.",
+        "arguments": "2\u201316 distinct expressions. total is a number or same-model expression. min/max are nonnegative scalars or arrays of matching length. Ratios default to ones and must be .01\u2013100. strength is strong, medium, or weak.",
         "returns": "Returns one rule group. Constructor validation throws; layout.add or replace reports infeasibility atomically. Default minimums do not override the model\u2019s minimum rectangle dimensions.",
         "example": "layout.add(distribute([a.height,b.height,c.height], {\n  total:layout.container.height.plus(-32), min:80, ratio:[2,1,1],\n}));"
       },
@@ -68,33 +68,33 @@ export const referenceGroups = [
       {
         "name": "expression.plus",
         "signature": "expression.plus(value)",
-        "description": "Build a sum without mutating its operands. Derived edges use this same algebra.",
-        "arguments": "A same-layout expression or finite scalar, magnitude \u22641000000. Resulting coefficients/constants have the same bound.",
-        "returns": "Returns an expression. Mixing layouts or invalid numbers throws.",
+        "description": "Add a number or another expression.",
+        "arguments": "A finite number with magnitude at most 1,000,000 or an expression from the same model.",
+        "returns": "A new immutable expression. Foreign references and unsupported operands throw.",
         "example": "const gapEnd = photo.right.plus(24);"
       },
       {
         "name": "expression.minus",
         "signature": "expression.minus(value)",
-        "description": "Subtract another expression or a numeric constant.",
-        "arguments": "Number or expression from the same owner.",
-        "returns": "New immutable expression; invalid or foreign inputs throw.",
+        "description": "Subtract a number or another expression.",
+        "arguments": "A finite number with magnitude at most 1,000,000 or an expression from the same model.",
+        "returns": "A new immutable expression. Foreign references and unsupported operands throw.",
         "example": "equal(caption.left,photo.right.minus(12));"
       },
       {
         "name": "expression.times",
-        "signature": "expression.times(scalar)",
-        "description": "Scale an expression; use negative scalars for subtraction.",
-        "arguments": "Finite scalar by default. Variable factors require nonlinear().",
-        "returns": "Returns a new expression; original unchanged. Invalid scalars or arithmetic overflow throw.",
+        "signature": "expression.times(value)",
+        "description": "Multiply by a number or another expression.",
+        "arguments": "A finite number with magnitude at most 1,000,000 or an expression from the same model. An expression operand requires a scalar model created with nonlinear().",
+        "returns": "A new immutable expression. Foreign references and unsupported operands throw.",
         "example": "const difference = photo.width.plus(caption.width.times(-1));"
       },
       {
         "name": "expression.dividedBy",
-        "signature": "expression.dividedBy(scalar)",
-        "description": "Divide by a constant, preserving affine semantics.",
-        "arguments": "Nonzero scalar by default. Variable divisors require nonlinear().",
-        "returns": "New immutable expression; zero or overflow throws.",
+        "signature": "expression.dividedBy(value)",
+        "description": "Divide by a number or another expression.",
+        "arguments": "A finite number with magnitude at most 1,000,000 or an expression from the same model. An expression operand requires a scalar model created with nonlinear().",
+        "returns": "A new immutable expression. Foreign references and unsupported operands throw. Zero and numeric divisors whose reciprocal exceeds 1,000,000 in magnitude throw immediately. A variable divisor of zero can cause a domain failure during solving.",
         "example": "share([photo.width.dividedBy(2),caption.width]);"
       }
     ]
@@ -105,7 +105,7 @@ export const referenceGroups = [
     "items": [
       {
         "name": "constrain",
-        "signature": "constrain(values, { bounds, solver } = {})",
+        "signature": "constrain(values, { bounds = {}, solver? } = {})",
         "description": "Start a numeric model directly from a plain object. Nested properties become editable references. Equivalent to createModel({ values, bounds, solver }).",
         "arguments": "One to 128 numeric leaves. Optional bounds use dotted paths. Pass nonlinear() as the solver for variable products.",
         "returns": "A scalar model with owned refs, subscriptions and undo history. Invalid settings throw.",
@@ -153,7 +153,7 @@ export const referenceGroups = [
       },
       {
         "name": "model.value",
-        "signature": "model.value(expressionOrPath)",
+        "signature": "model.value(target)",
         "description": "Evaluate a numeric expression against accepted values. Does not solve or mutate.",
         "arguments": "Expression, number, or exact variable path string.",
         "returns": "Finite number; foreign or stale references throw.",
@@ -161,7 +161,7 @@ export const referenceGroups = [
       },
       {
         "name": "palette.color",
-        "signature": "palette.color(nameOrOriginalOrReference)",
+        "signature": "palette.color(target)",
         "description": "Get stable lightness, chroma, hue, and alpha references for a registered color.",
         "arguments": "Name, original registered color object, or this palette\u2019s color facade.",
         "returns": "ColorReference; unknown or foreign target throws.",
@@ -169,7 +169,7 @@ export const referenceGroups = [
       },
       {
         "name": "palette.css",
-        "signature": "palette.css(nameOrOriginalOrReference)",
+        "signature": "palette.css(target)",
         "description": "Serialize accepted channels to an OKLCH CSS string. Wrap hue only in output.",
         "arguments": "Registered color target, as for palette.color.",
         "returns": "CSS string; does not mutate the DOM or verify contrast.",
@@ -177,7 +177,7 @@ export const referenceGroups = [
       },
       {
         "name": "model.edit",
-        "signature": "model.edit(referenceOrPath, number)",
+        "signature": "model.edit(target, value) / model.edit(target, patch)",
         "description": "Suggest scalar values or atomically patch a layout object or palette color. Required constraints can limit requested values.",
         "arguments": "Owned scalar expression/path plus a number; layout object plus {x,y,width,height}; palette color name, original or facade plus {lightness,chroma,hue,alpha}. Patches are nonempty and numeric.",
         "returns": "Result with accepted values or rejection. Palette domain rejection is not a proof of infeasibility.",
@@ -185,7 +185,7 @@ export const referenceGroups = [
       },
       {
         "name": "model.add / remove / replace",
-        "signature": "model.add(...rules); model.remove(handle); model.replace(handle,...rules)",
+        "signature": "model.add(...rules); model.remove(handle); model.replace(handle, ...rules)",
         "description": "The same atomic grouped-rule operations as layout.add/remove/replace, for scalars and palettes.",
         "arguments": "Rules from this model; handle or rule ID for removal/replacement. Up to 64 groups. Rules and nested arrays of rules may be mixed in the same call. Flattened limit: 64 groups; nesting limit: 32. Empty-only, cyclic, oversized or invalid input is rejected atomically.",
         "returns": "Add and replace return a new handle on success. Removal returns a result. Mutations solve synchronously. Rejection preserves values and history; invalid descriptors throw before mutation. Required rules precede strong, medium, weak preferences, then stays.",
@@ -207,7 +207,7 @@ export const referenceGroups = [
     "items": [
       {
         "name": "equalWidth",
-        "signature": "equalWidth(items, options = {})",
+        "signature": "equalWidth(items, options?)",
         "description": "Require equal width expressions by composing share. No solve occurs until added to a model.",
         "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
@@ -215,7 +215,7 @@ export const referenceGroups = [
       },
       {
         "name": "equalHeight",
-        "signature": "equalHeight(items, options = {})",
+        "signature": "equalHeight(items, options?)",
         "description": "Require equal height expressions by composing share. No solve occurs until added to a model.",
         "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
@@ -223,7 +223,7 @@ export const referenceGroups = [
       },
       {
         "name": "alignLeft",
-        "signature": "alignLeft(items, options = {})",
+        "signature": "alignLeft(items, options?)",
         "description": "Require equal left expressions by composing share. No solve occurs until added to a model.",
         "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
@@ -231,7 +231,7 @@ export const referenceGroups = [
       },
       {
         "name": "alignRight",
-        "signature": "alignRight(items, options = {})",
+        "signature": "alignRight(items, options?)",
         "description": "Require equal right expressions by composing share. No solve occurs until added to a model.",
         "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
@@ -239,7 +239,7 @@ export const referenceGroups = [
       },
       {
         "name": "alignTop",
-        "signature": "alignTop(items, options = {})",
+        "signature": "alignTop(items, options?)",
         "description": "Require equal top expressions by composing share. No solve occurs until added to a model.",
         "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
@@ -247,7 +247,7 @@ export const referenceGroups = [
       },
       {
         "name": "alignBottom",
-        "signature": "alignBottom(items, options = {})",
+        "signature": "alignBottom(items, options?)",
         "description": "Require equal bottom expressions by composing share. No solve occurs until added to a model.",
         "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
@@ -255,7 +255,7 @@ export const referenceGroups = [
       },
       {
         "name": "alignCenterX",
-        "signature": "alignCenterX(items, options = {})",
+        "signature": "alignCenterX(items, options?)",
         "description": "Require equal centerX expressions by composing share. No solve occurs until added to a model.",
         "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
@@ -263,7 +263,7 @@ export const referenceGroups = [
       },
       {
         "name": "alignCenterY",
-        "signature": "alignCenterY(items, options = {})",
+        "signature": "alignCenterY(items, options?)",
         "description": "Require equal centerY expressions by composing share. No solve occurs until added to a model.",
         "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "One Rule.",
@@ -303,7 +303,7 @@ export const referenceGroups = [
       },
       {
         "name": "equalSize",
-        "signature": "equalSize(items, options = {})",
+        "signature": "equalSize(items, options?)",
         "description": "Share width and height separately for 2\u201316 objects.",
         "arguments": "Array of 2\u201316 owned property references exposed through object facades. Optional {name,strength,weight}, exactly as for share.",
         "returns": "Two Rules, accepted directly as a group by add or replace.",
@@ -311,7 +311,7 @@ export const referenceGroups = [
       },
       {
         "name": "centerOn",
-        "signature": "centerOn(item, anchor, options = {})",
+        "signature": "centerOn(item, anchor, options?)",
         "description": "Share both center coordinates. Does not constrain dimensions or containment.",
         "arguments": "Two object facades and optional {name,strength,weight}. Both center equations use these preferences.",
         "returns": "Two Rules. Pass directly to add or replace for one atomic operation and handle.",
@@ -319,7 +319,7 @@ export const referenceGroups = [
       },
       {
         "name": "complementary",
-        "signature": "complementary(accent, base, options = {})",
+        "signature": "complementary(accent, base, options?)",
         "description": "Require accent.hue = base.hue + 180 using equal. Hues remain unwrapped OKLCH coordinates; this is not a contrast or harmony guarantee.",
         "arguments": "Color references from one palette and optional {name,strength,weight}. Lightness, chroma and alpha are unconstrained.",
         "returns": "One Rule. The palette gamut policy applies to candidate values.",
@@ -435,7 +435,7 @@ export const referenceGroups = [
     "items": [
       {
         "name": "layout.object",
-        "signature": "layout.object(nameOrOriginalObjectOrReference)",
+        "signature": "layout.object(target)",
         "description": "Get a stable property-reference facade for a registered object. The same original object or name identifies the same member.",
         "arguments": "A registered name, exact original object, or existing ObjectReference. Copies of originals and references from another layout are invalid.",
         "returns": "Returns x, y, width, height, left, top, right, bottom, centerX, centerY expressions. Unknown, foreign, or stale targets throw.",
@@ -465,7 +465,7 @@ export const referenceGroups = [
       },
       {
         "name": "layout.remove",
-        "signature": "layout.remove(handleOrId)",
+        "signature": "layout.remove(handle)",
         "description": "Remove a complete group or every group in a handle.",
         "arguments": "A successful add/replace handle or a snapshot.rules ID. Unknown IDs are invalid.",
         "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
@@ -473,7 +473,7 @@ export const referenceGroups = [
       },
       {
         "name": "layout.replace",
-        "signature": "layout.replace(handleOrId, ...rules)",
+        "signature": "layout.replace(handle, ...rules)",
         "description": "Replace old groups with new descriptors atomically. Use this to change a budget without temporarily dropping its constraints.",
         "arguments": "Existing handle or ID and one or more replacements. Success returns a new handle; keep it for later operations. Rules and nested arrays of rules may be mixed in the same call. Flattened limit: 64 groups; nesting limit: 32. Empty-only, cyclic, oversized or invalid input is rejected atomically.",
         "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
@@ -481,7 +481,7 @@ export const referenceGroups = [
       },
       {
         "name": "layout.edit",
-        "signature": "layout.edit(target, patch) / layout.edit(expression, number)",
+        "signature": "layout.edit(target, patch) / layout.edit(target, value)",
         "description": "Request an edit as a strong preference while preserving required rules. Explicit strong rules can compete with it; numerical output may be limited.",
         "arguments": "A name/original object/ObjectReference plus a patch containing x/y/width/height; mixed size/position patches are allowed. Or a same-layout expression and scalar, including derived edges.",
         "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
@@ -551,7 +551,7 @@ export const referenceGroups = [
     "items": [
       {
         "name": "gesture.update",
-        "signature": "gesture.update(patchOrNumber)",
+        "signature": "gesture.update(value) / gesture.update(patch)",
         "description": "Solve a preview without creating a separate history entry. Failure keeps the last accepted preview.",
         "arguments": "Only valid before commit or cancel. Calls after closure throw.",
         "returns": "Returns a model result. commit and cancel return accepted values.",
@@ -701,11 +701,11 @@ export const referenceGroups = [
       },
       {
         "name": "prefer",
-        "signature": "prefer(rule, options?)",
-        "description": "Make a rule or group soft. Distribution still enforces total and bounds.",
-        "arguments": "Optional name, weight and strength. Defaults to weak. Required is rejected.",
-        "returns": "New descriptor or flat group.",
-        "example": "prefer(ordered(markers))"
+        "signature": "prefer(rule, ...groups, options?)",
+        "description": "Apply preferences to one or more rules and nested groups. Distribution still enforces its total and bounds.",
+        "arguments": "Pass rules separately, in arrays or mixed. Put one optional settings object last. Strength defaults to weak. Required is rejected. Name and weight override each rule only when supplied.",
+        "returns": "A new descriptor for a single direct rule. A flat array for multiple rules or an array input.",
+        "example": "prefer(equal(x, 10), equal(y, 20), { strength: 'medium' })"
       }
     ]
   },
@@ -951,4 +951,21 @@ export const referenceGroups = [
   }
 ];
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-export const referenceMarkup=()=>`<section id="reference"><h2>API reference</h2><p>Import geometry, scalar, and palette models from @johnhenry/constrain. They share owned expressions, rules, atomic edits, and history. Specialized workers remain separate entry points and return promises; model calls are synchronous.</p><nav aria-label="API reference groups">${referenceGroups.map((group,i)=>`<a href="#reference-${i}">${escape(group.title)}</a>`).join(' · ')}</nav>${referenceGroups.map((group,i)=>`<div id="reference-${i}" class="reference-group"><h3>${escape(group.title)}</h3><p><code>${escape(group.scope)}</code></p>${group.items.map(item=>`<details data-api-method="${escape(item.name)}"><summary><code>${escape(item.signature)}</code></summary><p>${escape(item.description)}</p><dl><dt>Arguments and limits</dt><dd>${escape(item.arguments)}</dd><dt>Returns and failures</dt><dd>${escape(item.returns)}</dd></dl><pre><code>${escape(item.example)}</code></pre></details>`).join('')}</div>`).join('')}</section>`;
+const anchor=item=>item.name.replace(/[^a-zA-Z0-9]+/g,'-').replace(/-$/,'');
+
+export const referenceMarkup=()=>`<section id="reference"><h1>API reference</h1>
+<p>Import model functions from <code>@johnhenry/constrain</code>. Model operations are synchronous. Specialized solver runners use separate imports and return promises.</p>
+<nav aria-label="API reference groups">${referenceGroups.map((group,i)=>`<a href="#reference-${i}">${escape(group.title)}</a>`).join('')}</nav>
+${referenceGroups.map((group,i)=>`<div id="reference-${i}" class="reference-group">
+<h2>${escape(group.title)}</h2><p><code>${escape(group.scope)}</code></p>
+${group.items.map(item=>`<details id="method-${anchor(item)}" data-api-method="${escape(item.name)}">
+<summary><code>${escape(item.signature)}</code></summary>
+<p>${escape(item.description)}</p><dl><dt>Arguments and limits</dt><dd>${escape(item.arguments)}</dd><dt>Returns and failures</dt><dd>${escape(item.returns)}</dd></dl>
+<a href="./#example-${anchor(item)}">View example on Start</a></details>`).join('')}</div>`).join('')}</section>`;
+
+export const exampleMarkup=()=>`<section id="snippets"><h2>Examples by method</h2>
+<p>These snippets assume the models and references used above. Each method links to its full description.</p>
+<p>Examples with <code>using</code> require JavaScript support for explicit resource management. In older runtimes, call <code>runner.dispose()</code> in a <code>finally</code> block and use the unsubscribe function returned by <code>model.subscribe()</code> for listeners.</p>
+${referenceGroups.map(group=>`<details><summary>${escape(group.title)}</summary>
+<code>${escape(group.scope)}</code>
+${group.items.map(item=>`<figure data-example id="example-${anchor(item)}"><figcaption><a href="./api.html#method-${anchor(item)}">${escape(item.name)}</a></figcaption><pre><code>${escape(item.example)}</code></pre></figure>`).join('')}</details>`).join('')}</section>`;

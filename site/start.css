@@ -11,14 +11,24 @@ h2{font-size:clamp(26px,3vw,42px)}
 pre{background:#192637;color:#e0edff;overflow:auto;font:14px/1.65 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .pair{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;width:100%}
 input{width:100%;min-width:0;accent-color:var(--blue)}
-input[type=number]{background:var(--page);border:1px solid var(--border);font-size:clamp(20px,3vw,42px);padding:10px}
+.pair input[type=number]{background:var(--page);border:1px solid var(--border);font-size:clamp(20px,3vw,42px);padding:10px}
 label{display:block;font-weight:600;min-width:0;margin:8px 0}
 label span{float:right;font-variant-numeric:tabular-nums}
 .pair>span{font-size:28px;color:var(--blue)}
 #funds{width:100%}
 output{display:block;color:var(--blue);margin-top:12px}
-button,.links a{padding:9px 15px;border:none;background:var(--blue);color:white;border-radius:6px;cursor:pointer;text-decoration:none;margin-top:8px}
+#budget button,.links a{padding:9px 15px;border:none;background:var(--blue);color:white;border-radius:6px;cursor:pointer;text-decoration:none;margin-top:8px}
 #undo{background:var(--panel);color:var(--ink)}
 summary{color:var(--blue);cursor:pointer;margin:12px 0}
 .links{display:flex;gap:10px;flex-wrap:wrap}
 @media(max-width:850px){.split,#cards{grid-template-columns:minmax(0,1fr)}}
+
+#snippets details{border-top:1px solid var(--line);padding:6px 0}
+#snippets summary{font-size:16px;font-weight:600}
+#snippets figure{margin:20px 0;scroll-margin-top:30px}
+#snippets figcaption{margin-bottom:8px;overflow-wrap:anywhere}
+#snippets pre{padding:18px}
+#snippets a{color:var(--blue)}
+#layout .hero-code{box-shadow:none}
+.toolbar input[type=range]{width:auto}
+#panel-code{white-space:pre-wrap}

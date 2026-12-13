@@ -1,10 +1,10 @@
 import {solverSections} from './solver-sections.mjs';
-import {referenceMarkup} from './api-reference.mjs';
+import {referenceMarkup,exampleMarkup} from './api-reference.mjs';
 const pages=[
- {id:'home',file:'index.html',href:'./',label:'Start',description:'Bidirectional state for JavaScript applications.',links:[['Convert','#temperature'],['Allocate','#budget'],['Explore','#examples']]},
+ {id:'home',file:'index.html',href:'./',label:'Start',description:'Bidirectional state for JavaScript applications.',links:[['Convert','#temperature'],['Allocate','#budget'],['Models','#examples'],['Layout','#layout'],['Shared space','#allocation'],['Scalars','#affine'],['Timeline','#timeline'],['Colors','#colors'],['Products','#products'],['Snippets','#snippets']]},
  {id:'workspace',file:'workspace.html',href:'./workspace.html',label:'Workspace',description:'Drag, resize, edit relationships, and recover from conflicts with the JavaScript API.',links:[['Edit the model','#canvas-title'],['Edit code','#inspection'],['Replay edits','#comparison']]},
- {id:'api',file:'api.html',href:'./api.html',label:'API',description:'Model objects, persistent relationships, and affine equations. JavaScript throughout.',links:[['Relationships','#relationships'],['Shared space','#allocation'],['Scalar variables','#affine'],['Timeline','#timeline'],['Colors','#colors'],['Products','#products'],['Method reference','#reference']]},
  {id:'extensions',file:'extensions.html',href:'./extensions.html',label:'Solver lab',description:'Specialized algorithms for packing, graph layout, optimization, and physics. Optional engines load on demand.',links:[['Packing','#packing'],['Diagrams','#diagram'],['Quadratic','#quadratic'],['Nonlinear','#nonlinear'],['Physics','#physics'],['Read the results','#result-key-title']]},
+ {id:'api',file:'api.html',href:'./api.html',label:'API',description:'Signatures, arguments, return values, and failure behavior.',links:[]},
 ];
 /** Render shared navigation at build/dev time, without a client-side navigation dependency.
  * @example demoShell() // add to the site Vite plugins
@@ -13,7 +13,7 @@ export const demoShell=()=>({name:'constrain-demo-shell',transformIndexHtml:{ord
  if(!html.includes('<!-- demo-shell:header -->'))return html;
  const id=html.match(/data-demo-page="([a-z]+)"/)?.[1],page=pages.find(p=>p.id===id);
  if(!page)throw new Error('Unknown demo page');
- const header=`<a class="demo-skip" href="#demo-main">Skip to content</a><header class="demo-header"><a class="demo-brand" href="./" aria-label="Constrain demos home">constrain</a><nav aria-label="Demo pages">${pages.map(p=>`<a href="${p.href}"${p.id===id?' aria-current="page"':''}>${p.label}</a>`).join('')}</nav></header><div class="demo-context"><div><span class="demo-section-label">${page.label}</span><p>${page.description}</p></div><nav aria-label="On this page">${page.links.map(([label,href])=>`<a href="${href}">${label}</a>`).join('')}</nav></div>`;
- const footer='<footer class="demo-footer-shell"><a href="./">Constrain / Start</a><span>JavaScript for relationships. CSS for presentation. Specialized solvers are optional.</span></footer><script type="module" src="./syntax.mjs"></script>';
- return html.replace('<!-- demo-shell:header -->',header).replace('<!-- demo-shell:footer -->',footer).replace('<!-- api-reference -->',referenceMarkup()).replace('<!-- solver-sections -->',solverSections());
+ const header=`<a class="demo-skip" href="#demo-main">Skip to content</a><header class="demo-header"><a class="demo-brand" href="./" aria-label="Constrain demos home">constrain</a><nav aria-label="Demo pages">${pages.map(p=>`<a href="${p.href}"${p.id===id?' aria-current="page"':''}>${p.label}</a>`).join('')}</nav></header><div class="demo-context"><div><span class="demo-section-label">${page.label}</span><p>${page.description}</p></div>${page.links.length?`<nav aria-label="On this page">${page.links.map(([label,href])=>`<a href="${href}">${label}</a>`).join('')}</nav>`:''}</div>`;
+ const footer='<footer class="demo-footer-shell"><a href="./">Constrain / Start</a><span>JavaScript for relationships. CSS for presentation. Specialized solvers are optional.</span></footer>'+(id==='api'?'':'<script type="module" src="./syntax.mjs"></script>');
+ return html.replace('<!-- demo-shell:header -->',header).replace('<!-- demo-shell:footer -->',footer).replace('<!-- api-reference -->',referenceMarkup).replace('<!-- method-examples -->',exampleMarkup).replace('<!-- solver-sections -->',solverSections());
 }}});

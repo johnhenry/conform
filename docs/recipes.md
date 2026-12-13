@@ -59,4 +59,4 @@ The Workspace JavaScript editor supports named imports from `@johnhenry/constrai
 
 Nested inputs are flattened before validation and solving. Each leaf rule receives an ID, and the returned handle covers every leaf in that call. Empty subgroups are allowed, but an entirely empty submission, a cycle, more than 32 nesting levels, or more than 64 leaf rules is rejected. Replacement removes the old handle only if the complete new group succeeds. Schema and descriptor errors never partially commit.
 
-The old variadic collection recipes and positional gap arguments are no longer supported: use `equalWidth([a,b], options)` and `rightOf(a,b,{gap:24})`. Core `add(...groups)` deliberately remains variadic to compose heterogeneous rules naturally.
+The old variadic collection recipes and positional gap arguments are no longer supported: use `equalWidth([a,b], options)` and `rightOf(a,b,{gap:24})`. Compose rules with `add(...groups)`, `replace(handle, ...groups)` or `prefer(...groups)`. For example, `layout.add(prefer(equalWidth([a, b]), centerOn(a, b), { strength: 'medium' }))` applies three soft rules in one undo step. Only `prefer` accepts trailing settings here.

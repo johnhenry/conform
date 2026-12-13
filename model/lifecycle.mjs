@@ -1,5 +1,5 @@
 import {inspection} from './inspection.mjs';
-import {read} from './expressions.mjs';
+import {fixed,read} from './expressions.mjs';
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export const importRules=(api,rules,serialize,descriptor)=>{
@@ -85,10 +85,10 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   subscribe,observe:(...args)=>({[Symbol.dispose]:subscribe(...args)}),
   clone:()=>from(api.snapshot),
   inspect,has,rulesFor:target=>inspect(target).constraints,
-  variables:paths=>{
+  variables:fixed(paths=>{
    if(!Array.isArray(paths))throw new TypeError('Provide an array of paths');
-   return paths.map(api.variable);
-  },
+   return Array.from(paths,api.variable);
+  }),
   toggle:handle=>toggle(handle),
   clear:()=>attempt(d=>{d.rules=[];}),
   clearHistory:()=>{

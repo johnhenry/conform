@@ -4,7 +4,7 @@ import {createServer,preview} from 'vite';
 import {chromium,firefox,webkit} from 'playwright';
 const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
 const server=process.env.GSS_TEST_PRODUCTION?await preview({configFile,preview:{port:0,strictPort:false}}):await createServer({configFile,server:{port:0,strictPort:false}});if(server.listen)await server.listen();
-const url=`http://127.0.0.1:${server.httpServer.address().port}/api.html`;
+const url=`http://127.0.0.1:${server.httpServer.address().port}/`;
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5);
 try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  const browser=await type.launch();try{
@@ -16,7 +16,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  await page.fill('#total','600');
  for(const axis of ['width','height']){
   await page.selectOption('#axis',axis);const sizes=()=>page.evaluate(()=>Object.values(apiDemo.layout.values).map(n=>n[apiDemo.axis]));let v=await sizes();near(v[0],300);near(v[1],150);near(v[2],150);
-  assert.ok(await page.locator('#allocation-code .hljs-keyword').count());
+  assert.ok(await page.locator('#panel-code .hljs-keyword').count());
   await page.locator('#requested-width').fill('400');v=await sizes();near(v[0],400);near(v.reduce((a,b)=>a+b),600);
   const accepted=await page.evaluate(()=>apiDemo.layout.snapshot);await page.click('#impossible');assert.equal(await page.locator('#panel-status').getAttribute('data-error'),'true');assert.deepEqual(await page.evaluate(()=>apiDemo.layout.snapshot),accepted);
   await page.click('#panel-undo');near((await sizes())[0],300);
@@ -48,6 +48,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  assert.equal(await page.getAttribute('#product-toggle','aria-pressed'),'true');
  await page.click('#product-redo');
  assert.equal(await page.getAttribute('#product-toggle','aria-pressed'),'false');
+ await page.goto(url+'api.html');
  assert.ok(await page.locator('[data-api-method="share"]').count());assert.ok(await page.locator('[data-api-method="distribute"]').count());
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);console.log(`${name}: width/height distribution, atomic replacement, history, affine, reference and mobile passed`);
  }finally{await browser.close();}

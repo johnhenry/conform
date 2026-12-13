@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createLayout,createModel,createPalette,equal,share} from '../model/index.mjs';
+import {createLayout,createModel,createPalette,equal,share,prefer,between,ordered,distribute,sum,average,weightedSum,spaced} from '../model/index.mjs';
 import {equalWidth,equalSize,centerOn,rightOf,complementary} from '../model/recipes.mjs';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,`${a} != ${b}`);
 const layout=()=>createLayout({bounds:{width:700,height:500},objects:{a:{x:20,y:20,width:120,height:80},b:{x:250,y:200,width:100,height:100}}});
@@ -34,4 +34,52 @@ test('palette and layout gestures accept only their selected target shape',()=>{
  const p=palette(),before=p.snapshot,gesture=p.beginEdit('brand');assert.equal(gesture.update(40).reason,'invalid');assert.ok(gesture.update({hue:70,chroma:.06}).ok);assert.equal(gesture.update({chroma:.5}).reason,'domain');near(p.values.brand.hue,70);gesture.commit();p.undo();assert.deepEqual(p.snapshot,before);assert.throws(()=>gesture.update({hue:30}),/closed/);
  const scalar=p.beginEdit('brand.hue');assert.equal(scalar.update({hue:60}).reason,'invalid');scalar.update(60);scalar.cancel();assert.deepEqual(p.snapshot,before);
  const m=layout(),object=m.beginEdit('a');assert.equal(object.update(42).reason,'invalid');assert.ok(object.update({x:42}).ok);object.cancel();const width=m.beginEdit('a.width');assert.equal(width.update({width:140}).reason,'invalid');width.cancel();
+});
+
+test('prefer keeps every variadic rule and supports nested arrays with trailing options',()=>{
+ const m=createModel({values:{x:0,y:0}}),{x,y}=m.refs;
+ const a=equal(x,1,{name:'X',weight:2}),b=equal(y,2,{name:'Y',weight:3});
+ assert.equal(Array.isArray(prefer(a)),false);
+ assert.equal(prefer([a]).length,1);
+ const added=m.add(prefer(a,b));
+ assert.ok(added.ok);assert.deepEqual(m.values,{x:1,y:2});
+ assert.deepEqual(m.rules.map(r=>[r.name,r.weight,r.strength]),[['X',2,'weak'],['Y',3,'weak']]);
+ const settings={strength:'medium',weight:4,name:'Both'};
+ for(const rules of [prefer(a,b,settings),prefer([a,[b]],settings),prefer([a],b,settings)]){
+  assert.equal(rules.length,2);
+  const replaced=m.replace(added.handle,rules);
+  assert.ok(replaced.ok);
+  assert.ok(m.rules.every(r=>r.name==='Both'&&r.weight===4&&r.strength==='medium'));
+  m.undo();
+ }
+ const replacement=m.replace(added.handle,prefer(a,[b,between(x,0,5)],{strength:'strong'}));
+ assert.equal(replacement.handle.ids.length,4);m.undo();
+ assert.ok(m.has(added.handle));m.clear();m.add(a,b);
+ assert.ok(m.rules.every(r=>r.strength==='required'));
+});
+test('mixed recipe groups stay atomic and distribution keeps required totals',()=>{
+ const m=layout(),{a,b}=m.refs;
+ const group=m.add(prefer(equalSize([a,b]),centerOn(a,b),{strength:'medium'}));
+ assert.equal(group.handle.ids.length,4);m.undo();assert.equal(m.rules.length,0);
+ const p=palette(),{brand,accent}=p.refs;
+ assert.equal(p.add(prefer(complementary(accent,brand),[equal(brand.hue,30)])).handle.ids.length,2);
+ const n=createModel({values:{x:4,y:6}}),{x,y}=n.refs;
+ assert.ok(n.add(prefer(distribute([x,y],{total:10,min:2}),equal(y,3))).ok);
+ assert.equal(n.add(equal(x,11)).reason,'conflict');
+});
+test('reject malformed preferences, extra operands and silent option mistakes',()=>{
+ const m=createModel({values:{x:0,y:1}}),{x,y}=m.refs;
+ const a=equal(x,2),b=equal(y,3),cycle=[];cycle.push(cycle);
+ for(const args of [[],[[]],[cycle],[a,null],[a,1],[a,{strength:'weak'},b],[a,{typo:1}],[a,{strength:'required'}],[a,[null]],[a,x],[Array(65).fill(a)]]){
+  assert.throws(()=>prefer(...args),TypeError);
+ }
+ const {a:photo,b:caption}=layout().refs;
+ for(const invalid of [
+  ()=>ordered([x,y],5),()=>ordered([x,y],a),()=>share([x,y],a),
+  ()=>rightOf(photo,caption,a),()=>equal(x,y,a),()=>equal(x,y,{},b),
+  ()=>distribute([x,y],{total:10,ratios:[1,2]}),()=>distribute([x,y],{total:10,ratio:[1,,]}),
+  ()=>sum([x,,y]),()=>sum([x],y),()=>average([x],y),()=>weightedSum([x],[2],y),
+  ()=>spaced([x,y],2,{},1),()=>x.plus(1,2),()=>x.squared(2),()=>m.variables(['x'],'y')
+ ])assert.throws(invalid,TypeError);
+ assert.equal(m.rules.length,0);
 });

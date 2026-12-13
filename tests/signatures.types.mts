@@ -60,3 +60,25 @@ image.add(equal(image.refs.size.width,image.refs.size.height.times(2)));
 constrain.from(image.snapshot).values.size.width.toFixed();
 // @ts-expect-error A model only accepts numeric leaves.
 constrain({width:'auto'});
+
+import {type Rule,distribute} from '../model/index.mjs';
+const first=equal(photo.width,100),second=equal(photo.height,50);
+const single:Rule=prefer(first,{weight:2});
+const multiple:Rule[]=prefer(first,second);
+const nested:Rule[]=prefer([first,[second]] as const,{strength:'weak'});
+const mixed:Rule[]=prefer(first,[second],first,{name:'Size',strength:'medium'});
+layout.add(single,multiple,nested,mixed);
+distribute(widths,{total:500,ratio:[1,2] as const});
+// @ts-expect-error Options must come last.
+prefer(first,{weight:2},second);
+// @ts-expect-error Preferences cannot be required.
+prefer(first,second,{strength:'required'});
+// @ts-expect-error Collections require an array.
+average(photo.width,photo.height);
+
+const batch:RuleGroup[]=[first,second];
+layout.add(prefer(...batch),prefer(...batch,{strength:'strong'}));
+// @ts-expect-error A preference needs a rule.
+prefer();
+// @ts-expect-error Options alone are not a rule.
+prefer({weight:2});
