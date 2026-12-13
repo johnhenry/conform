@@ -13,8 +13,8 @@
 #type-size{width:96px}
 #cards small{color:var(--muted);display:block;margin-top:8px}
 .type-css{display:block;overflow-wrap:anywhere;font-size:12px}
-.type-stage{width:100%;height:250px;background:repeating-linear-gradient(135deg,#eff2f6 0 5px,#e6ecf3 5px 6px)}
-#type-page{height:100%;background:#fff3d8;color:#322414;padding:18px 14px;overflow-wrap:anywhere}
+.type-stage{width:100%;min-height:250px;background:repeating-linear-gradient(135deg,#eff2f6 0 5px,#e6ecf3 5px 6px)}
+#type-page{min-height:250px;background:#fff3d8;color:#322414;padding:18px 14px;overflow-wrap:anywhere}
 #type-page strong{display:block;font:700 36px/1.08 Georgia,serif;margin:16px 0;max-width:15em}
 #type-page p{font:15px/1.4 Georgia,serif;max-width:32ch}
 #cards #type-page small{font:700 11px monospace;color:#984022}
@@ -26,11 +26,19 @@
 #frame-preview img{width:100%;height:100%;object-fit:cover;position:absolute}
 #frame-preview span{position:absolute;bottom:10px;left:10px;background:#101b2cdb;color:white;border-radius:4px;padding:4px 10px;font:14px monospace}
 .filmstrip{position:relative;display:flex;margin:20px 0 10px;height:68px;background:#111}
-.filmstrip div{padding:6px;color:white;font-weight:bold;overflow:hidden;background:linear-gradient(#28487866,#28487866),url('./earthrise.jpg') left 35% / 80px 80px repeat-x;border-block:4px solid #597dd1}
+.filmstrip div{min-width:0;overflow:hidden;background:url('./earthrise.jpg') left 35% / 80px 80px repeat-x;border-block:4px solid #597dd1;container-type:inline-size}
+.filmstrip b{display:block;width:max-content;padding:2px 6px;background:#163985;color:white;font-size:12px;white-space:nowrap}
+#clip-b b{background:#853410;margin-left:auto}
+@container (max-width:95px){.filmstrip b{max-width:21px;overflow:hidden}}
+.clip-actions{display:flex;gap:8px;flex-wrap:wrap}
+.clip-actions button{font-size:14px}
+#timeline small{margin-top:12px;color:var(--muted)}
+#playhead{accent-color:#aa6500}
 #clip-a{width:var(--cut)}
-#clip-b{flex:1;background-position:left 95%;border-color:#34a992}
+#clip-b{flex:1;background-image:url('./mars.jpg');background-position:left center;border-color:#e67d40}
 #cut-time{width:100%;opacity:0}
 .filmstrip::after{content:"";position:absolute;left:var(--cut);top:-5px;bottom:-5px;transform:translateX(-50%);pointer-events:none;width:14px;border:2px solid white;border-radius:6px;background:var(--blue) linear-gradient(white,white) center/2px 16px no-repeat}
 .filmstrip:focus-within::after{outline:3px solid #ffb232}
-#play-marker{position:absolute;width:2px;top:-6px;bottom:-6px;background:#ffc746;pointer-events:none}
+#play-marker{position:absolute;z-index:1;width:2px;top:-6px;bottom:-6px;background:#ffc746;pointer-events:none}
+#play-marker::before{content:"";position:absolute;top:-5px;left:-5px;border:6px solid transparent;border-top:9px solid #ffc746}
 #lock-length{width:auto}

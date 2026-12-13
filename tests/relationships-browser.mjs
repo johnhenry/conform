@@ -59,6 +59,14 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  assert.equal(await page.inputValue('#type-size'),'24');
  assert.equal(await page.locator('#type-page strong').evaluate(el=>getComputedStyle(el).fontSize),'24px');
  await page.fill('#cut-time','8');assert.match(await page.textContent('#cut-status'),/8.0 s .*4.0 s/);
+ await page.click('#before-cut');
+ const preview=page.locator('#frame-preview img:visible');
+ assert.match(await preview.getAttribute('src'),/earthrise/i);
+ assert.equal(await page.inputValue('#playhead'),'7.9');
+ await page.click('#after-cut');
+ assert.match(await preview.getAttribute('src'),/mars/i);
+ assert.equal(await page.inputValue('#playhead'),'8');
+ assert.ok(await preview.evaluate(img=>img.naturalWidth>0));
  await page.uncheck('#lock-length');
  await page.fill('#cut-time','6');
  assert.match(await page.textContent('#cut-status'),/6.0 s .*4.0 s = 10.0 s/);

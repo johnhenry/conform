@@ -54,7 +54,11 @@ const update=(dx,dy)=>{
  const width=box.width+(west?-dx:dx),height=box.height+(north?-dy:dy);
  if(!corner)gesture.update({x:box.x+dx,y:box.y+dy});
  else if(!aspect)gesture.update({width,height});
- else gesture.update(Math.abs(dx)>=Math.abs(dy)?{width}:{height});
+ else {
+  // Project onto the locked aspect line so diagonal drags stay continuous.
+  const projected=(aspect*width+height)/(aspect*aspect+1);
+  gesture.update({height:projected});
+ }
  drawCrop();
 };
 const end=cancel=>{
@@ -85,7 +89,12 @@ frame.onkeydown=e=>{
  if(!delta||drag)return;
  e.preventDefault();
  begin(e.shiftKey?'se':'',0,0);
- if(drag){update(...delta);end(false);}
+ if(drag){
+  const [dx,dy]=delta;
+  if(e.shiftKey&&aspect)update(dx||dy*aspect,dy||dx/aspect);
+  else update(dx,dy);
+  end(false);
+ }
 };
 
 const type=constrain({viewport:800,heading:36},{bounds:{viewport:{min:320,max:1280}}});
@@ -121,11 +130,15 @@ const cut=get('cut-time'),head=get('playhead'),locked=get('lock-length');
 let durationLock;
 const scrub=()=>{
  const time=head.valueAsNumber,{intro,outro}=timeline.values;
- const first=time<intro.duration;
+ const first=time<Number(cut.value);
  const progress=first?time/intro.duration:(time-outro.start)/outro.duration;
  const preview=get('frame-preview');
- preview.querySelector('span').textContent=`${first?'A':'B'} · ${time.toFixed(1)} s`;
- preview.querySelector('img').style.objectPosition=`50% ${first?20+progress*32:56+progress*40}%`;
+ const [earth,mars]=preview.querySelectorAll('img');
+ earth.hidden=!first;
+ mars.hidden=first;
+ preview.querySelector('span').textContent=`${first?'A · Earthrise':'B · Mars'} · ${time.toFixed(1)} s`;
+ (first?earth:mars).style.objectPosition=`50% ${first?20+progress*32:20+progress*60}%`;
+ head.setAttribute('aria-valuetext',preview.querySelector('span').textContent);
  get('play-marker').style.left=time/Number(head.max)*100+'%';
 };
 const renderTimeline=()=>{
@@ -180,5 +193,7 @@ cut.onpointerdown=e=>{
 };
 cut.onpointermove=e=>{if(cut.hasPointerCapture(e.pointerId))trim(e);};
 locked.onchange=setLock;
+get('before-cut').onclick=()=>{head.value=(cut.valueAsNumber-0.1).toFixed(1);scrub();};
+get('after-cut').onclick=()=>{head.value=cut.value;scrub();};
 head.oninput=scrub;
 setLock();

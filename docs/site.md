@@ -10,9 +10,9 @@ The Start page explains owned property references, share/equation descriptors, a
 
 [Start](https://johnhenry.github.io/constrain/#examples) puts four models side by side on wide screens. The envelope shares a fixed second, spacing tokens maintain ratios, the crop pins the opposite corner during resizing, and the headline accepts edits from either the viewport or the type size. The type preview scales the column to fit the card and renders the solved font size in CSS pixels. The CSS clamp example describes the one-way calculation in a real viewport.
 
-In the [timeline](https://johnhenry.github.io/constrain/#timeline), drag the blue cut or focus it and use the arrow keys. Locking the total keeps the sequence at 12 seconds. Unlocking pins the current length of clip B instead. The cut control spans 1–11 seconds in both modes. The playhead scrubs a simulated pan over the same photograph used in the crop example. No video file or decoder is needed.
+In the [timeline](https://johnhenry.github.io/constrain/#timeline), drag the blue cut or focus it and use the arrow keys. Locking the total keeps the sequence at 12 seconds. Unlocking pins the current length of clip B instead. The cut control spans 1–11 seconds in both modes. The playhead switches from Earthrise to Mars at the cut. Before cut and At cut compare the last tenth of a second of A with the first frame of B. Both clips simulate pans across still images. No video file or decoder is needed.
 
-The local asset [earthrise.jpg](../site/earthrise.jpg) is [Earthrise by William Anders, Apollo 8, NASA](https://science.nasa.gov/resource/image-earthrise/). The page renders the crop overlay and pan in CSS.
+The local asset [earthrise.jpg](../site/earthrise.jpg) is [Earthrise by William Anders, Apollo 8, NASA](https://science.nasa.gov/resource/image-earthrise/). Clip B uses [mars.jpg](../site/mars.jpg), a [Viking mosaic from NASA](https://science.nasa.gov/photojournal/global-color-views-of-mars/). The page renders the crop overlay and pans in CSS.
 
 ## Commands
 

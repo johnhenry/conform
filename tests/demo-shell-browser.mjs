@@ -10,7 +10,7 @@ const pages=[['/','Start'],['/workspace.html','Workspace'],['/extensions.html','
 await mkdir(new URL('../test-results/',import.meta.url),{recursive:true});
 try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  const browser=await type.launch();try{
-  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));let baseline;
+  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(page.url()+' '+error.message));let baseline;
   for(const [route,label]of pages){
    await page.goto(base+route);assert.equal(await page.locator('.demo-header').count(),1);assert.match(await page.title(),/Constrain/);assert.equal(await page.locator('.demo-brand').textContent(),'constrain');assert.equal(await page.locator('.demo-footer-shell').count(),1);
    assert.doesNotMatch(await page.locator('body').innerText(),/\b(?:Rust|Wasm)\b|two implementations|switch engines/i);
@@ -95,6 +95,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   await page.goto(base+'/api.html#colors');
   await page.waitForURL(base+'/#colors');
   assert.ok(await page.locator('#color-hue').isVisible());
+  await page.waitForFunction(()=>Boolean(globalThis.apiDemo));
   for(const legacy of ['/editor.html','/studio.html']){await page.goto(base+legacy);await page.waitForURL(base+'/workspace.html');assert.equal(await page.locator('#canvas').count(),1);}
   assert.deepEqual(errors,[]);
   const native=await browser.newPage({javaScriptEnabled:false});await native.goto(base+'/api.html');assert.ok(await native.locator('[data-api-method]').count()>=40);assert.equal(await native.locator('.demo-header nav a').count(),4);await native.locator('.demo-header a[href="./"]').first().click();await native.waitForURL(base+'/');assert.equal(await native.locator('.demo-header [aria-current="page"]').textContent(),'Start');await native.close();
