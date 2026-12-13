@@ -1,6 +1,6 @@
 import './products.mjs';
 import {complementary} from '../model/recipes.mjs';
-import {createLayout,constrain,createPalette,distribute,share,equal,sum,atLeast} from '../model/index.mjs';
+import {createLayout,constrain,createPalette,distribute,share,equal,sum} from '../model/index.mjs';
 const $=selector=>document.querySelector(selector);
 const ids=['left','center','right'];let panels,axis='width';
 const initial=()=>{panels=createLayout({bounds:{width:10000,height:10000},inset:0,minSize:1,objects:Object.fromEntries(ids.map((id,i)=>[id,{x:0,y:0,width:i?150:300,height:i?150:300}]))});panels.add(distribute(ids.map(id=>panels.refs[id][axis]),{total:600,min:80,ratio:[2,1,1]}));panels.clearHistory();};
@@ -74,18 +74,3 @@ $('#color-undo').onclick=()=>{
 };
 paintPalette({ok:true});
 globalThis.apiDemo={get layout(){return panels;},get axis(){return axis;},scalar,palette};
-
-const timeline=constrain({intro:{duration:5},outro:{start:5,duration:7}});
-const {intro,outro}=timeline.refs;
-timeline.add(equal(intro.duration,outro.start),equal(outro.start.plus(outro.duration),12),
- atLeast(intro.duration,1),atLeast(outro.duration,1));
-const cut=()=>{
- const {intro,outro}=timeline.edit('outro.start',$('#cut-time').valueAsNumber).values;
- $('#clip-a').style.flex=intro.duration;
- $('#clip-b').style.flex=outro.duration;
- $('#clip-a').textContent='A';
- $('#clip-b').textContent='B';
- $('#cut-status').textContent=`A · ${intro.duration.toFixed(1)} s + B · ${outro.duration.toFixed(1)} s = 12 s`;
-};
-$('#cut-time').oninput=cut;
-cut();

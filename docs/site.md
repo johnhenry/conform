@@ -6,6 +6,14 @@ The site has four public pages. Start (`/`), Workspace (`/workspace.html`), Solv
 
 The Start page explains owned property references, share/equation descriptors, and generic width/height distribution, with a separate scalar-affine example. Start also includes timeline, palette, product and per-method examples. API contains the method descriptions and links back to the corresponding examples. The workspace is a full layout editor. The editor uses the property model and adds worker scheduling, local persistence, editable JavaScript, and replay measurements. Applying code updates the same model and undo history as the forms; unapplied drafts are preserved. The lab independently validates specialized solver outputs and renders them directly in SVG. It does not run a second layout solver over the result.
 
+## Interactive examples
+
+[Start](https://johnhenry.github.io/constrain/#examples) puts four models side by side on wide screens. The envelope shares a fixed second, spacing tokens maintain ratios, the crop pins the opposite corner during resizing, and the headline accepts edits from either the viewport or the type size. The type preview scales the column to fit the card and renders the solved font size in CSS pixels. The CSS clamp example describes the one-way calculation in a real viewport.
+
+In the [timeline](https://johnhenry.github.io/constrain/#timeline), drag the blue cut or focus it and use the arrow keys. Locking the total keeps the sequence at 12 seconds. Unlocking pins the current length of clip B instead. The cut control spans 1–11 seconds in both modes. The playhead scrubs a simulated pan over the same photograph used in the crop example. No video file or decoder is needed.
+
+The local asset [earthrise.jpg](../site/earthrise.jpg) is [Earthrise by William Anders, Apollo 8, NASA](https://science.nasa.gov/resource/image-earthrise/). The page renders the crop overlay and pan in CSS.
+
 ## Commands
 
 - `npm run dev`: serves the site on port 4173 by default.

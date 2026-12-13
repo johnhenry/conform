@@ -29,7 +29,45 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  }
  await page.fill('#scalar-right','350');assert.equal(await page.inputValue('#scalar-left'),'250');
  await page.fill('#scalar-left','400');assert.equal(await page.inputValue('#scalar-right'),'200');assert.equal(await page.evaluate(()=>apiDemo.scalar.values.right),200);assert.equal(requests.some(url=>url.includes('.wasm')),false);
+ const drag=async(selector,dx,dy)=>{
+  const target=page.locator(selector);
+  await target.scrollIntoViewIfNeeded();
+  const {x,y,width,height}=await target.boundingBox();
+  await page.mouse.move(x+width/2,y+height/2);
+  await page.mouse.down();
+  await page.mouse.move(x+width/2+dx,y+height/2+dy,{steps:5});
+  await page.mouse.up();
+ };
+ const crop=()=>page.locator('#crop-box').evaluate(el=>['left','top','width','height'].map(key=>parseFloat(el.style[key])));
+ await drag('#crop-box',-120,-140);
+ const moved=await crop();
+ near(moved[0],0);near(moved[1],0);near(moved[2],80);
+ await drag('[data-corner="se"]',-40,-15);
+ const resized=await crop();
+ assert.ok(resized[2]<80);near(resized[2]/resized[3],16/9);
+ for(const ratio of ['4:3','1:1','free']){
+  await page.selectOption('#crop-ratio',ratio);
+  const box=await crop();
+  if(ratio!=='free')near(box[2]/box[3],ratio==='4:3'?4/3:1);
+ }
+ await page.locator('#crop-box').press('Shift+ArrowRight');
+ const free=await crop();
+ assert.ok(free[2]>free[3]);
+ await page.fill('#type-size','40');
+ assert.equal(await page.inputValue('#type-width'),'960');
+ await page.locator('#type-width').press('Home');
+ assert.equal(await page.inputValue('#type-size'),'24');
+ assert.equal(await page.locator('#type-page strong').evaluate(el=>getComputedStyle(el).fontSize),'24px');
  await page.fill('#cut-time','8');assert.match(await page.textContent('#cut-status'),/8.0 s .*4.0 s/);
+ await page.uncheck('#lock-length');
+ await page.fill('#cut-time','6');
+ assert.match(await page.textContent('#cut-status'),/6.0 s .*4.0 s = 10.0 s/);
+ await page.fill('#playhead','7');
+ assert.match(await page.textContent('#frame-preview span'),/B .*7.0/);
+ await page.check('#lock-length');
+ await drag('#cut-time',50,0);
+ assert.ok(Number(await page.inputValue('#cut-time'))>6);
+ assert.match(await page.textContent('#cut-status'),/= 12.0 s/);
  const beforePalette=await page.evaluate(()=>apiDemo.palette.values);await page.locator('#color-chroma').fill('0.06');await page.fill('#color-hue','70');const edited=await page.evaluate(()=>apiDemo.palette.values);near(edited.brand.hue,70);near(edited.accent.hue,250);near(edited.brand.chroma,.06);near(edited.accent.chroma,.06);
  await page.click('#color-invalid');assert.match(await page.locator('#color-status').textContent(),/domain:/);assert.deepEqual(await page.evaluate(()=>apiDemo.palette.values),edited);
  await page.click('#color-undo');await page.click('#color-undo');assert.deepEqual(await page.evaluate(()=>apiDemo.palette.values),beforePalette);assert.ok(await page.isDisabled('#color-undo'));
@@ -54,6 +92,6 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  assert.equal(await page.getAttribute('#product-toggle','aria-pressed'),'false');
  await page.goto(url+'api.html');
  assert.ok(await page.locator('[data-api-method="share"]').count());assert.ok(await page.locator('[data-api-method="distribute"]').count());
- await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);console.log(`${name}: width/height distribution, atomic replacement, history, affine, reference and mobile passed`);
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);console.log(`${name}: width/height distribution, atomic replacement, history, affine, cropping, inverse typography, timeline, reference and mobile passed`);
  }finally{await browser.close();}
 }}finally{await server.close();}

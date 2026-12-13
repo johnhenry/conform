@@ -71,7 +71,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   assert.match(await page.innerText('#funds'),/50%/);
   await page.locator('#contradiction').click();
   assert.match(await page.locator('#decision').innerText(),/retained/);
-  assert.equal(await page.locator('#examples article').count(),2);
+  assert.equal(await page.locator('#examples article').count(),4);
   const stages=page.locator('#envelope input');
   await stages.first().fill('400');
   const durations=await stages.evaluateAll(inputs=>inputs.map(input=>input.valueAsNumber));

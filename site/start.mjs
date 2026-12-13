@@ -1,3 +1,4 @@
+import './visuals.mjs';
 import './relationships.mjs';
 import {constrain,equal} from '../model/index.mjs';
 import * as examples from './scenarios.mjs';

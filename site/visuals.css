@@ -1,0 +1,36 @@
+.crop-stage,.type-stage{position:relative;align-self:center;overflow:hidden;border-radius:10px;margin:10px auto;background:#e6ecf3}
+.crop-stage{width:min(100%,310px);aspect-ratio:1}
+.crop-stage img{width:100%;height:100%;display:block}
+#crop-box{position:absolute;cursor:move;touch-action:none;box-shadow:0 0 0 600px #14203499,inset 0 0 0 2px white;background:linear-gradient(90deg,transparent 33%,#ffffff55 33% 33.5%,transparent 33.5% 66%,#ffffff55 66% 66.5%,transparent 66.5%),linear-gradient(transparent 33%,#ffffff55 33% 33.5%,transparent 33.5% 66%,#ffffff55 66% 66.5%,transparent 66.5%)}
+#crop-box i{position:absolute;width:28px;height:28px;display:grid;place-items:center;cursor:nwse-resize}
+#crop-box i::before{content:"";background:var(--blue);border:2px solid white;width:12px;height:12px;border-radius:4px}
+#crop-box [data-corner^=n]{top:-9px}
+#crop-box [data-corner^=s]{bottom:-9px}
+#crop-box [data-corner$=e]{right:-9px}
+#crop-box [data-corner$=w]{left:-9px}
+#crop-box [data-corner=ne],#crop-box [data-corner=sw]{cursor:nesw-resize}
+#cards :is(#crop,#typography) label{display:flex;align-items:center;justify-content:space-between;gap:12px;text-transform:none}
+#type-size{width:96px}
+#cards small{color:var(--muted);display:block;margin-top:8px}
+.type-css{display:block;overflow-wrap:anywhere;font-size:12px}
+.type-stage{width:100%;height:250px;background:repeating-linear-gradient(135deg,#eff2f6 0 5px,#e6ecf3 5px 6px)}
+#type-page{height:100%;background:#fff3d8;color:#322414;padding:18px 14px;overflow-wrap:anywhere}
+#type-page strong{display:block;font:700 36px/1.08 Georgia,serif;margin:16px 0;max-width:15em}
+#type-page p{font:15px/1.4 Georgia,serif;max-width:32ch}
+#cards #type-page small{font:700 11px monospace;color:#984022}
+#type-width,#cut-time{appearance:none;position:absolute;top:0;height:100%;padding:0;margin:0;background:transparent;border:0;cursor:ew-resize;touch-action:none}
+#type-width{left:calc(45% - 8px);width:calc(55% + 16px)}
+#type-width::-webkit-slider-thumb{appearance:none;background:var(--blue);border:2px solid white;border-radius:6px;height:48px;width:16px}
+#type-width::-moz-range-thumb{background:var(--blue);border:2px solid white;border-radius:6px;height:44px;width:12px}
+#frame-preview{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:#162436}
+#frame-preview img{width:100%;height:100%;object-fit:cover;position:absolute}
+#frame-preview span{position:absolute;bottom:10px;left:10px;background:#101b2cdb;color:white;border-radius:4px;padding:4px 10px;font:14px monospace}
+.filmstrip{position:relative;display:flex;margin:20px 0 10px;height:68px;background:#111}
+.filmstrip div{padding:6px;color:white;font-weight:bold;overflow:hidden;background:linear-gradient(#28487866,#28487866),url('./earthrise.jpg') left 35% / 80px 80px repeat-x;border-block:4px solid #597dd1}
+#clip-a{width:var(--cut)}
+#clip-b{flex:1;background-position:left 95%;border-color:#34a992}
+#cut-time{width:100%;opacity:0}
+.filmstrip::after{content:"";position:absolute;left:var(--cut);top:-5px;bottom:-5px;transform:translateX(-50%);pointer-events:none;width:14px;border:2px solid white;border-radius:6px;background:var(--blue) linear-gradient(white,white) center/2px 16px no-repeat}
+.filmstrip:focus-within::after{outline:3px solid #ffb232}
+#play-marker{position:absolute;width:2px;top:-6px;bottom:-6px;background:#ffc746;pointer-events:none}
+#lock-length{width:auto}
