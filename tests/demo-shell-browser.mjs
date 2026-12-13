@@ -46,6 +46,14 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
    if(name==='webkit')await page.locator('.demo-skip').focus();else await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.className),'demo-skip');await page.keyboard.press('Enter');assert.equal(await page.evaluate(()=>document.activeElement.id),'demo-main');
    await page.evaluate(()=>{document.activeElement.blur();scrollTo(0,0);});await page.screenshot({path:`test-results/unified-${name}-${label.replaceAll(' ','-')}.png`});
    await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth);assert.ok(await page.locator('.demo-header nav').isVisible());
+   if(label==='Start'){
+    const order=await page.locator('main .split').evaluateAll(rows=>rows.map(row=>{
+     const panel=row.firstElementChild,code=row.lastElementChild;
+     return panel.querySelector('input')!==null&&code.matches('pre')&&panel.getBoundingClientRect().bottom<=code.getBoundingClientRect().top;
+    }));
+    assert.equal(order.length,7);
+    assert.ok(order.every(Boolean));
+   }
    await page.screenshot({path:`test-results/unified-${name}-${label.replaceAll(' ','-')}-mobile.png`});await page.setViewportSize({width:1440,height:1000});
   }
   for(const [route,label]of pages){await page.locator('.demo-header nav a').filter({hasText:label}).click();await page.waitForURL(base+route);assert.equal(await page.locator('.demo-header [aria-current="page"]').textContent(),label);}

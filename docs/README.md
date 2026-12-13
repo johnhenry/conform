@@ -1,16 +1,26 @@
-# Documentation
+# Learn Constrain
 
-Constrain uses a property model for editable geometry. CSS handles ordinary layout and presentation.
+Start with the [two-way temperature converter](../README.md#let-either-field-lead). The package is experimental. Follow [local installation](packaging.md) to run the examples from a checkout.
 
-- [Property model](model.md): references, sharing, distribution, equations, ownership, transactions, limits, and migration.
-- [Workspace](editor.md): forms, code, gestures, recovery, and measurements.
-- [When to use constraints](decision-guide.md): CSS and solver boundaries.
-- [Solver lab](solver-lab.md): specialized algorithms, playback, editable inputs, and actual JavaScript source.
-- [Site maintenance](site.md): routes, builds, and checks.
-- [Local installation](packaging.md): package status and setup.
+## Build an editable model
 
-The API page contains a detailed method reference. The package is experimental, not production-certified. Only the new model and specialized solver runners are exported. Historical code and experiments are not a supported API.
+1. [Decide whether you need constraints](decision-guide.md). Compare CSS, direct calculations and persistent relationships.
+2. [Choose a solver](solvers.md). Decide whether you need synchronous edits or an asynchronous result.
+3. [Write expressions](expressions.md). Combine refs, constants and collections, then add rules.
+4. [Model properties](model.md). Understand ownership, dimensions, allocation, limits and migration.
+5. [Manage state](lifecycle.md). Subscribe, group gestures, undo, save and restore. Includes vanilla JavaScript, React, Vue and Svelte.
 
-- [Colors](colors.md): OKLCH channels, complements, gamut policy, and CSS alternatives.
+## Apply it
 
-- [Optional recipes](recipes.md): familiar geometry and color conveniences composed from primitives.
+- [Recipes](recipes.md) for alignment, spacing and reusable rules.
+- [Colors](colors.md) for OKLCH channels, complementary hues and gamut handling.
+- [Workspace](editor.md) for an editor with persistent relationships and conflict recovery.
+- [Runners](runners.md) for workers, cancellation, deadlines, cleanup and custom adapters.
+- [Specialized solvers](specialized-solvers.md) for five runnable examples with schemas and numerical limits.
+- [Solver lab](solver-lab.md) for live editing, rendering and playback.
+
+## Reference and maintenance
+
+[Method reference](https://johnhenry.github.io/constrain/api.html) · [TypeScript declarations](../model/index.d.mts) · [Benchmarks](benchmarks.md) · [Demo site](site.md)
+
+After building the geometry assets and installing Playwright Chromium, run `npm run test:guides` to execute the JavaScript examples from the four solver guides.

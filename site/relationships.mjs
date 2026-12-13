@@ -6,9 +6,10 @@ const ids=['left','center','right'];let panels,axis='width';
 const initial=()=>{panels=createLayout({bounds:{width:10000,height:10000},inset:0,minSize:1,objects:Object.fromEntries(ids.map((id,i)=>[id,{x:0,y:0,width:i?150:300,height:i?150:300}]))});panels.add(distribute(ids.map(id=>panels.refs[id][axis]),{total:600,min:80,ratio:[2,1,1]}));panels.clearHistory();};
 const showPanels=(result,sync=false)=>{
  const rule=panels.snapshot.rules[0],sizes=Object.fromEntries(ids.map(id=>[id,panels.values[id][axis]])),total=Object.values(sizes).reduce((a,b)=>a+b,0);
- $('#panels').style.cssText=`display:flex;flex-direction:${axis==='width'?'row':'column'};width:${axis==='width'?total:280}px;height:${axis==='height'?total:160}px;min-height:0`;
+ $('#panels').classList.toggle('vertical',axis==='height');
+ $('#panels').style.cssText=`display:flex;flex-direction:${axis==='width'?'row':'column'};width:min(100%, ${axis==='width'?total:280}px);height:${axis==='height'?Math.min(total,330):160}px;min-height:0`;
  if(result.ok){$('#total').value=rule.total.constant;$('#ratio').value=rule.ratio.join(',');}$('#requested-width').max=total;if(sync)$('#requested-width').value=sizes[$('#selected-panel').value];$('#requested-label').textContent=`${$('#requested-width').value}px`;
- for(const [id,size]of Object.entries(sizes)){const el=$(`[data-panel="${id}"]`);el.style.width=axis==='width'?`${size}px`:'100%';el.style.height=axis==='height'?`${size}px`:'100%';el.querySelector('strong').textContent=`${Math.round(size)}px`;}
+ for(const [id,size]of Object.entries(sizes)){const el=$(`[data-panel="${id}"]`);el.style.width=axis==='width'?`${100*size/total}%`:'100%';el.style.height=axis==='height'?`${100*size/total}%`:'100%';el.querySelector('strong').textContent=`${Math.round(size)}px`;}
  $('#panel-undo').disabled=!panels.canUndo;$('#panel-status').dataset.error=String(!result.ok);$('#panel-status').textContent=result.ok?`Accepted · ${Object.values(sizes).map(n=>n.toFixed(1)).join(' + ')} = ${total.toFixed(1)}px`:result.message+' · accepted sizes retained';
  $('#panel-code').textContent=`const { left: a, center: b, right: c } = layout.refs;\nconst group = layout.add(distribute([a.${axis}, b.${axis}, c.${axis}], {\n  total: ${rule.total.constant}, min: 80, ratio: [${rule.ratio.join(', ')}],\n}));\n\n// Change one preferred size, preserving the required sum:\nlayout.edit(a.${axis}, 400);\n// Replace the whole group atomically with layout.replace(group.handle, …).`;
 };
@@ -39,12 +40,16 @@ $('#selected-panel').onchange=()=>{
 $('#panel-undo').onclick=()=>showPanels(panels.undo(),true);$('#impossible').onclick=()=>configure(200);
 const scalar=constrain({left:300,right:300},{bounds:{left:{min:80},right:{min:80}}});
 scalar.add(equal(sum([scalar.variable('left'),scalar.variable('right')]),600));
-const showScalar=()=>{
- const {left,right}=scalar.edit(scalar.refs.left,$('#scalar-left').valueAsNumber).values;
+const showScalar=({left,right})=>{
+ $('#scalar-left').value=left;
+ $('#scalar-right').value=right;
  $('#affine-status').textContent=`Left ${left} + right ${right} = ${left+right}`;
 };
-$('#scalar-left').oninput=showScalar;
-showScalar();
+for(const side of ['left','right']){
+ const slider=$('#scalar-'+side);
+ slider.oninput=()=>showScalar(scalar.edit(scalar.refs[side],slider.valueAsNumber).values);
+}
+showScalar(scalar.values);
 const palette=createPalette({colors:{brand:{lightness:.65,chroma:.08,hue:30},accent:{lightness:.65,chroma:.08,hue:210},muted:{lightness:.65,chroma:.03,hue:30}}});
 const {brand,accent,muted}=palette.refs;
 palette.add(share([brand.lightness,accent.lightness,muted.lightness]),share([brand.chroma,accent.chroma]),complementary(accent,brand),share([brand.hue,muted.hue]));

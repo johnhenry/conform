@@ -1,5 +1,7 @@
 # Solver lab
 
+[Choose a solver](solvers.md) · [Runner lifecycle](runners.md) · [Models, results and limits](specialized-solvers.md)
+
 `/extensions.html` demonstrates five optional algorithm families behind JavaScript worker interfaces:
 
 | Family | Engine / method | Result |

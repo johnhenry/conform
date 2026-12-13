@@ -8,6 +8,8 @@ Constrain manages bidirectional numeric state in JavaScript. When someone trims 
 
 Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Constrain is useful when someone can edit either end of a relationship. For example, resizing a caption can resize its photo, move the caption to preserve a gap, and keep both inside the canvas. The application decides how to render the result.
 
+[Learning path](docs/README.md) · [Choose a solver](docs/solvers.md) · [Expression reference](docs/expressions.md) · [Worker runners](docs/runners.md) · [Five solver examples and schemas](docs/specialized-solvers.md)
+
 ## Get started
 
 The repository is public. The experimental npm package is marked private. To try the examples locally, clone the repository and install dependencies with Node.js 22.12+ and npm.

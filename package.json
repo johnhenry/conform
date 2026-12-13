@@ -72,6 +72,7 @@
     "test:relationships": "node --test tests/relationships.test.mjs && node tests/relationships-browser.mjs",
     "bench:affine": "node investigations/affine-backends/run.mjs",
     "test:affine:browser": "node tests/affine-browser.mjs",
+    "test:guides": "node tests/guides-browser.mjs",
     "test:demo-shell": "node tests/demo-shell-browser.mjs",
     "test:model": "node --test tests/model.test.mjs tests/scalars.test.mjs",
     "build:legacy": "node tooling/build.mjs",

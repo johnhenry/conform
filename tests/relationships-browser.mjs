@@ -9,6 +9,9 @@ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-5);
 try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  const browser=await type.launch();try{
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>requests.push(r.url()));await page.goto(url);await page.waitForFunction(()=>globalThis.apiDemo);
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.locator('.panel-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await page.setViewportSize({width:1440,height:1000});
  assert.ok(await page.isDisabled('#color-undo'));
  assert.ok(await page.isDisabled('#panel-undo'));
  await page.fill('#total','1000001');
@@ -24,7 +27,8 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   assert.equal(await page.inputValue('#requested-width'),'300');
   await page.fill('#total','300');near((await sizes()).reduce((a,b)=>a+b),300);assert.equal(await page.locator('#requested-label').textContent(),'140px');
  }
- await page.fill('#scalar-left','400');assert.equal(await page.evaluate(()=>apiDemo.scalar.values.right),200);assert.equal(requests.some(url=>url.includes('.wasm')),false);
+ await page.fill('#scalar-right','350');assert.equal(await page.inputValue('#scalar-left'),'250');
+ await page.fill('#scalar-left','400');assert.equal(await page.inputValue('#scalar-right'),'200');assert.equal(await page.evaluate(()=>apiDemo.scalar.values.right),200);assert.equal(requests.some(url=>url.includes('.wasm')),false);
  await page.fill('#cut-time','8');assert.match(await page.textContent('#cut-status'),/8.0 s .*4.0 s/);
  const beforePalette=await page.evaluate(()=>apiDemo.palette.values);await page.locator('#color-chroma').fill('0.06');await page.fill('#color-hue','70');const edited=await page.evaluate(()=>apiDemo.palette.values);near(edited.brand.hue,70);near(edited.accent.hue,250);near(edited.brand.chroma,.06);near(edited.accent.chroma,.06);
  await page.click('#color-invalid');assert.match(await page.locator('#color-status').textContent(),/domain:/);assert.deepEqual(await page.evaluate(()=>apiDemo.palette.values),edited);

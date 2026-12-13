@@ -32,3 +32,24 @@ summary{color:var(--blue);cursor:pointer;margin:12px 0}
 #layout .hero-code{box-shadow:none}
 .toolbar input[type=range]{width:auto}
 #panel-code{white-space:pre-wrap}
+
+.split>.panel{align-items:stretch}
+.split>.demo{margin:0;min-width:0;border-radius:16px}
+.split>.panel .toolbar{padding:0 0 16px;margin-bottom:16px}
+.split>.panel button{align-self:flex-start}
+.split>pre{display:grid;align-content:center;grid-template-columns:minmax(0,1fr)}
+.split .panel-scroll{max-height:380px}
+section>p{max-width:78ch}
+#layout{padding-block:clamp(32px,5vw,72px)}
+#colors .palette-swatches{gap:8px}
+#colors .palette-swatches figure{overflow-wrap:anywhere}
+@media(max-width:600px){
+ #colors .palette-swatches figure{display:grid;grid-template-columns:25% 1fr;align-items:center;gap:12px}
+ #colors .color-swatch{height:64px}
+ .split>.panel{padding:16px}
+}
+
+#panels>div{display:grid;align-content:center;justify-items:center;padding:0;container-type:inline-size}
+#panels strong{margin-top:4px;font-size:clamp(11px,20cqw,24px)}
+#panels.vertical>div{display:flex;align-items:center;justify-content:center;gap:10px}
+#panels.vertical strong{margin:0;font-size:16px}
