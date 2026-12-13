@@ -16,6 +16,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  await page.fill('#total','600');
  for(const axis of ['width','height']){
   await page.selectOption('#axis',axis);const sizes=()=>page.evaluate(()=>Object.values(apiDemo.layout.values).map(n=>n[apiDemo.axis]));let v=await sizes();near(v[0],300);near(v[1],150);near(v[2],150);
+  assert.ok(await page.locator('#allocation-code .hljs-keyword').count());
   await page.locator('#requested-width').fill('400');v=await sizes();near(v[0],400);near(v.reduce((a,b)=>a+b),600);
   const accepted=await page.evaluate(()=>apiDemo.layout.snapshot);await page.click('#impossible');assert.equal(await page.locator('#panel-status').getAttribute('data-error'),'true');assert.deepEqual(await page.evaluate(()=>apiDemo.layout.snapshot),accepted);
   await page.click('#panel-undo');near((await sizes())[0],300);

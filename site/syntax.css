@@ -1,0 +1,32 @@
+.js-source{
+ --keyword:#7133a6;--string:#126438;--number:#a53b0e;--call:#164fbb;--comment:#536673;
+ color:#202a32;
+}
+[data-demo-page=home] .js-source,.hero-code .js-source{
+ --keyword:#d6b0ff;--string:#96e7be;--number:#ffbd85;--call:#8bcdff;--comment:#a1b5cd;
+ color:#e0edff;
+}
+.js-source :is(.hljs-keyword,.hljs-meta,.hljs-doctag){color:var(--keyword)}
+.js-source :is(.hljs-string,.hljs-regexp){color:var(--string)}
+.js-source :is(.hljs-number,.hljs-literal){color:var(--number)}
+.js-source :is(.hljs-title,.hljs-built_in,.hljs-attr,.hljs-variable.language_){color:var(--call)}
+.js-source .hljs-comment{color:var(--comment)}
+.js-editor{position:relative;min-width:0;background:#f4f7fa;border-radius:6px}
+.js-editor>pre,.js-editor>textarea,.js-editor>#design-code{
+ display:block;box-sizing:border-box;margin:0;width:100%;max-height:none;
+ font:13px/20px ui-monospace,SFMono-Regular,Consolas,monospace;
+ font-variant-ligatures:none;tab-size:2;white-space:pre;overflow-wrap:normal;
+ padding:14px;border:1px solid var(--border);background:transparent;
+}
+.js-editor>pre{
+ position:absolute;top:1px;left:1px;max-width:calc(100% - 2px);border:0;overflow:hidden;pointer-events:none;user-select:none;
+}
+.js-editor>textarea,.js-editor>#design-code{
+ position:relative;resize:vertical;color:transparent;caret-color:var(--ink);overflow:auto;
+}
+.js-editor>textarea::selection{background:#bad8ff;color:#152537}
+@media(forced-colors:active){
+ .js-editor>pre{display:none}
+ .js-editor>textarea,.js-editor>#design-code{color:CanvasText}
+}
+.js-editor .js-source::after{content:"\200b"}

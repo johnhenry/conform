@@ -1,3 +1,4 @@
+import {setSource} from '../syntax.mjs';
 import { TYPES, clone, initialModel, validate, verify, acceptedModel, labelRule, formRule } from './model.mjs';
 import { createClient } from './client.mjs';
 import { scenarios } from './scenarios.mjs';
@@ -37,7 +38,7 @@ const render=(controls=true)=>{
       const remove=document.createElement('button');remove.className='remove-rule';remove.textContent='Remove relationship';remove.onclick=()=>command({...clone(model),rules:model.rules.filter(r=>r.id!==rule.id)});item.append(remove);return item;
     }));
     $('#model-source').textContent=JSON.stringify(model,null,2);
-    if(!codeDirty){$('#design-code').value=designCode(model);$('#code-status').textContent='Code matches the accepted design.';}else $('#code-status').textContent='Unapplied draft preserved. Apply it or use the current design.';
+    if(!codeDirty){setSource($('#design-code'),designCode(model));$('#code-status').textContent='Code matches the accepted design.';}else $('#code-status').textContent='Unapplied draft preserved. Apply it or use the current design.';
   }
 };
 const clearDraft=()=>{rejected=undefined;$('#conflict').hidden=true;};
@@ -165,7 +166,7 @@ const replay=async()=>{
 };
 $('#compare').onclick=()=>replay().catch(()=>{});
 $('#design-code').addEventListener('input',()=>{codeDirty=true;$('#code-status').textContent='Unapplied code draft.';});
-$('#refresh-code').onclick=()=>{codeTask?.cancel();codeTask=undefined;codeDirty=false;$('#apply-code').disabled=comparing;$('#design-code').value=designCode(model);$('#code-status').textContent='Code matches the accepted design.';};
+$('#refresh-code').onclick=()=>{codeTask?.cancel();codeTask=undefined;codeDirty=false;$('#apply-code').disabled=comparing;setSource($('#design-code'),designCode(model));$('#code-status').textContent='Code matches the accepted design.';};
 $('#apply-code').onclick=async()=>{
  if(comparing||codeTask)return;
  cancelGesture();const baseline=revision,source=$('#design-code').value;codeDirty=true;$('#apply-code').disabled=true;$('#code-status').textContent='Running code…';

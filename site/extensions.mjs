@@ -1,3 +1,4 @@
+import {setSource} from './syntax.mjs';
 import {showSolverSource} from './solver-source.mjs';
 import {runCode} from './editor/code-client.mjs';
 import {createPlayback} from './physics-playback.mjs';
@@ -24,8 +25,8 @@ showStylesheet($('#stylesheet-source'));
 const reportState=(state,message)=>{
  lastResult={status:state,revision,message};$('#status').dataset.status=state;$('#status').textContent=message;$('#output').textContent=JSON.stringify(lastResult,null,2);
 };
-const edit=(jsonChanged=true)=>{clearTimeout(timer);player.clear();revision++;request++;runner?.cancel();reportState('ready','Ready. The preview retains the last accepted result.');if(!jsonChanged)return;if(codeDirty)$('#solver-code-status').textContent='Unapplied code preserved; JSON has changed.';else{$('#solver-code').value=modelCode();$('#solver-code-status').textContent='Code matches the current JSON.';}};
-const reset=()=>{edit();$('#model').value=JSON.stringify(presets[family],null,2);$('#description').textContent=descriptions[family];renderGuide($('#family-guide'),family);showSolverSource(family,root);$('#physics-playback').hidden=family!=='physics';if(!codeDirty)$('#solver-code').value=modelCode();};
+const edit=(jsonChanged=true)=>{clearTimeout(timer);player.clear();revision++;request++;runner?.cancel();reportState('ready','Ready. The preview retains the last accepted result.');if(!jsonChanged)return;if(codeDirty)$('#solver-code-status').textContent='Unapplied code preserved; JSON has changed.';else{setSource($('#solver-code'),modelCode());$('#solver-code-status').textContent='Code matches the current JSON.';}};
+const reset=()=>{edit();$('#model').value=JSON.stringify(presets[family],null,2);$('#description').textContent=descriptions[family];renderGuide($('#family-guide'),family);showSolverSource(family,root);$('#physics-playback').hidden=family!=='physics';if(!codeDirty)setSource($('#solver-code'),modelCode());};
 const schedule=()=>{
  clearTimeout(timer);
  if(!$('#live').checked)return;
@@ -36,7 +37,7 @@ $('#live').onchange=()=>{clearTimeout(timer);if($('#live').checked)schedule();el
 $('#reset').onclick=()=>{reset();schedule();};
 for(const id of ['#model','#timeout'])$(id).oninput=()=>{edit(id==='#model');schedule();};
 $('#cancel').addEventListener('click',()=>{clearTimeout(timer);codeTask?.cancel();player.pause();request++;runner?.cancel();reportState('cancelled','Cancelled. Last accepted preview retained.');});
-$('#failure').addEventListener('click',()=>{reset();const m=JSON.parse($('#model').value);if(family==='packing')m.width=100;if(family==='diagram')m.edges[0].target='missing';if(family==='quadratic')m.constraints.push({coefficients:[1,1,1],bound:100,equality:true});if(family==='nonlinear')m.distances[0].length=100;if(family==='physics')m.dt=1;$('#model').value=JSON.stringify(m,null,2);if(!codeDirty)$('#solver-code').value=modelCode();schedule();});
+$('#failure').addEventListener('click',()=>{reset();const m=JSON.parse($('#model').value);if(family==='packing')m.width=100;if(family==='diagram')m.edges[0].target='missing';if(family==='quadratic')m.constraints.push({coefficients:[1,1,1],bound:100,equality:true});if(family==='nonlinear')m.distances[0].length=100;if(family==='physics')m.dt=1;$('#model').value=JSON.stringify(m,null,2);if(!codeDirty)setSource($('#solver-code'),modelCode());schedule();});
 const svg=(name,attrs,text)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v]of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;$('#view').append(el);return el;};
 const draw=(family,result)=>{
  const scene=acceptedScene;
@@ -82,7 +83,7 @@ const run=async({play=false}={})=>{
  }catch(error){if(id!==request||currentRevision!==revision)return;lastResult={status:'error',phase,revision:currentRevision,message:error.message};$('#output').textContent=JSON.stringify(lastResult,null,2);$('#status').textContent=`Rejected: ${error.message}. Previous scene retained.`;$('#status').dataset.status='error';}
 };
 $('#solver-code').addEventListener('input',()=>{codeDirty=true;$('#solver-code-status').textContent='Unapplied code draft.';});
-$('#refresh-solver-code').onclick=()=>{codeTask?.cancel();codeTask=undefined;$('#run-code').disabled=false;codeDirty=false;$('#solver-code').value=modelCode();$('#solver-code-status').textContent='Code matches the current JSON.';};
+$('#refresh-solver-code').onclick=()=>{codeTask?.cancel();codeTask=undefined;$('#run-code').disabled=false;codeDirty=false;setSource($('#solver-code'),modelCode());$('#solver-code-status').textContent='Code matches the current JSON.';};
 $('#run-code').onclick=async()=>{
  if(codeTask)return;
  clearTimeout(timer);

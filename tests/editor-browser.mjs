@@ -33,6 +33,11 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  assert.match(await page.innerText('#code-status'),/Code applied/);
  near((await page.evaluate(()=>workflow.model)).nodes[0].width,304);
  await page.reload();await settled(page);near((await page.evaluate(()=>workflow.model)).nodes[0].width,304);
+ const sample='const msg = "<b>plain text</b>"; // comment';
+ await page.fill('#design-code',sample);
+ assert.equal(await page.textContent('.js-editor pre'),sample);
+ assert.equal(await page.locator('.js-editor pre b').count(),0);
+ assert.equal(await page.innerText('.js-editor .hljs-comment'),'// comment');
  await page.fill('#design-code','while(true){}');await page.click('#apply-code');await page.click('#refresh-code');
  assert.match(await page.innerText('#code-status'),/matches/);
  await page.evaluate(saved=>localStorage.setItem('gss-affine-workspace-v2',JSON.stringify(saved)),persisted);

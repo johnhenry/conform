@@ -19,6 +19,8 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  timings[name]={};
  for(const [family,status]of Object.entries({packing:'feasible',diagram:'feasible',quadratic:'optimal',nonlinear:'feasible',physics:'simulated'})){
   const $=id=>control(family,id);await $('solver-source-details').evaluate(el=>el.open=true);await page.waitForFunction(f=>document.querySelector(`#${f}-solver-implementation`).textContent.includes('self.onmessage'),family);
+  assert.ok(await $('solver-call').locator('.hljs-keyword').count());
+  assert.ok(await $('solver-implementation').locator('.hljs-keyword').count());
   assert.match(await $('solver-call').textContent(),new RegExp(`#${family}-model`));assert.match(await $('solver-call').textContent(),/using runner/);assert.match(await $('solver-implementation').textContent(),new RegExp(family==='physics'?'world.step':family==='diagram'?'ELK':'solve_geometry'));
   await $('timeout').fill('30000');await $('solver-code-panel').evaluate(el=>el.open=true);await $('refresh-solver-code').click();await $('solver-code').fill((await $('solver-code').inputValue())+'\n// Authored in JavaScript');await $('run-code').click();await page.waitForFunction(f=>!document.querySelector(`#${f}-run-code`).disabled,family);await settled(family);
   if(family==='packing'){
