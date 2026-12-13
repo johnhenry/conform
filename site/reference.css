@@ -19,3 +19,14 @@
 #reference details:target{scroll-margin-top:16px}
 #reference .typed-signature a,#reference .type-definition a{text-underline-offset:3px}
 .type-key summary{color:var(--blue);cursor:pointer}
+
+#types h3{margin:36px 0 12px}
+.type-entry summary{overflow-wrap:anywhere}
+.type-entry summary code{font-weight:700}
+.type-entry summary span,.type-entry small{color:var(--muted);font-size:14px}
+.type-entry summary span{margin-left:12px}
+#types .type-entry[open]{padding:18px;background:var(--surface);border-radius:8px}
+.type-entry p{max-width:76ch}
+.type-import{display:block;overflow-wrap:anywhere;margin-bottom:12px;color:#175338}
+.type-methods{display:flex;gap:8px 16px;flex-wrap:wrap;font-size:14px;margin-top:16px;overflow-wrap:anywhere}
+@media(max-width:600px){.type-entry summary span{display:block;margin:4px 0 0 18px}}

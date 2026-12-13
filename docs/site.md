@@ -30,3 +30,7 @@ The API page includes a static method reference generated from `tooling/api-refe
 Solver sections are generated from `site/solver-section.html` by `tooling/solver-sections.mjs`, with family-specific IDs and independent client state.
 
 The API reference uses the TypeScript compiler in `tooling/type-reference.mjs` at build time to resolve overloads and link types to definitions. The browser receives static HTML. Restart the development server after editing declarations to refresh the cached signatures.
+
+Each type needs a task group, summary and related method names in `tooling/type-guide.mjs`. The compiler resolves import paths through package exports. Shared entry points use the first public path as the displayed import. Private signature helpers keep stable links and explanations. Interfaces with a private unique-symbol brand show how to obtain their value. The generator omits their implementation shape and retains public protocol methods on ordinary interfaces.
+
+Run `npm test` for coverage and link checks, `npm run test:package` to compile public type imports against the tarball, and `npm run test:demo-shell` for browser navigation.

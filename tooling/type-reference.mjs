@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import {typeGroups} from './type-guide.mjs';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
@@ -16,6 +17,10 @@ const build=()=>{
   target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.NodeNext,strict:true,types:[]
  });
  const checker=program.getTypeChecker();
+ const notes=new Map(typeGroups.flatMap(([group,items])=>
+  Object.entries(items).map(([key,[title,description,...methods]])=>[key,{group,title,description,methods}])
+ ));
+ const printer=ts.createPrinter({removeComments:true});
  const exportsByPackage=new Map(),members=new Map(),definitions=new Map();
  for(const {name,file} of entries){
   const source=program.getSourceFile(file);
@@ -31,10 +36,25 @@ const build=()=>{
   exportsByPackage.set(name,names.sort());
   for(const node of source.statements){
    if(!ts.isInterfaceDeclaration(node)&&!ts.isTypeAliasDeclaration(node))continue;
-   const text=ts.createPrinter({removeComments:true}).printNode(ts.EmitHint.Unspecified,node,source);
-   definitions.set(node.name.text,text.replace(/^export /,''));
+   const key=node.name.text;
+   const guide=notes.get(key);
+   if(!guide)throw new Error('Missing type guide for '+key);
+   const existing=definitions.get(key);
+   if(existing&&existing.file!==file)throw new Error('Ambiguous type anchor for '+key);
+   const packages=existing?.packages??[];
+   if(symbols.some(symbol=>symbol.name===key&&(symbol.flags&ts.SymbolFlags.Type)))packages.push(name);
+   // Private unique-symbol keys enforce identity in TypeScript. They are
+   // not public fields. Keep real protocol methods such as Symbol.dispose.
+   const opaque=ts.isInterfaceDeclaration(node)&&node.members.some(member=>{
+    if(!member.name||!ts.isComputedPropertyName(member.name))return false;
+    const key=member.name.expression;
+    return ts.isIdentifier(key)&&Boolean(checker.getTypeAtLocation(key).flags&ts.TypeFlags.UniqueESSymbol);
+   });
+   const shape=opaque||!packages.length?'':printer.printNode(ts.EmitHint.Unspecified,node,source).replace(/^export /,'');
+   definitions.set(key,{...guide,file,packages,opaque,shape});
   }
  }
+ for(const key of notes.keys())if(!definitions.has(key))throw new Error('Stale type guide for '+key);
  const flags=ts.TypeFormatFlags.NoTruncation|ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
  const lookup=(owner,property,label)=>{
   const object=members.get(owner);

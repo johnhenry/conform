@@ -26,6 +26,18 @@ console.log(layout.values);
 
 `distribute([a.width,b.width,c.width], {total:600,min:80,ratio:[2,1,1]})` requires a sum and member bounds, then prefers adjacent normalized widths to agree. The same operation works for height or other expressions. Total may reference the container. Minimum/maximum values can be scalars or arrays; maximum is optional. Default ratio is all ones. Ratios are preferences, so an active edit or stronger constraint can override them. Use `replace(handle, newDescriptor)` to change the group atomically. Failure leaves the previous group intact.
 
+## From a rule to a diagnostic
+
+| Type | Where to get it | What to do with it |
+| --- | --- | --- |
+| `Rule` | `equal`, `share` or a recipe returning one rule | Pass the original descriptor to `add` or `replace` |
+| `RuleGroup` | A rule or nested array of rules | Install the group atomically |
+| `Handle` | A successful add or replacement | Enable, disable, replace or remove the installed group |
+| `StoredRule` | `model.rules` or `model.snapshot.rules` | Read the stored ID, operands and strength |
+| `InspectedRule` | `model.inspect(target).constraints` or `model.rulesFor(target)` | Check activity, satisfaction and residual at the current values |
+
+A handle may cover several IDs. A stored rule describes one installed rule. To change it, construct a fresh descriptor and call `replace`. See the [typed example](typescript.md#distinguish-rules-results-and-handles).
+
 ## Editing policy
 
 All geometry solves together. Required rules and bounds must hold. Explicit strong, medium, and weak tiers optimize normalized weighted absolute error in that order. An edit is a strong preference, and can compete with explicit strong rules. After explicit preferences, the solver preserves sizes, then positions. It freezes each tier’s optimum before considering the next. Equal-cost solutions do not guarantee which unrelated object moves. Add required rules when a particular placement matters.

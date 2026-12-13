@@ -42,6 +42,7 @@ export type Target<Name extends string=string>=Name|Box|ObjectReference;
 export type Strength='required'|'strong'|'medium'|'weak';
 export interface Preference {name?:string;strength?:Strength;weight?:number}
 declare const descriptor:unique symbol;
+/** Opaque rule builder output. Install the original with add or replace. Inspect model.rules for stored data. */
 export interface Rule {readonly [descriptor]:true}
 export type RuleGroup=Rule|readonly RuleGroup[];
 export interface Handle {readonly ids:readonly string[]}
@@ -221,6 +222,7 @@ export const createPalette:{
 };
 
 declare const backend:unique symbol;
+/** Opaque adapter returned by nonlinear() from @johnhenry/constrain/nonlinear. */
 export interface NonlinearSolver {readonly kind:'nonlinear';readonly [backend]:true}
 export type Operand=Expression|number;
 export type Inputs=readonly Operand[];

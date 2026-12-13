@@ -4,6 +4,15 @@ Follow [local installation](packaging.md) to install the package from a checkout
 
 The [API reference](https://johnhenry.github.io/constrain/api.html) shows overloads, optional settings and return types. Expand a method and select a type name to inspect its definition. Each example here is a separate module.
 
+## Reading type definitions
+
+The [type index](https://johnhenry.github.io/constrain/api.html#types) groups definitions by task. A public entry shows the package path for `import type`. Follow a related method to see its inputs and outputs. [Signature helpers](https://johnhenry.github.io/constrain/api.html#types-7) explain how the compiler infers a result. They have no public import.
+
+Two types carry private TypeScript brands. A brand prevents an unrelated object with similar fields from satisfying the type. You never supply the brand yourself.
+
+- [Rule](https://johnhenry.github.io/constrain/api.html#type-Rule) comes from a rule builder. The model recognizes the original object by identity. Copying or serializing a rule loses that identity. To save relationships, serialize the installed model’s snapshot.
+- [NonlinearSolver](https://johnhenry.github.io/constrain/api.html#type-NonlinearSolver) comes from `nonlinear()` in `@johnhenry/constrain/nonlinear`. Its type is exported by `@johnhenry/constrain`. Pass the adapter itself when constructing or restoring the model.
+
 ## Infer names and paths
 
 ```ts
@@ -39,6 +48,9 @@ const added = layout.add(rule);
 if (added.ok) {
   layout.edit('photo', { width: 200 });
   console.log(layout.value('caption.right'));
+  const stored = layout.rules.find(item => item.id === added.handle.ids[0]);
+  const inspected = layout.inspect('photo.width').constraints;
+  console.log(stored?.type, inspected.map(item => item.satisfied));
   layout.remove(added.handle);
 }
 ```

@@ -108,6 +108,12 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
    await page.locator('#'+id+' summary').click();
    assert.ok(await page.locator('#'+id+' pre .hljs-keyword').count());
   }
+  await page.goto(base+'/api.html#type-Rule');
+  const rule=page.locator('#type-Rule[open]');
+  assert.match(await rule.innerText(),/Opaque constraint descriptor/);
+  assert.equal(await rule.locator('.type-definition').count(),0);
+  await rule.locator('a[href="#method-equal"]').click();
+  await page.locator('#method-equal[open] .typed-signature').waitFor();
   await page.goto(base+'/api.html#method-expression-times');
   await page.locator('#method-expression-times .typed-signature a[href="#type-NonlinearExpression"]').first().click();
   await page.locator('#type-NonlinearExpression .type-definition').waitFor({state:'visible'});

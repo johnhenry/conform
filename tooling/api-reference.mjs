@@ -1,3 +1,4 @@
+import {typeGroups} from './type-guide.mjs';
 import {typeReference} from './type-reference.mjs';
 export const referenceGroups = [
   {
@@ -954,18 +955,38 @@ export const referenceGroups = [
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const anchor=item=>item.name.replace(/[^a-zA-Z0-9]+/g,'-').replace(/-$/,'');
 
-const linkedTypes=source=>source.split(/(\b[A-Z]\w*\b)/g).map(word=>
- typeReference().definitions.has(word)?`<a href="#type-${word}">${word}</a>`:escape(word)
+const linkedTypes=(source,current)=>source.split(/(\b[A-Z]\w*\b)/g).map(word=>
+ word!==current&&typeReference().definitions.has(word)?`<a href="#type-${word}">${word}</a>`:escape(word)
 ).join('');
 const signatures=item=>{
  const rows=typeReference().rows(item.name);
  if(!rows.length)throw new Error('Missing type information for '+item.name);
  return rows.map(row=>`<code class="typed-signature">${linkedTypes(row)}</code>`).join('');
 };
-const definitionRow=([name,source])=>`<details id="type-${name}"><summary><code>${name}</code></summary><code class="type-definition">${linkedTypes(source)}</code></details>`;
+const methodIndex=new Map(referenceGroups.flatMap(group=>group.items).map(item=>[item.name,item]));
+const methodLink=name=>{
+ const item=methodIndex.get(name);
+ if(!item)throw new Error('Missing reference method '+name);
+ return `<a href="#method-${anchor(item)}">${escape(name)}</a>`;
+};
+const definitionRow=name=>{
+ const {title,description,methods,packages,shape,opaque}=typeReference().definitions.get(name);
+ const origin=packages.length
+  ? `<code class="type-import">import type { ${name} } from '${escape(packages[0])}';</code>`
+  : '<small>Internal signature helper. No public import.</small>';
+ return `<details id="type-${name}" class="type-entry">
+<summary><code>${name}</code> <span>${escape(title)}</span></summary>
+<p>${linkedTypes(description,name)}</p>
+${origin}
+${opaque?'<p>TypeScript uses a private brand to prevent accidental construction. You never supply that field.</p>':''}
+${shape?`<code class="type-definition">${linkedTypes(shape,name)}</code>`:''}
+<div class="type-methods"><strong>Related API</strong> ${methods.map(methodLink).join(' ')}</div>
+</details>`;
+};
 const glossary=()=>`<section id="types"><h2>Type definitions</h2>
-<p>These declarations include internal helper types used in signatures. Import public types from the same package entry as the function.</p>
-${[...typeReference().definitions].sort(([a],[b])=>a.localeCompare(b)).map(definitionRow).join('')}</section>`;
+<p>Choose a type to see what it represents, how to import it and which methods use it. Signature helpers explain TypeScript inference and are private to the package.</p>
+<nav aria-label="Type groups">${typeGroups.map(([group],i)=>`<a href="#types-${i}">${escape(group)}</a>`).join('')}</nav>
+${typeGroups.map(([group,items],i)=>`<h3 id="types-${i}">${escape(group)}</h3>${Object.keys(items).map(definitionRow).join('')}`).join('')}</section>`;
 
 export const referenceMarkup=()=>`<section id="reference"><h1>API reference</h1>
 <p>Import model functions from <code>@johnhenry/constrain</code>. Model operations are synchronous. Specialized solver runners use separate imports and return promises.</p>

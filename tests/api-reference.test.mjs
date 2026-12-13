@@ -46,3 +46,34 @@ test('every API entry and Start example link to each other exactly once',()=>{
  assert.deepEqual(anchors(api,/href="\.\/#example-([^"]+)"/g),methods);
  assert.deepEqual(anchors(start,/href="\.\/api\.html#method-([^"]+)"/g),methods);
 });
+
+test('type entries explain public shapes, opaque factories and private helpers',()=>{
+ const html=referenceMarkup();
+ const {definitions}=typeReference();
+ const ids=[...html.matchAll(/id="type-([^"]+)"/g)].map(match=>match[1]);
+ assert.deepEqual(ids.sort(),[...definitions.keys()].sort());
+ assert.deepEqual([...definitions].filter(([,item])=>item.opaque).map(([key])=>key).sort(),['NonlinearSolver','Rule']);
+ assert.doesNotMatch(html,/\[(descriptor|backend)\]/);
+ assert.match(definitions.get('Runner').shape,/Symbol\.dispose/);
+ for(const [name,item] of definitions){
+  const entry=html.split('id="type-'+name+'"')[1].split('</details>')[0];
+  assert.ok(item.description&&item.title&&item.methods.length,name);
+  assert.equal(entry.includes('class="type-import"'),item.packages.length>0,name);
+  assert.equal(entry.includes('class="type-definition"'),!!item.packages.length&&!item.opaque,name);
+  assert.ok(!entry.includes('href="#type-'+name+'"'),name);
+ }
+ for(const [,target] of html.matchAll(/href="#((?:type|method)-[^"]+)"/g)){
+  assert.ok(html.includes('id="'+target+'"'),target);
+ }
+});
+
+test('a rule is an opaque input, distinct from its handle and inspection data',()=>{
+ const model=relationships.constrain({x:1});
+ const rule=relationships.equal(model.refs.x,2);
+ assert.equal(model.add({...rule}).ok,false);
+ const added=model.add(rule);
+ assert.ok(added.ok);
+ assert.equal(added.handle.ids[0],model.rules[0].id);
+ assert.equal(model.inspect('x').constraints[0].satisfied,true);
+ assert.ok(model.remove(added.handle).ok);
+});

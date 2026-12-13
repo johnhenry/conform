@@ -1,3 +1,4 @@
+import {typeReference} from '../tooling/type-reference.mjs';
 import assert from 'node:assert/strict';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -23,6 +24,13 @@ try{
   await writeFile(file,code);
   return file;
  }));
+ const imports=[];
+ for(const [name,{packages}] of typeReference().definitions){
+  for(const entry of packages)imports.push(`import type { ${name} as Check${imports.length} } from '${entry}';`);
+ }
+ const types=path.join(temp,'reference-imports.mts');
+ await writeFile(types,imports.join('\n'));
+ paths.push(types);
  await run(process.execPath,[path.join(root,'node_modules/typescript/bin/tsc'),'--strict','--noEmit','--module','NodeNext','--target','ES2022',...paths],{cwd:temp}).catch(error=>{console.error(error.stdout);throw error;});
  await writeFile(path.join(temp,'check.mjs'),`
  import assert from 'node:assert/strict';
