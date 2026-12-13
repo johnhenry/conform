@@ -61,7 +61,9 @@ export interface ScalarModel<T=NumericValues> extends Lifecycle<T,ScalarResult<T
  add(...rules:RuleGroup[]):ScalarAddResult<T>;remove(handle:Handle|string):ScalarResult<T>;replace(handle:Handle|string,...rules:RuleGroup[]):ScalarAddResult<T>;
  edit(target:string|Expression,value:number):ScalarResult<T>;beginEdit(target:string|Expression):ScalarGesture<T>;undo():ScalarResult<T>;redo():ScalarResult<T>;
 }
-export const createModel:(<T extends NumericValues>(options:{solver?:NonlinearSolver;values:T;bounds?:Record<string,{min?:number;max?:number}>})=>ScalarModel<T>) & {from:<T extends NumericValues>(snapshot:ScalarModel<T>['snapshot'],options?:{solver?:NonlinearSolver})=>ScalarModel<T>};
+export interface ModelOptions {solver?:NonlinearSolver;bounds?:Record<string,{min?:number;max?:number}>}
+export const createModel:(<T extends NumericValues>(options:ModelOptions&{values:T})=>ScalarModel<T>) & {from:<T extends NumericValues>(snapshot:ScalarModel<T>['snapshot'],options?:{solver?:NonlinearSolver})=>ScalarModel<T>};
+export const constrain:(<T extends NumericValues>(values:T,options?:ModelOptions)=>ScalarModel<T>) & {from:typeof createModel.from};
 export const sum:(values:ReadonlyArray<Expression|number>)=>Expression;
 export interface OKLCH {lightness:number;chroma:number;hue:number;alpha?:number}
 export interface ColorReference {readonly lightness:Expression;readonly chroma:Expression;readonly hue:Expression;readonly alpha:Expression}

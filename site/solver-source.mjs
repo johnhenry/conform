@@ -18,7 +18,7 @@ export const showSolverSource=(family,root)=>{
  const current=(versions.get(root)??0)+1;versions.set(root,current);const {module,factory,note}=configurations[family];
  const $=id=>root.querySelector(`[data-control="${id}"]`);
  $('solver-source-note').textContent=note+' The scoped example uses using (native support or transpilation required). Cleanup is synchronous; await the run before leaving its scope. Event-lived runners can still use dispose().';
- $('solver-call').textContent=`import { ${factory} } from "@johnhenry/conform/extensions/${module}";\n\n// Use the editable JSON model above.\nconst model = JSON.parse(document.querySelector("#${family}-model").value);\n{\n  using runner = ${factory}();\n  const result = await runner.run(${family==='physics'?'{ ...model, record: true }':'model'}, {\n    timeoutMs: Number(document.querySelector("#${family}-timeout").value),\n  });\n  console.log(result); // Validate accepted geometry before rendering.\n} // Automatically disposes the runner, including on exceptions.`;
+ $('solver-call').textContent=`import { ${factory} } from "@johnhenry/constrain/extensions/${module}";\n\n// Use the editable JSON model above.\nconst model = JSON.parse(document.querySelector("#${family}-model").value);\n{\n  using runner = ${factory}();\n  const result = await runner.run(${family==='physics'?'{ ...model, record: true }':'model'}, {\n    timeoutMs: Number(document.querySelector("#${family}-timeout").value),\n  });\n  console.log(result); // Validate accepted geometry before rendering.\n} // Automatically disposes the runner, including on exceptions.`;
  $('solver-implementation').textContent='Expand to load the source.';
  const load=async()=>{
   if(!$('solver-source-details').open)return;

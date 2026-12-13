@@ -111,3 +111,16 @@ createModel.from=(saved,{solver}={})=>{
  if(saved.solver!==solver?.kind)throw new TypeError("Provide the matching solver to restore this snapshot");
  return createScalarModel({...saved,solver},undefined,undefined,{saved});
 };
+
+/** Create a numeric model directly from its initial values.
+ * @example const model = constrain({ width: 100, height: 50 });
+ * model.add(equal(model.refs.width, model.refs.height.times(2)));
+ */
+export const constrain=(values,options={})=>{
+ if(!options||Object.getPrototypeOf(options)!==Object.prototype||
+    Object.keys(options).some(key=>key!=='bounds'&&key!=='solver')){
+  throw new TypeError('Expected optional bounds and solver settings');
+ }
+ return createModel({...options,values});
+};
+constrain.from=createModel.from;

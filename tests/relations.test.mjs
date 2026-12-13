@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createModel,createLayout,createPalette,atLeast,equal,average,weightedAverage,weightedSum,product,lerp,prefer,between,within,ordered,spaced,evenlySpaced,mirror,proportional,total,select,min,max,clamp,hypot} from '../model/index.mjs';
+import {constrain,createModel,createLayout,createPalette,atLeast,equal,average,weightedAverage,weightedSum,product,lerp,prefer,between,within,ordered,spaced,evenlySpaced,mirror,proportional,total,select,min,max,clamp,hypot} from '../model/index.mjs';
 import {nonlinear} from '../model/nonlinear.mjs';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b);
 const ok=result=>{assert.ok(result.ok,result.message);return result;};
@@ -96,4 +96,18 @@ test('linear models accept constant reductions and reject nonlinear refs',()=>{
  near(m.value(max([2,3])),3);near(m.value(hypot([3,4])),5);
  assert.throws(()=>m.refs.x.squared());
  assert.throws(()=>clamp(m.refs.x,1,2));
+});
+
+test('constrain keeps values separate from settings and shares scalar snapshots',()=>{
+ const m=constrain({width:100,height:50},{bounds:{height:{max:90}}});
+ const {width,height}=m.refs;
+ ok(m.add(equal(width,height.times(2))));
+ near(ok(m.edit(height,80)).values.width,160);
+ const restored=constrain.from(createModel.from(m.snapshot).snapshot);
+ near(ok(restored.edit('width',240)).values.height,90);
+ assert.equal(constrain({values:1,solver:2,bounds:3}).values.values,1);
+ assert.throws(()=>constrain({width:1},{values:{width:2}}));
+ const square=constrain({x:2,y:4},{solver:nonlinear()});
+ ok(square.add(equal(square.refs.y,square.refs.x.squared())));
+ near(ok(constrain.from(square.snapshot,{solver:nonlinear()}).edit('x',3)).values.y,9);
 });

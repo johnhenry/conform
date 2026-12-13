@@ -9,11 +9,11 @@ const pages=[
 /** Render shared navigation at build/dev time, without a client-side navigation dependency.
  * @example demoShell() // add to the site Vite plugins
  */
-export const demoShell=()=>({name:'conform-demo-shell',transformIndexHtml:{order:'pre',handler:(html)=>{
+export const demoShell=()=>({name:'constrain-demo-shell',transformIndexHtml:{order:'pre',handler:(html)=>{
  if(!html.includes('<!-- demo-shell:header -->'))return html;
  const id=html.match(/data-demo-page="([a-z]+)"/)?.[1],page=pages.find(p=>p.id===id);
  if(!page)throw new Error('Unknown demo page');
- const header=`<a class="demo-skip" href="#demo-main">Skip to content</a><header class="demo-header"><a class="demo-brand" href="./" aria-label="Conform demos home">conform</a><nav aria-label="Demo pages">${pages.map(p=>`<a href="${p.href}"${p.id===id?' aria-current="page"':''}>${p.label}</a>`).join('')}</nav></header><div class="demo-context"><div><span class="demo-section-label">${page.label}</span><p>${page.description}</p></div><nav aria-label="On this page">${page.links.map(([label,href])=>`<a href="${href}">${label}</a>`).join('')}</nav></div>`;
- const footer='<footer class="demo-footer-shell"><a href="./">Conform / Start</a><span>JavaScript for relationships. CSS for presentation. Specialized solvers are optional.</span></footer><script type="module" src="./syntax.mjs"></script>';
+ const header=`<a class="demo-skip" href="#demo-main">Skip to content</a><header class="demo-header"><a class="demo-brand" href="./" aria-label="Constrain demos home">constrain</a><nav aria-label="Demo pages">${pages.map(p=>`<a href="${p.href}"${p.id===id?' aria-current="page"':''}>${p.label}</a>`).join('')}</nav></header><div class="demo-context"><div><span class="demo-section-label">${page.label}</span><p>${page.description}</p></div><nav aria-label="On this page">${page.links.map(([label,href])=>`<a href="${href}">${label}</a>`).join('')}</nav></div>`;
+ const footer='<footer class="demo-footer-shell"><a href="./">Constrain / Start</a><span>JavaScript for relationships. CSS for presentation. Specialized solvers are optional.</span></footer><script type="module" src="./syntax.mjs"></script>';
  return html.replace('<!-- demo-shell:header -->',header).replace('<!-- demo-shell:footer -->',footer).replace('<!-- api-reference -->',referenceMarkup()).replace('<!-- solver-sections -->',solverSections());
 }}});

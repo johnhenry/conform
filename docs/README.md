@@ -1,6 +1,6 @@
 # Documentation
 
-Conform uses a property model for editable geometry. CSS handles ordinary layout and presentation.
+Constrain uses a property model for editable geometry. CSS handles ordinary layout and presentation.
 
 - [Property model](model.md): references, sharing, distribution, equations, ownership, transactions, limits, and migration.
 - [Workspace](editor.md): forms, code, gestures, recovery, and measurements.

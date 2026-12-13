@@ -10,9 +10,9 @@ const run=promisify(execFile),root=fileURLToPath(new URL('../',import.meta.url))
 const temp=await mkdtemp(path.join(tmpdir(),'gss-extension-consumer-'));let server;
 try{
  const {stdout}=await run('npm',['pack','--json','--pack-destination',temp],{cwd:root});const packed=JSON.parse(stdout)[0];
- const dependencies={'@johnhenry/conform':`file:./${packed.filename}`};
- if(process.env.CONFORM_STANDALONE){
-  delete dependencies['@johnhenry/conform'];
+ const dependencies={'@johnhenry/constrain':`file:./${packed.filename}`};
+ if(process.env.CONSTRAIN_STANDALONE){
+  delete dependencies['@johnhenry/constrain'];
   const parts=JSON.parse((await run(process.execPath,['tooling/pack-solvers.mjs',temp],{cwd:root})).stdout);
   for(const {name,filename} of parts)dependencies[name]='file:./'+filename;
  }
@@ -21,7 +21,7 @@ try{
  await writeFile(path.join(temp,'package.json'),JSON.stringify({private:true,type:'module',dependencies}));
  await writeFile(path.join(temp,'vite.config.mjs'),"export default {base:'/nested/solvers/',build:{target:'es2022'}};\n");
  await writeFile(path.join(temp,'index.html'),`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self'"><title>Packaged solver workers</title><script type="module" src="./index.mjs"></script>`);
- const prefix=process.env.CONFORM_STANDALONE?'@johnhenry/conform-':'@johnhenry/conform/extensions/';
+ const prefix=process.env.CONSTRAIN_STANDALONE?'@johnhenry/constrain-':'@johnhenry/constrain/extensions/';
  await writeFile(path.join(temp,'index.mjs'),`
  import {createGeometryRunner} from '${prefix}geometry';
  import {createDiagramRunner} from '${prefix}diagram';

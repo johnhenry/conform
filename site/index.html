@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Conform · Bidirectional state for JavaScript</title>
+<title>Constrain · Bidirectional state for JavaScript</title>
 <link rel="stylesheet" href="./demo.css"><link rel="stylesheet" href="./start.css">
 </head><body data-demo-page="home">
 <!-- demo-shell:header -->
 <main id="demo-main" tabindex="-1">
 <section id="temperature">
 <h1>Declare relationships once.<br><em>Edit from either direction.</em></h1>
-<p class="lead">Which field should drive the calculation? Let the person editing decide. Conform keeps related numbers in sync and tells you what changed.</p>
+<p class="lead">Which field should drive the calculation? Let the person editing decide. Constrain keeps related numbers in sync and tells you what changed.</p>
 <div class="split">
 <div class="panel">
 <h2>Try either field</h2>
@@ -16,11 +16,9 @@
 <p>Enter 212°F, then change Celsius to 0. Both edits use the same equation.</p>
 <output id="conversion" role="status"></output>
 </div>
-<pre><code>import { createModel, equal } from '@johnhenry/conform';
+<pre><code>import { constrain, equal } from '@johnhenry/constrain';
 
-const temperature = createModel({
-  values: { celsius: 20, fahrenheit: 68 }
-});
+const temperature = constrain({ celsius: 20, fahrenheit: 68 });
 const { celsius, fahrenheit } = temperature.refs;
 temperature.add(equal(
   fahrenheit, celsius.times(9).dividedBy(5).plus(32)
@@ -42,9 +40,9 @@ temperature.edit(celsius, 0);      // 32°F</code></pre></div>
 <section id="examples"><h2>Six more ways to edit</h2>
 <p>Change any slider. Expand the model to see the JavaScript behind it. Values are rounded for display.</p>
 <div id="cards"></div></section>
-<section><h2>When to use Conform</h2>
-<p class="lead">Use CSS for flow and responsive styling. Use a function for a one-way calculation. Reach for Conform when several inputs can lead and the same rules need to hold after every edit.</p>
-<div class="links"><a href="./workspace.html">Drag linked objects ↗</a><a href="./api.html#colors">Edit a palette ↗</a><a href="./api.html#reference">API reference ↗</a><a href="https://github.com/johnhenry/conform#readme">Setup and guides ↗</a></div>
+<section><h2>When to use Constrain</h2>
+<p class="lead">Use CSS for flow and responsive styling. Use a function for a one-way calculation. Reach for Constrain when several inputs can lead and the same rules need to hold after every edit.</p>
+<div class="links"><a href="./workspace.html">Drag linked objects ↗</a><a href="./api.html#colors">Edit a palette ↗</a><a href="./api.html#reference">API reference ↗</a><a href="https://github.com/johnhenry/constrain#readme">Setup and guides ↗</a></div>
 </section>
 </main>
 <!-- demo-shell:footer -->

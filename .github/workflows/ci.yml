@@ -37,7 +37,7 @@ jobs:
       - run: git diff --exit-code -- THIRD_PARTY_NOTICES.md
       - run: npm run test:package
       - run: npm run test:package:extensions
-      - run: CONFORM_STANDALONE=1 npm run test:package:extensions
+      - run: CONSTRAIN_STANDALONE=1 npm run test:package:extensions
       - run: npm run bench:release
       - run: npm run test:browser
       - run: npm run test:lab

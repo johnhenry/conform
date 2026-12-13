@@ -43,7 +43,7 @@ Packing, diagram routing, quadratic preferences, nonlinear fitting, and physics 
 All runner factories implement the synchronous disposable protocol:
 
 ```js
-import {createGeometryRunner} from '@johnhenry/conform/extensions/geometry';
+import {createGeometryRunner} from '@johnhenry/constrain/extensions/geometry';
 
 const solve = async model => {
   using runner = createGeometryRunner();

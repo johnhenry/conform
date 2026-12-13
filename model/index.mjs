@@ -1,5 +1,5 @@
 export {createLayout} from './layout.mjs';
-export {createModel} from './scalars.mjs';
+export {constrain,createModel} from './scalars.mjs';
 export {createPalette} from './colors.mjs';
 export {prefer,share,distribute,equal,atLeast,atMost,sum} from './expressions.mjs';
 export * from './relations.mjs';

@@ -1,8 +1,7 @@
-import {createModel,equal,atLeast,total,prefer} from '../model/index.mjs';
+import {constrain,equal,atLeast,total,prefer} from '../model/index.mjs';
 
 export const funds = () => {
-  const model = createModel({
-    values: { stocks: 50, bonds: 30, cash: 20 },
+  const model = constrain({ stocks: 50, bonds: 30, cash: 20 }, {
     bounds: { stocks: { min: 0 }, bonds: { min: 0 } }
   });
   const { stocks, bonds, cash } = model.refs;
@@ -15,8 +14,7 @@ export const funds = () => {
 };
 
 export const timeline = () => {
-  const model = createModel({
-    values: { start: 5, end: 20, duration: 15 },
+  const model = constrain({ start: 5, end: 20, duration: 15 }, {
     bounds: { start: { min: 0 }, end: { max: 60 }, duration: { min: 1 } }
   });
   const { start, end, duration } = model.refs;
@@ -25,9 +23,7 @@ export const timeline = () => {
 };
 
 export const envelope = () => {
-  const model = createModel({
-    values: { attack: 100, hold: 600, release: 300 }
-  });
+  const model = constrain({ attack: 100, hold: 600, release: 300 });
   const { attack, hold, release } = model.refs;
   model.add(total([attack, hold, release], 1000),
     atLeast(attack, 0), atLeast(hold, 0), atLeast(release, 0));
@@ -35,8 +31,7 @@ export const envelope = () => {
 };
 
 export const crop = () => {
-  const model = createModel({
-    values: { width: 640, height: 360 },
+  const model = constrain({ width: 640, height: 360 }, {
     bounds: { width: { min: 160, max: 1280 } }
   });
   const { width, height } = model.refs;
@@ -45,8 +40,7 @@ export const crop = () => {
 };
 
 export const typography = () => {
-  const model = createModel({
-    values: { viewport: 800, heading: 36 },
+  const model = constrain({ viewport: 800, heading: 36 }, {
     bounds: { viewport: { min: 320, max: 1600 } }
   });
   const { viewport, heading } = model.refs;
@@ -55,14 +49,14 @@ export const typography = () => {
 };
 
 export const tokens = () => {
-  const model = createModel({ values: { unit: 4, gap: 12, padding: 24 } });
+  const model = constrain({ unit: 4, gap: 12, padding: 24 });
   const { unit, gap, padding } = model.refs;
   model.add(equal(gap, unit.times(3)), equal(padding, gap.times(2)));
   return model;
 };
 
 export const pricing = () => {
-  const model = createModel({ values: { net: 100, tax: 20, gross: 120 } });
+  const model = constrain({ net: 100, tax: 20, gross: 120 });
   const { net, tax, gross } = model.refs;
   model.add(equal(tax, net.times(0.2)), equal(gross, net.plus(tax)));
   return model;

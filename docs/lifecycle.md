@@ -3,9 +3,9 @@
 Use the same operations on a numeric model, layout or palette. The model owns its numbers. Render accepted values, including after a rejected or limited edit. Never mirror one field into another with two competing change handlers.
 
 ```js
-import { createModel, equal, atMost } from '@johnhenry/conform';
+import { constrain, equal, atMost } from '@johnhenry/constrain';
 
-const model = createModel({ values: { start: 0, end: 10, duration: 10 } });
+const model = constrain({ start: 0, end: 10, duration: 10 });
 const { start, end, duration } = model.refs;
 model.add(equal(duration, end.minus(start)));
 const cap = model.add(atMost(duration, 30, { name: 'Clip limit' }));
@@ -55,13 +55,13 @@ For gestures spanning DOM events, hold the gesture until pointerup or pointercan
 
 ```js
 const json = JSON.stringify(model.snapshot);
-const restored = createModel.from(JSON.parse(json));
+const restored = constrain.from(JSON.parse(json));
 const branch = restored.clone();
 branch.edit(branch.refs.duration, 8);
 branch.reset(); // back to the cloned starting point
 ```
 
-Use `createLayout.from` for version 2 layouts or `createPalette.from` for version 1 palettes. Nonlinear scalar snapshots require `createModel.from(saved, { solver: nonlinear() })`. Numeric snapshots use version 1 and kind `scalars`. Save committed snapshots only. Restore validates rules and required feasibility and can throw. Keep an application schema version and handle unreadable data. Handles identify rule IDs within a model. Reacquire references after restore. Subscriptions, original object identity, gesture state and history stay local. Reset is undoable and restores the construction state, including imported rules when constructed from a snapshot.
+Use `createLayout.from` for version 2 layouts or `createPalette.from` for version 1 palettes. Nonlinear scalar snapshots require `constrain.from(saved, { solver: nonlinear() })`. Numeric snapshots use version 1 and kind `scalars`. Save committed snapshots only. Restore validates rules and required feasibility and can throw. Keep an application schema version and handle unreadable data. Handles identify rule IDs within a model. Reacquire references after restore. Subscriptions, original object identity, gesture state and history stay local. Reset is undoable and restores the construction state, including imported rules when constructed from a snapshot.
 
 ## Connect a view
 

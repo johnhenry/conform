@@ -2,7 +2,7 @@
 
 This package is private and experimental. Use Node.js 22.12+, `npm ci`, and `npm run dev`.
 
-Import the unified API from `@johnhenry/conform` or its equivalent `@johnhenry/conform/model` subpath. Both have TypeScript declarations. The JavaScript engine is a pinned package dependency; there is no separate global-variable API or browser controller. `/relationships`, `/affine`, `/compiler`, `/vite`, and `/auto` are no longer package exports.
+Import the unified API from `@johnhenry/constrain` or its equivalent `@johnhenry/constrain/model` subpath. Both have TypeScript declarations. The JavaScript engine is a pinned package dependency; there is no separate global-variable API or browser controller. `/relationships`, `/affine`, `/compiler`, `/vite`, and `/auto` are no longer package exports.
 
 Specialized runners remain under `/extensions`, `/extensions/geometry`, `/extensions/diagram`, and `/extensions/physics`. Geometry needs `npm run build:extensions` before packaging. Diagram and physics need their optional peer dependencies. Main model imports do not load those engines.
 
@@ -12,6 +12,6 @@ Runner objects support `[Symbol.dispose]()` as well as explicit `dispose()`. Nat
 
 ## Standalone solvers
 
-Run `npm run build:extensions` then `npm run pack:solvers` to generate private tarballs under `dist/packages/`. Install the desired .tgz file in a worker-capable bundler project. Use the same runner API with `@johnhenry/conform-geometry`, `@johnhenry/conform-diagram` or `@johnhenry/conform-physics` as the import path. Each contains the shared runner and its own worker. Geometry includes the compiled module. Diagram pulls in ELK and physics pulls in Rapier. None requires the core. The combined package retains its original subpaths for compatibility.
+Run `npm run build:extensions` then `npm run pack:solvers` to generate private tarballs under `dist/packages/`. Install the desired .tgz file in a worker-capable bundler project. Use the same runner API with `@johnhenry/constrain-geometry`, `@johnhenry/constrain-diagram` or `@johnhenry/constrain-physics` as the import path. Each contains the shared runner and its own worker. Geometry includes the compiled module. Diagram pulls in ELK and physics pulls in Rapier. None requires the core. The combined package retains its original subpaths for compatibility.
 
-Run `CONFORM_STANDALONE=1 npm run test:package:extensions` to exercise all five problem families from these tarballs in a nested-path consumer.
+Run `CONSTRAIN_STANDALONE=1 npm run test:package:extensions` to exercise all five problem families from these tarballs in a nested-path consumer.

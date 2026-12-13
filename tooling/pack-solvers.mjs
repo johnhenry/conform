@@ -8,9 +8,9 @@ await mkdir(dest,{recursive:true});
 const {version,license,peerDependencies}=JSON.parse(await readFile('package.json','utf8'));
 const packages=[];
 for(const [kind,peer] of [['geometry'],['diagram','elkjs'],['physics','@dimforge/rapier2d-compat']]){
- const dir=await mkdtemp(join(tmpdir(),'conform-pack-'));
+ const dir=await mkdtemp(join(tmpdir(),'constrain-pack-'));
  try{
-  const name='@johnhenry/conform-'+kind;
+  const name='@johnhenry/constrain-'+kind;
   const files=['LICENSE','THIRD_PARTY_NOTICES.md','extensions/index.mjs','extensions/index.d.mts',
    ...['.mjs','.worker.mjs','.d.mts'].map(ext=>'extensions/'+kind+ext)];
   if(kind==='geometry')files.push('dist/geometry/gss_geometry.js','dist/geometry/gss_geometry_bg.wasm');
@@ -21,7 +21,7 @@ for(const [kind,peer] of [['geometry'],['diagram','elkjs'],['physics','@dimforge
    exports:{'.':{types:entry+'.d.mts',import:entry+'.mjs'}},
    dependencies:peer?{[peer]:peerDependencies[peer]}:{}
   },null,2));
-  await writeFile(join(dir,'README.md'),'# '+name+'\n\nImport the '+kind+' runner directly from '+name+'. See [models and examples](https://github.com/johnhenry/conform/blob/main/docs/solver-lab.md).\n');
+  await writeFile(join(dir,'README.md'),'# '+name+'\n\nImport the '+kind+' runner directly from '+name+'. See [models and examples](https://github.com/johnhenry/constrain/blob/main/docs/solver-lab.md).\n');
   const [pack]=JSON.parse(execFileSync('npm',['pack','--json','--pack-destination',dest],{cwd:dir,encoding:'utf8'}));
   packages.push({name,filename:pack.filename});
  }finally{await rm(dir,{recursive:true,force:true});}

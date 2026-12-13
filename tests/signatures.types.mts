@@ -53,3 +53,10 @@ areas.transaction(m=>m.add(equal(m.refs.area,product(dims)),prefer(proportional(
 createModel.from(areas.snapshot,{solver:nonlinear()}).inspect('area').constraints.map(r=>r.residual);
 const widths=select([photo,photo],'width');
 layout.add(ordered(widths),equal(average(widths),100));
+
+import {constrain} from '@johnhenry/constrain';
+const image=constrain({size:{width:100,height:50}},{bounds:{'size.height':{min:1}}});
+image.add(equal(image.refs.size.width,image.refs.size.height.times(2)));
+constrain.from(image.snapshot).values.size.width.toFixed();
+// @ts-expect-error A model only accepts numeric leaves.
+constrain({width:'auto'});

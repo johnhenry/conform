@@ -1,7 +1,9 @@
 {
-  "name": "@johnhenry/conform",
+  "name": "@johnhenry/constrain",
   "version": "0.1.0",
   "private": true,
+  "homepage": "https://johnhenry.github.io/constrain/",
+  "repository": {"type": "git", "url": "git+https://github.com/johnhenry/constrain.git"},
   "type": "module",
   "description": "JavaScript relationship models, affine constraints, and optional specialized solvers",
   "license": "MIT",

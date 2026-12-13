@@ -1,9 +1,9 @@
 # Property model API
 
-Import `createLayout`, `share`, `distribute`, `equal`, `atLeast`, and `atMost` from `@johnhenry/conform`. This is the primary geometry API. It uses the JavaScript affine engine, including its dependency; it is not the earlier dependency-free graph solver.
+Import `createLayout`, `share`, `distribute`, `equal`, `atLeast`, and `atMost` from `@johnhenry/constrain`. This is the primary geometry API. It uses the JavaScript affine engine, including its dependency; it is not the earlier dependency-free graph solver.
 
 ```js
-import {createLayout, share, equal} from '@johnhenry/conform';
+import {createLayout, share, equal} from '@johnhenry/constrain';
 const original = {x:32,y:60,width:140,height:90};
 const layout = createLayout({bounds:{width:760,height:420},objects:{
   photo:original, caption:{x:196,y:60,width:100,height:80},
@@ -58,8 +58,8 @@ The library never writes DOM styles. Render accepted `layout.values` into positi
 ## Scalar variables and consistent references
 
 ```js
-import {createModel, equal, sum} from '@johnhenry/conform';
-const model=createModel({values:{spacing:{small:8,large:24}},bounds:{'spacing.small':{min:0,max:20}}});
+import {constrain, equal, sum} from '@johnhenry/constrain';
+const model=constrain({spacing:{small:8,large:24}},{bounds:{'spacing.small':{min:0,max:20}}});
 const small=model.variable('spacing.small');
 model.add(equal(model.variable('spacing.large'),small.times(3)));
 model.edit('spacing.small',12);
@@ -125,7 +125,7 @@ See the [shared lifecycle guide](lifecycle.md) for named rules, editing sessions
 
 ## Local nonlinear expressions
 
-The `@johnhenry/conform/nonlinear` adapter is synchronous JavaScript for small scalar models. It is separate from the worker-based geometry lab. Choose it at construction and again when restoring a saved snapshot. Cloning retains the adapter. Layout and palette models remain affine. TypeScript shares the expression interface between backends, so unsupported operations throw at runtime.
+The `@johnhenry/constrain/nonlinear` adapter is synchronous JavaScript for small scalar models. It is separate from the worker-based geometry lab. Choose it at construction and again when restoring a saved snapshot. Cloning retains the adapter. Layout and palette models remain affine. TypeScript shares the expression interface between backends, so unsupported operations throw at runtime.
 
 The solver linearizes each expression at the current point, solves the affine approximation with the original stays and preference tiers, then repeats for up to 40 steps. It checks convergence and revalidates required relationships at the candidate. Use at most 32 variables with nonlinear expressions, 256 nodes per expression and 32 operation levels. Keep values well scaled. This can cost many affine solves per edit.
 

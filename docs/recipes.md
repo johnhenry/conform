@@ -3,8 +3,8 @@
 Import conveniences separately; the core keeps its nine primitive/model exports.
 
 ```js
-import {createLayout} from '@johnhenry/conform';
-import {equalWidth,alignRight,rightOf,centerOn} from '@johnhenry/conform/recipes';
+import {createLayout} from '@johnhenry/constrain';
+import {equalWidth,alignRight,rightOf,centerOn} from '@johnhenry/constrain/recipes';
 
 const layout=createLayout({bounds:{width:760,height:420},objects:{
   photo:{x:32,y:60,width:140,height:90},
@@ -55,7 +55,7 @@ Color recipes operate on `palette.color(...)` references. `complementary` change
 
 These are new compositions, not compatibility wrappers for the retired API. Add application-specific recipes using the same pattern rather than extending the solver for each convenience.
 
-The Workspace JavaScript editor supports named imports from `@johnhenry/conform`, `@johnhenry/conform/model`, and `@johnhenry/conform/recipes`, including `as` aliases. Define `const layout` as usual; pass multi-rule recipes directly into its mutations. The editor still renders geometry models, not palettes.
+The Workspace JavaScript editor supports named imports from `@johnhenry/constrain`, `@johnhenry/constrain/model`, and `@johnhenry/constrain/recipes`, including `as` aliases. Define `const layout` as usual; pass multi-rule recipes directly into its mutations. The editor still renders geometry models, not palettes.
 
 Nested inputs are flattened before validation and solving. Each leaf rule receives an ID, and the returned handle covers every leaf in that call. Empty subgroups are allowed, but an entirely empty submission, a cycle, more than 32 nesting levels, or more than 64 leaf rules is rejected. Replacement removes the old handle only if the complete new group succeeds. Schema and descriptor errors never partially commit.
 

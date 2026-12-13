@@ -1,7 +1,7 @@
 export const referenceGroups = [
   {
     "title": "Geometry model functions",
-    "scope": "@johnhenry/conform",
+    "scope": "@johnhenry/constrain",
     "items": [
       {
         "name": "createLayout",
@@ -101,8 +101,24 @@ export const referenceGroups = [
   },
   {
     "title": "Scalar models and palettes",
-    "scope": "@johnhenry/conform (also @johnhenry/conform/model)",
+    "scope": "@johnhenry/constrain (also @johnhenry/constrain/model)",
     "items": [
+      {
+        "name": "constrain",
+        "signature": "constrain(values, { bounds, solver } = {})",
+        "description": "Start a numeric model directly from a plain object. Nested properties become editable references. Equivalent to createModel({ values, bounds, solver }).",
+        "arguments": "One to 128 numeric leaves. Optional bounds use dotted paths. Pass nonlinear() as the solver for variable products.",
+        "returns": "A scalar model with owned refs, subscriptions and undo history. Invalid settings throw.",
+        "example": "const model = constrain({ width: 100, height: 50 });\nconst { width, height } = model.refs;\nmodel.add(equal(width, height.times(2)));"
+      },
+      {
+        "name": "constrain.from",
+        "signature": "constrain.from(snapshot, { solver } = {})",
+        "description": "Restore a numeric snapshot created by either numeric factory.",
+        "arguments": "A scalar snapshot and its matching solver if nonlinear.",
+        "returns": "An independent model with fresh references and empty history.",
+        "example": "const copy = constrain.from(model.snapshot);"
+      },
       {
         "name": "createModel",
         "signature": "createModel({ values, bounds = {}, solver? })",
@@ -187,7 +203,7 @@ export const referenceGroups = [
   },
   {
     "title": "Optional recipes",
-    "scope": "@johnhenry/conform/recipes",
+    "scope": "@johnhenry/constrain/recipes",
     "items": [
       {
         "name": "equalWidth",
@@ -313,7 +329,7 @@ export const referenceGroups = [
   },
   {
     "title": "State, history and diagnostics",
-    "scope": "@johnhenry/conform",
+    "scope": "@johnhenry/constrain",
     "items": [
       {
         "name": "model.subscribe",
@@ -561,7 +577,7 @@ export const referenceGroups = [
   },
   {
     "title": "Collections and relationships",
-    "scope": "@johnhenry/conform",
+    "scope": "@johnhenry/constrain",
     "items": [
       {
         "name": "expression.negated",
@@ -695,7 +711,7 @@ export const referenceGroups = [
   },
   {
     "title": "Inspection and management",
-    "scope": "@johnhenry/conform",
+    "scope": "@johnhenry/constrain",
     "items": [
       {
         "name": "model.variables",
@@ -789,7 +805,7 @@ export const referenceGroups = [
   },
   {
     "title": "Local nonlinear expressions",
-    "scope": "@johnhenry/conform",
+    "scope": "@johnhenry/constrain",
     "items": [
       {
         "name": "expression.squared",
@@ -851,7 +867,7 @@ export const referenceGroups = [
   },
   {
     "title": "Optional local solver",
-    "scope": "@johnhenry/conform/nonlinear",
+    "scope": "@johnhenry/constrain/nonlinear",
     "items": [
       {
         "name": "nonlinear",
@@ -865,7 +881,7 @@ export const referenceGroups = [
   },
   {
     "title": "Specialized solver runners",
-    "scope": "@johnhenry/conform/extensions/geometry \u00b7 /diagram \u00b7 /physics",
+    "scope": "@johnhenry/constrain/extensions/geometry \u00b7 /diagram \u00b7 /physics",
     "items": [
       {
         "name": "createRunner",
@@ -935,4 +951,4 @@ export const referenceGroups = [
   }
 ];
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-export const referenceMarkup=()=>`<section id="reference"><h2>API reference</h2><p>Import geometry, scalar, and palette models from @johnhenry/conform. They share owned expressions, rules, atomic edits, and history. Specialized workers remain separate entry points and return promises; model calls are synchronous.</p><nav aria-label="API reference groups">${referenceGroups.map((group,i)=>`<a href="#reference-${i}">${escape(group.title)}</a>`).join(' · ')}</nav>${referenceGroups.map((group,i)=>`<div id="reference-${i}" class="reference-group"><h3>${escape(group.title)}</h3><p><code>${escape(group.scope)}</code></p>${group.items.map(item=>`<details data-api-method="${escape(item.name)}"><summary><code>${escape(item.signature)}</code></summary><p>${escape(item.description)}</p><dl><dt>Arguments and limits</dt><dd>${escape(item.arguments)}</dd><dt>Returns and failures</dt><dd>${escape(item.returns)}</dd></dl><pre><code>${escape(item.example)}</code></pre></details>`).join('')}</div>`).join('')}</section>`;
+export const referenceMarkup=()=>`<section id="reference"><h2>API reference</h2><p>Import geometry, scalar, and palette models from @johnhenry/constrain. They share owned expressions, rules, atomic edits, and history. Specialized workers remain separate entry points and return promises; model calls are synchronous.</p><nav aria-label="API reference groups">${referenceGroups.map((group,i)=>`<a href="#reference-${i}">${escape(group.title)}</a>`).join(' · ')}</nav>${referenceGroups.map((group,i)=>`<div id="reference-${i}" class="reference-group"><h3>${escape(group.title)}</h3><p><code>${escape(group.scope)}</code></p>${group.items.map(item=>`<details data-api-method="${escape(item.name)}"><summary><code>${escape(item.signature)}</code></summary><p>${escape(item.description)}</p><dl><dt>Arguments and limits</dt><dd>${escape(item.arguments)}</dd><dt>Returns and failures</dt><dd>${escape(item.returns)}</dd></dl><pre><code>${escape(item.example)}</code></pre></details>`).join('')}</div>`).join('')}</section>`;

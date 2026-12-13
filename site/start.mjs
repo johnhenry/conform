@@ -1,10 +1,10 @@
-import {createModel,equal} from '../model/index.mjs';
+import {constrain,equal} from '../model/index.mjs';
 import * as examples from './scenarios.mjs';
 import source from './scenarios.mjs?raw';
 
 const byId=id=>document.getElementById(id);
 const round=value=>Number(value.toFixed(3));
-const temperature=createModel({values:{celsius:20,fahrenheit:68}});
+const temperature=constrain({celsius:20,fahrenheit:68});
 const {celsius,fahrenheit}=temperature.refs;
 temperature.add(equal(fahrenheit,celsius.times(9).dividedBy(5).plus(32)));
 const render=values=>{
@@ -26,7 +26,7 @@ for(const key of Object.keys(temperature.refs)){
  field.onblur=()=>{field.value=round(temperature.values[key]);render(temperature.values);};
 }
 
-const code=name=>"import { createModel, equal, atLeast, total, prefer } from '@johnhenry/conform';\n\n"+
+const code=name=>"import { constrain, equal, atLeast, total, prefer } from '@johnhenry/constrain';\n\n"+
  source.split('export const '+name+' = () => {')[1].split('  return model;')[0].trim().replaceAll('\n  ','\n');
 const controls=(name,root,maxima,unit)=>{
  const model=examples[name]();

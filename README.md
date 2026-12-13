@@ -1,31 +1,45 @@
-# Conform
+# Constrain
 
 **Declare relationships once. Edit from either direction.**
 
-Conform manages bidirectional numeric state in JavaScript. When someone trims a clip, changes its duration or moves the end time, the same equation keeps the three fields consistent. No paired change handlers or browser required.
+Constrain manages bidirectional numeric state in JavaScript. When someone trims a clip, changes its duration or moves the end time, the same equation keeps the three fields consistent. No paired change handlers or browser required.
 
-[Try the live examples](https://johnhenry.github.io/conform/) · [Workspace](https://johnhenry.github.io/conform/workspace.html) · [Explore the API](https://johnhenry.github.io/conform/api.html) · [Open the solver lab](https://johnhenry.github.io/conform/extensions.html)
+[Try the live examples](https://johnhenry.github.io/constrain/) · [Workspace](https://johnhenry.github.io/constrain/workspace.html) · [Explore the API](https://johnhenry.github.io/constrain/api.html) · [Open the solver lab](https://johnhenry.github.io/constrain/extensions.html)
 
-Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Conform is useful when someone can edit either end of a relationship. For example, resizing a caption can resize its photo, move the caption to preserve a gap, and keep both inside the canvas. The application decides how to render the result.
+Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Constrain is useful when someone can edit either end of a relationship. For example, resizing a caption can resize its photo, move the caption to preserve a gap, and keep both inside the canvas. The application decides how to render the result.
 
 ## Get started
 
 The repository is public. The experimental npm package is marked private. To try the examples locally, clone the repository and install dependencies with Node.js 22.12+ and npm.
 
 ```sh
-git clone https://github.com/johnhenry/conform.git
-cd conform
+git clone https://github.com/johnhenry/constrain.git
+cd constrain
 npm ci
 ```
 
 The core examples below run in an ES module in the checkout, including a local `.mjs` file. The package provides TypeScript declarations. The core solver runs in JavaScript. For the full demo or a tarball, see [Build the demo](#build-the-demo).
 
+## Start with numeric values
+
+```js
+import { constrain, equal } from '@johnhenry/constrain';
+
+const model = constrain({ width: 100, height: 50 });
+const { width, height } = model.refs;
+model.add(equal(width, height.times(2)));
+model.edit(height, 80);
+console.log(model.values); // { width: 160, height: 80 }
+```
+
+Pass settings as a second argument, for example `constrain({ volume: 50 }, { bounds: { volume: { min: 0, max: 100 } } })`. Use `constrain.from(snapshot)` to restore saved values and rules. The equivalent `createModel({ values, bounds, solver })` and `createModel.from(snapshot)` remain available. Layouts and palettes use `createLayout` and `createPalette`.
+
 ## Let either field lead
 
 ```js
-import { createModel, equal, atMost } from '@johnhenry/conform';
+import { constrain, equal, atMost } from '@johnhenry/constrain';
 
-const model = createModel({ values: { celsius: 20, fahrenheit: 68 } });
+const model = constrain({ celsius: 20, fahrenheit: 68 });
 const { celsius, fahrenheit } = model.refs;
 model.add(equal(fahrenheit, celsius.times(9).dividedBy(5).plus(32)));
 const stop = model.subscribe(console.log);
@@ -52,10 +66,10 @@ Addition and subtraction accept constants or expressions. By default, multiplica
 
 ```js
 import {
-  createModel, equal, ordered, evenlySpaced, prefer, between
-} from '@johnhenry/conform';
+  constrain, equal, ordered, evenlySpaced, prefer, between
+} from '@johnhenry/constrain';
 
-const track = createModel({ values: { start: 0, cue: 15, end: 30 } });
+const track = constrain({ start: 0, cue: 15, end: 30 });
 const markers = track.variables(['start', 'cue', 'end']);
 const { start, end } = track.refs;
 const rules = track.add(
@@ -84,11 +98,11 @@ These helpers compose with the same rule handles and history across layouts, pal
 
 ## Multiply two editable values
 
-`product([width, 2, 3])` is affine. When both dimensions are editable, select the optional solver explicitly. [Try the rectangle demo](https://johnhenry.github.io/conform/api.html#products).
+`product([width, 2, 3])` is affine. When both dimensions are editable, select the optional solver explicitly. [Try the rectangle demo](https://johnhenry.github.io/constrain/api.html#products).
 
 ```js
-import { createModel, equal, product, proportional } from '@johnhenry/conform';
-import { nonlinear } from '@johnhenry/conform/nonlinear';
+import { createModel, equal, product, proportional } from '@johnhenry/constrain';
+import { nonlinear } from '@johnhenry/constrain/nonlinear';
 
 const rectangle = createModel({
   values: { width: 12, height: 6, area: 72 },
@@ -121,7 +135,7 @@ The experimental scalar solver also supports `x.times(y)`, `x.dividedBy(y)`, `x.
 ## Keep a caption attached to a photo
 
 ```js
-import { createLayout, equal, share } from '@johnhenry/conform';
+import { createLayout, equal, share } from '@johnhenry/constrain';
 
 const layout = createLayout({
   bounds: { width: 760, height: 420 },
@@ -145,7 +159,7 @@ console.log(layout.value(caption.left.minus(photo.right))); // 24
 
 **References describe relationships. Values are numbers.** `const { refs } = layout` gives you every named object. `refs.photo.right` is the same expression as `layout.variable('photo.right')`. You can also resolve a name or the original registered object with `layout.object(target)`. Read `layout.refs` again after adding or deleting objects. The canvas is available separately as `layout.container`.
 
-To render a box, read its `x`, `y`, `width`, and `height` from `layout.values`. Apply those values in pixels to an absolutely positioned element inside a relatively positioned container, or draw them in SVG or Canvas. Conform leaves the original input objects and DOM untouched.
+To render a box, read its `x`, `y`, `width`, and `height` from `layout.values`. Apply those values in pixels to an absolutely positioned element inside a relatively positioned container, or draw them in SVG or Canvas. Constrain leaves the original input objects and DOM untouched.
 
 ## Choose a rule
 
@@ -157,7 +171,7 @@ To render a box, read its `x`, `y`, `width`, and `height` from `layout.values`. 
 | Divide a budget with preferred proportions | `distribute([photo.width, caption.width], { total: 600, min: 80, ratio: [2, 1] })` |
 | Build a sum | `equal(sum([photo.width, caption.width, 24]), 600)` |
 
-These are independent alternatives. Import the functions you use from `@johnhenry/conform`. Affine expressions support `plus` and `minus` with numbers or expressions, and `times` and `dividedBy` with numeric constants. References must belong to the same model.
+These are independent alternatives. Import the functions you use from `@johnhenry/constrain`. Affine expressions support `plus` and `minus` with numbers or expressions, and `times` and `dividedBy` with numeric constants. References must belong to the same model.
 
 Required rules and bounds must hold. For preferences, pass a final options object such as `{ strength: 'weak', weight: 2 }`. Strong preferences precede medium, then weak. Edits are strong preferences, so always read the accepted values. Distribution requires the sum and bounds while treating the ratio as a preference. Equally good solutions can move different objects.
 
@@ -166,7 +180,7 @@ Required rules and bounds must hold. For preferences, pass a final options objec
 This example continues from the photo layout. Replace its two rules together, then try an impossible change.
 
 ```js
-import { equalWidth, rightOf } from '@johnhenry/conform/recipes';
+import { equalWidth, rightOf } from '@johnhenry/constrain/recipes';
 
 const replacement = layout.replace(linked.handle, [
   equalWidth([photo, caption]),
@@ -188,13 +202,13 @@ Malformed constructors and rule descriptors can throw. A rejected mutation retur
 
 ## Numeric models
 
-[Move a timeline cut](https://johnhenry.github.io/conform/api.html#timeline) while keeping two clips adjacent and the sequence exactly 12 seconds long.
+[Move a timeline cut](https://johnhenry.github.io/constrain/api.html#timeline) while keeping two clips adjacent and the sequence exactly 12 seconds long.
 
 ```js
-import { createModel, equal, atLeast } from '@johnhenry/conform';
+import { constrain, equal, atLeast } from '@johnhenry/constrain';
 
-const timeline = createModel({
-  values: { intro: { duration: 5 }, outro: { start: 5, duration: 7 } },
+const timeline = constrain({
+  intro: { duration: 5 }, outro: { start: 5, duration: 7 },
 });
 const { intro, outro } = timeline.refs;
 timeline.add(
@@ -211,11 +225,11 @@ Nested references mirror the shape of `values`. The same model works for budget 
 
 ## Color relationships
 
-[Edit the palette](https://johnhenry.github.io/conform/api.html#colors) to see a hue complement and shared chroma update together.
+[Edit the palette](https://johnhenry.github.io/constrain/api.html#colors) to see a hue complement and shared chroma update together.
 
 ```js
-import { createPalette, share } from '@johnhenry/conform';
-import { complementary } from '@johnhenry/conform/recipes';
+import { createPalette, share } from '@johnhenry/constrain';
+import { complementary } from '@johnhenry/constrain/recipes';
 
 const palette = createPalette({ colors: {
   brand:  { lightness: .65, chroma: .08, hue: 30 },
@@ -233,20 +247,20 @@ Lightness and alpha range from 0 to 1. Chroma is nonnegative. Hue stays unwrappe
 
 The three worker adapters can also be [packed independently](docs/packaging.md#standalone-solvers) with `npm run pack:solvers`. No npm publication is required.
 
-The [Solver lab](https://johnhenry.github.io/conform/extensions.html) has five independent editors. JSON changes run after a 400 ms pause unless you turn off auto-run. JavaScript drafts require **Run code**. Run only trusted code. Failed runs retain the last accepted preview.
+The [Solver lab](https://johnhenry.github.io/constrain/extensions.html) has five independent editors. JSON changes run after a 400 ms pause unless you turn off auto-run. JavaScript drafts require **Run code**. Run only trusted code. Failed runs retain the last accepted preview.
 
 | Problem | Runner and import suffix | Result |
 | --- | --- | --- |
-| [Rectangle packing](https://johnhenry.github.io/conform/extensions.html#packing) | `createGeometryRunner` from `/extensions/geometry` | Feasible placement or a search outcome |
-| [Graph routing](https://johnhenry.github.io/conform/extensions.html#diagram) | `createDiagramRunner` from `/extensions/diagram` | ELK node positions and connector routes |
-| [Quadratic preferences](https://johnhenry.github.io/conform/extensions.html#quadratic) | `createGeometryRunner` from `/extensions/geometry` | Weighted least-squares optimum under linear constraints |
-| [Distances and angles](https://johnhenry.github.io/conform/extensions.html#nonlinear) | `createGeometryRunner` from `/extensions/geometry` | Local fit within tolerance or an unresolved search |
-| [Physics](https://johnhenry.github.io/conform/extensions.html#physics) | `createPhysicsRunner` from `/extensions/physics` | Rapier simulation with optional playback frames |
+| [Rectangle packing](https://johnhenry.github.io/constrain/extensions.html#packing) | `createGeometryRunner` from `/extensions/geometry` | Feasible placement or a search outcome |
+| [Graph routing](https://johnhenry.github.io/constrain/extensions.html#diagram) | `createDiagramRunner` from `/extensions/diagram` | ELK node positions and connector routes |
+| [Quadratic preferences](https://johnhenry.github.io/constrain/extensions.html#quadratic) | `createGeometryRunner` from `/extensions/geometry` | Weighted least-squares optimum under linear constraints |
+| [Distances and angles](https://johnhenry.github.io/constrain/extensions.html#nonlinear) | `createGeometryRunner` from `/extensions/geometry` | Local fit within tolerance or an unresolved search |
+| [Physics](https://johnhenry.github.io/constrain/extensions.html#physics) | `createPhysicsRunner` from `/extensions/physics` | Rapier simulation with optional playback frames |
 
 Worker calls return promises. Check the outcome status and validate the result before drawing it. A timeout returns `unknown`. A new run on the same runner cancels its predecessor.
 
 ```js
-import { createGeometryRunner } from '@johnhenry/conform/extensions/geometry';
+import { createGeometryRunner } from '@johnhenry/constrain/extensions/geometry';
 
 const solve = async model => {
   using runner = createGeometryRunner();
@@ -284,4 +298,4 @@ GSS_TEST_PRODUCTION=1 npm run test:api
 GSS_TEST_PRODUCTION=1 npm run test:extensions
 ```
 
-[Full API reference](https://johnhenry.github.io/conform/api.html#reference) · [Documentation index](https://github.com/johnhenry/conform/blob/main/docs/README.md) · [MIT license](LICENSE)
+[Full API reference](https://johnhenry.github.io/constrain/api.html#reference) · [Documentation index](https://github.com/johnhenry/constrain/blob/main/docs/README.md) · [MIT license](LICENSE)

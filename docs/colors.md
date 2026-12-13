@@ -1,7 +1,7 @@
 # Color relationships
 
 ```js
-import {createPalette,share,equal} from '@johnhenry/conform';
+import {createPalette,share,equal} from '@johnhenry/constrain';
 const palette=createPalette({colors:{
   brand:{lightness:.65,chroma:.08,hue:30},
   accent:{lightness:.65,chroma:.08,hue:210},

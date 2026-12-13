@@ -1,4 +1,4 @@
-# When to use Conform
+# When to use Constrain
 
 Use native CSS for ordinary flow, wrapping, intrinsic sizing, shared Grid tracks, Flexbox distribution, container adaptation, and fixed formulas. A shorter constraint example alone is not a reason to add a solver.
 

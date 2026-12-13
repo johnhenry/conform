@@ -34,7 +34,7 @@ jobs:
           install "$name/wasm-bindgen" "$HOME/.cargo/bin/"
       - run: npm ci
       - run: npm run build:extensions
-      - run: npm run build:example -- --base=/conform/
+      - run: npm run build:example -- --base=/constrain/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/dist

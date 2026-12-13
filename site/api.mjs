@@ -1,6 +1,6 @@
 import './products.mjs';
 import {complementary} from '../model/recipes.mjs';
-import {createLayout,createModel,createPalette,distribute,share,equal,sum,atLeast} from '../model/index.mjs';
+import {createLayout,constrain,createPalette,distribute,share,equal,sum,atLeast} from '../model/index.mjs';
 const $=selector=>document.querySelector(selector);
 const ids=['left','center','right'];let panels,axis='width';
 const initial=()=>{panels=createLayout({bounds:{width:10000,height:10000},inset:0,minSize:1,objects:Object.fromEntries(ids.map((id,i)=>[id,{x:0,y:0,width:i?150:300,height:i?150:300}]))});panels.add(distribute(ids.map(id=>panels.refs[id][axis]),{total:600,min:80,ratio:[2,1,1]}));panels.clearHistory();};
@@ -37,7 +37,7 @@ $('#selected-panel').onchange=()=>{
  $('#requested-label').textContent=slider.value+'px';
 };
 $('#panel-undo').onclick=()=>showPanels(panels.undo(),true);$('#impossible').onclick=()=>configure(200);
-const scalar=createModel({values:{left:300,right:300},bounds:{left:{min:80},right:{min:80}}});
+const scalar=constrain({left:300,right:300},{bounds:{left:{min:80},right:{min:80}}});
 scalar.add(equal(sum([scalar.variable('left'),scalar.variable('right')]),600));
 const showScalar=()=>{
  const {left,right}=scalar.edit(scalar.refs.left,$('#scalar-left').valueAsNumber).values;
@@ -70,7 +70,7 @@ $('#color-undo').onclick=()=>{
 paintPalette({ok:true});
 globalThis.apiDemo={get layout(){return panels;},get axis(){return axis;},scalar,palette};
 
-const timeline=createModel({values:{intro:{duration:5},outro:{start:5,duration:7}}});
+const timeline=constrain({intro:{duration:5},outro:{start:5,duration:7}});
 const {intro,outro}=timeline.refs;
 timeline.add(equal(intro.duration,outro.start),equal(outro.start.plus(outro.duration),12),
  atLeast(intro.duration,1),atLeast(outro.duration,1));

@@ -12,7 +12,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  const browser=await type.launch();try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(error.message));let baseline;
   for(const [route,label]of pages){
-   await page.goto(base+route);assert.equal(await page.locator('.demo-header').count(),1);assert.match(await page.title(),/Conform/);assert.equal(await page.locator('.demo-brand').textContent(),'conform');assert.equal(await page.locator('.demo-footer-shell').count(),1);
+   await page.goto(base+route);assert.equal(await page.locator('.demo-header').count(),1);assert.match(await page.title(),/Constrain/);assert.equal(await page.locator('.demo-brand').textContent(),'constrain');assert.equal(await page.locator('.demo-footer-shell').count(),1);
    assert.doesNotMatch(await page.locator('body').innerText(),/\b(?:Rust|Wasm)\b|two implementations|switch engines/i);
    assert.equal(await page.locator('.demo-header [aria-current="page"]').textContent(),label);
    assert.deepEqual(await page.locator('.demo-header nav a').allTextContents(),pages.map(p=>p[1]));
