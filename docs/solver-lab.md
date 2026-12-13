@@ -18,7 +18,7 @@ Editable JSON, model-specific explanations, difficult-case presets, diagnostics,
 
 ## Physics playback
 
-Select Physics and press Play simulation to compute and play a recording at simulated speed. Pause, Restart, and the time slider inspect the same run. Run model shows its final snapshot. Editing or resetting the model clears playback, changing families stops it, and hiding the tab pauses it. Failed runs retain the displayed scene.
+In the Physics section, press Play simulation to compute and play a recording at simulated speed. Pause, Restart, and the time slider inspect the same run. Run model shows its final snapshot. Editing or resetting the physics model clears playback. Other sections run independently. Hiding the tab pauses playback. Failed runs retain the displayed scene.
 
 The physics runner accepts `record: true` to return `frames` with step, seconds, and bodies. Recording includes the initial and final states and at most 241 snapshots. Longer runs are sampled uniformly by step; playback displays recorded states without interpolating contacts. Recording is opt-in for API callers.
 

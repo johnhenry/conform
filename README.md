@@ -1,56 +1,185 @@
-# Conform — property relationships in JavaScript
+# Conform
 
-Use CSS for ordinary layout. Use Conform when changing relationships between objects must survive edits, or report a rejected request explicitly.
+Conform is a JavaScript library for editable layouts, palettes, and numeric models. Declare which relationships should survive an edit, then read the values the solver accepted.
 
-```js
-import {createLayout, share, equal} from '@johnhenry/conform';
-const layout = createLayout({bounds:{width:760,height:420},objects:{
-  photo:{x:32,y:60,width:140,height:90},
-  caption:{x:196,y:60,width:100,height:80},
-}});
-const {photo,caption}=layout.refs;
-layout.add(share([photo.width,caption.width]),
-  equal(caption.left,photo.right.plus(24)));
-layout.edit(photo.width,180);
-console.log(layout.values);
-```
+[Try the workspace](https://johnhenry.github.io/conform/) · [Explore the API](https://johnhenry.github.io/conform/api.html) · [Open the solver lab](https://johnhenry.github.io/conform/extensions.html)
 
-`share` makes properties equal. `distribute` divides a total among expressions. Derived edges and centers are expressions too. There is one geometry model, one transaction/history API, and one JavaScript affine engine. Original objects and names both identify members; the library does not mutate those objects or bind DOM elements automatically.
+Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Conform is useful when someone can edit either end of a relationship. For example, resizing a caption can resize its photo, move the caption to preserve a gap, and keep both inside the canvas. The application decides how to render the result.
 
-[Live workspace](https://johnhenry.github.io/conform/) · [API examples](https://johnhenry.github.io/conform/api.html) · [Solver lab](https://johnhenry.github.io/conform/extensions.html)
+## Get started
 
-## Run
-
-Node.js 22.12+ and npm are required for the main demos.
+The repository is public. The experimental npm package is marked private. To try the examples locally, clone the repository and install dependencies with Node.js 22.12+ and npm.
 
 ```sh
+git clone https://github.com/johnhenry/conform.git
+cd conform
 npm ci
+```
+
+The core examples below run in an ES module in the checkout, including a local `.mjs` file. The package provides TypeScript declarations. The core solver runs in JavaScript. For the full demo or a tarball, see [Build the demo](#build-the-demo).
+
+## Keep a caption attached to a photo
+
+```js
+import { createLayout, equal, share } from '@johnhenry/conform';
+
+const layout = createLayout({
+  bounds: { width: 760, height: 420 },
+  objects: {
+    photo:   { x: 32,  y: 60, width: 140, height: 90 },
+    caption: { x: 196, y: 60, width: 140, height: 80 },
+  },
+});
+
+const { photo, caption } = layout.refs;
+const linked = layout.add(
+  share([photo.width, caption.width]),
+  equal(caption.left, photo.right.plus(24)),
+);
+if (!linked.ok) throw new Error(linked.message);
+
+layout.edit(photo.width, 180);
+console.log(layout.values.caption.width); // 180
+console.log(layout.value(caption.left.minus(photo.right))); // 24
+```
+
+**References describe relationships. Values are numbers.** `const { refs } = layout` gives you every named object. `refs.photo.right` is the same expression as `layout.variable('photo.right')`. You can also resolve a name or the original registered object with `layout.object(target)`. Read `layout.refs` again after adding or deleting objects. The canvas is available separately as `layout.container`.
+
+To render a box, read its `x`, `y`, `width`, and `height` from `layout.values`. Apply those values in pixels to an absolutely positioned element inside a relatively positioned container, or draw them in SVG or Canvas. Conform leaves the original input objects and DOM untouched.
+
+## Choose a rule
+
+| Goal | Example |
+| --- | --- |
+| Match dimensions or align edges | `share([photo.right, caption.right])` |
+| Specify an exact relationship | `equal(caption.top, photo.bottom.plus(12))` |
+| Set a minimum or maximum | `atLeast(photo.width, 100)`, `atMost(photo.width, 400)` |
+| Divide a budget with preferred proportions | `distribute([photo.width, caption.width], { total: 600, min: 80, ratio: [2, 1] })` |
+| Build a sum | `equal(sum([photo.width, caption.width, 24]), 600)` |
+
+These are independent alternatives. Import the functions you use from `@johnhenry/conform`. Expressions support `plus` and `minus` with numbers or expressions, and `times` and `dividedBy` with numeric constants. References must belong to the same model.
+
+Required rules and bounds must hold. For preferences, pass a final options object such as `{ strength: 'weak', weight: 2 }`. Strong preferences precede medium, then weak. Edits are strong preferences, so always read the accepted values. Distribution requires the sum and bounds while treating the ratio as a preference. Equally good solutions can move different objects.
+
+### Recipes and atomic changes
+
+This example continues from the photo layout. Replace its two rules together, then try an impossible change.
+
+```js
+import { equalWidth, rightOf } from '@johnhenry/conform/recipes';
+
+const replacement = layout.replace(linked.handle, [
+  equalWidth([photo, caption]),
+  rightOf(caption, photo, { gap: 32 }),
+]);
+if (!replacement.ok) throw new Error(replacement.message);
+
+const rejected = layout.add(equal(photo.width, 1000));
+if (!rejected.ok) console.log(rejected.reason); // conflict
+console.log(layout.value(caption.left.minus(photo.right))); // 32
+
+layout.remove(replacement.handle);
+layout.undo(); // Restore both relationships together.
+```
+
+Collection recipes take an array. Directional recipes take the subject, reference, and options. Pass multi-rule recipes such as `centerOn(photo, layout.container)` directly to `add` or `replace`. Nested groups share a handle and one undo step. See the [recipe guide](docs/recipes.md).
+
+Malformed constructors and rule descriptors can throw. A rejected mutation returns `{ ok: false, reason, message, values }` and preserves the accepted model. For a drag, call `beginEdit(target)`, preview changes with `update`, then `commit()` once or `cancel()`. Property gestures accept numbers. Object gestures accept patches. Use `canUndo`, `canRedo`, `undo()`, and `redo()` for history.
+
+## Numeric models
+
+[Move a timeline cut](https://johnhenry.github.io/conform/api.html#timeline) while keeping two clips adjacent and the sequence exactly 12 seconds long.
+
+```js
+import { createModel, equal, atLeast } from '@johnhenry/conform';
+
+const timeline = createModel({
+  values: { intro: { duration: 5 }, outro: { start: 5, duration: 7 } },
+});
+const { intro, outro } = timeline.refs;
+timeline.add(
+  equal(intro.duration, outro.start),
+  equal(outro.start.plus(outro.duration), 12),
+  atLeast(intro.duration, 1),
+  atLeast(outro.duration, 1),
+);
+timeline.edit('outro.start', 8);
+console.log(timeline.values.outro.duration); // 4
+```
+
+Nested references mirror the shape of `values`. The same model works for budget allocations and audio envelope durations. Scalar schemas are fixed at construction. See [model limits and migration](docs/model.md).
+
+## Color relationships
+
+[Edit the palette](https://johnhenry.github.io/conform/api.html#colors) to see a hue complement and shared chroma update together.
+
+```js
+import { createPalette, share } from '@johnhenry/conform';
+import { complementary } from '@johnhenry/conform/recipes';
+
+const palette = createPalette({ colors: {
+  brand:  { lightness: .65, chroma: .08, hue: 30 },
+  accent: { lightness: .65, chroma: .08, hue: 210 },
+} });
+const { brand, accent } = palette.refs;
+palette.add(complementary(accent, brand), share([brand.chroma, accent.chroma]));
+const result = palette.edit(brand, { hue: 70, chroma: .06 });
+if (result.ok) console.log(palette.css(accent)); // OKLCH with a 250° hue
+```
+
+Lightness and alpha range from 0 to 1. Chroma is nonnegative. Hue stays unwrapped until CSS serialization. By default an out-of-sRGB candidate returns a `domain` failure and leaves the whole patch unapplied. The solver does not search for a different in-gamut solution or guarantee readable contrast. [Color policies and limitations](docs/colors.md)
+
+## Specialized solvers
+
+The [Solver lab](https://johnhenry.github.io/conform/extensions.html) has five independent editors. JSON changes run after a 400 ms pause unless you turn off auto-run. JavaScript drafts require **Run code**. Run only trusted code. Failed runs retain the last accepted preview.
+
+| Problem | Runner and import suffix | Result |
+| --- | --- | --- |
+| [Rectangle packing](https://johnhenry.github.io/conform/extensions.html#packing) | `createGeometryRunner` from `/extensions/geometry` | Feasible placement or a search outcome |
+| [Graph routing](https://johnhenry.github.io/conform/extensions.html#diagram) | `createDiagramRunner` from `/extensions/diagram` | ELK node positions and connector routes |
+| [Quadratic preferences](https://johnhenry.github.io/conform/extensions.html#quadratic) | `createGeometryRunner` from `/extensions/geometry` | Weighted least-squares optimum under linear constraints |
+| [Distances and angles](https://johnhenry.github.io/conform/extensions.html#nonlinear) | `createGeometryRunner` from `/extensions/geometry` | Local fit within tolerance or an unresolved search |
+| [Physics](https://johnhenry.github.io/conform/extensions.html#physics) | `createPhysicsRunner` from `/extensions/physics` | Rapier simulation with optional playback frames |
+
+Worker calls return promises. Check the outcome status and validate the result before drawing it. A timeout returns `unknown`. A new run on the same runner cancels its predecessor.
+
+```js
+import { createGeometryRunner } from '@johnhenry/conform/extensions/geometry';
+
+const solve = async model => {
+  using runner = createGeometryRunner();
+  return await runner.run(model, { timeoutMs: 5000 });
+};
+```
+
+Keep the `await` inside the scope so disposal happens after the run completes. Use explicit `dispose()` for runners retained across UI events or when your runtime lacks `using` support. See [solver inputs, playback, and disposal](docs/solver-lab.md).
+
+## Build the demo
+
+A fresh checkout needs the generated geometry worker assets for the full site build. With stable Rust, rustup, and Cargo installed, run the following after `npm ci`.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.126 --locked
+npm run build:extensions
 npm run dev
 ```
 
-[Workspace](http://127.0.0.1:4173/) is the landing page: forms and editable code, presets, drag/resize, undo, and conflict recovery. [API](http://127.0.0.1:4173/api.html) explains the property model with a complete method reference. [Solver lab](http://127.0.0.1:4173/extensions.html) covers specialized algorithms; some adapters require separately generated assets, as explained in its guide.
+Open [the local workspace](http://127.0.0.1:4173/). The [API page](http://127.0.0.1:4173/api.html) updates as you edit values. The [workspace guide](docs/editor.md) covers gestures, conflict recovery, and editable code.
+
+`npm run build` writes the production site to `site/dist/`. Pushes to `main` deploy the site to GitHub Pages. To consume the library elsewhere, run `npm pack` after building the extensions, then install the resulting tarball in the consuming project. Diagram and physics consumers need the optional peers `elkjs` and `@dimforge/rapier2d-compat` respectively. [Packaging details](docs/packaging.md)
 
 ## Verify
 
 ```sh
-npm run test:model
+npm test
 npm run test:types
-npm run build:example
+npx playwright install chromium firefox webkit
+npm run build
 GSS_TEST_PRODUCTION=1 npm run test:demo-shell
 GSS_TEST_PRODUCTION=1 npm run test:editor
 GSS_TEST_PRODUCTION=1 npm run test:api
+GSS_TEST_PRODUCTION=1 npm run test:extensions
 ```
 
-Install browser engines with `npx playwright install chromium firefox webkit`. Production output is `site/dist/`.
-
-Experimental local package. This is a breaking API cleanup: the package root and `@johnhenry/conform/model` now export the same property model. The old `/relationships`, `/affine`, `/compiler`, `/vite`, and `/auto` entry points are no longer exported. Old helpers are not compatibility aliases.
-
-`createModel` adds nested scalar variables; `createPalette` adds OKLCH channel references backed by the same model. All use `share`, `equal`, `atLeast`, `atMost`, `distribute`, and `sum`, with atomic edits and history. See [colors](docs/colors.md) for gamut and hue limitations.
-
-[Documentation](docs/README.md) · [Model and migration](docs/model.md) · [Workspace](docs/editor.md) · [Solver lab](docs/solver-lab.md)
-
-Optional [recipes](docs/recipes.md) live in `@johnhenry/conform/recipes`: alignment, equal dimensions, directional gaps, centering, and hue complements. They return the same rule descriptors; no separate solver or editing policy.
-
-Signature conventions: collection recipes take arrays; directional recipes take `(subject, reference, options)`; preferences live in the final options object. `add` and `replace` accept nested rule groups directly. Palette color patches are atomic, and gestures distinguish object patches from scalar numbers.
-
-Specialized runners support automatic disposal: `using runner = createGeometryRunner();` followed by `await runner.run(model)` inside the same scope. See [runner lifetime and runtime requirements](docs/solver-lab.md#automatic-runner-disposal).
+[Full API reference](https://johnhenry.github.io/conform/api.html#reference) · [Documentation index](https://github.com/johnhenry/conform/blob/main/docs/README.md) · [MIT license](LICENSE)
