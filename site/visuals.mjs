@@ -76,12 +76,17 @@ frame.onpointerdown=e=>{
  begin(e.target.dataset.corner||'',e.clientX,e.clientY);
  if(drag){drag.id=e.pointerId;frame.setPointerCapture(e.pointerId);}
 };
-frame.onpointermove=e=>{
+const moveCrop=e=>{
  if(drag?.id!==e.pointerId)return;
  const scale=1000/stage.getBoundingClientRect().width;
  update((e.clientX-drag.x)*scale,(e.clientY-drag.y)*scale);
 };
-frame.onpointerup=e=>{if(drag?.id===e.pointerId)end(false);};
+frame.onpointermove=moveCrop;
+frame.onpointerup=e=>{
+ if(drag?.id!==e.pointerId)return;
+ moveCrop(e);
+ end(false);
+};
 frame.onpointercancel=frame.onlostpointercapture=e=>{if(drag?.id===e.pointerId)end(true);};
 frame.onkeydown=e=>{
  if(e.key==='Escape')return end(true);

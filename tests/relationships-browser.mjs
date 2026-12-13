@@ -31,9 +31,10 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  await page.fill('#scalar-left','400');assert.equal(await page.inputValue('#scalar-right'),'200');assert.equal(await page.evaluate(()=>apiDemo.scalar.values.right),200);assert.equal(requests.some(url=>url.includes('.wasm')),false);
  const drag=async(selector,dx,dy)=>{
   const target=page.locator(selector);
-  await target.scrollIntoViewIfNeeded();
+  await target.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await target.hover();
   const {x,y,width,height}=await target.boundingBox();
-  await page.mouse.move(x+width/2,y+height/2);
+  assert.ok(await target.evaluate(el=>el.matches(':hover')),name+' missed '+selector);
   await page.mouse.down();
   await page.mouse.move(x+width/2+dx,y+height/2+dy,{steps:5});
   await page.mouse.up();
@@ -44,7 +45,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  near(moved[0],0);near(moved[1],0);near(moved[2],80);
  await drag('[data-corner="se"]',-40,-15);
  const resized=await crop();
- assert.ok(resized[2]<80);near(resized[2]/resized[3],16/9);
+ assert.ok(resized[2]<80,JSON.stringify({name,moved,resized}));near(resized[2]/resized[3],16/9);
  for(const ratio of ['4:3','1:1','free']){
   await page.selectOption('#crop-ratio',ratio);
   const box=await crop();

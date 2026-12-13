@@ -56,7 +56,11 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
    }
    await page.screenshot({path:`test-results/unified-${name}-${label.replaceAll(' ','-')}-mobile.png`});await page.setViewportSize({width:1440,height:1000});
   }
-  for(const [route,label]of pages){await page.locator('.demo-header nav a').filter({hasText:label}).click();await page.waitForURL(base+route);assert.equal(await page.locator('.demo-header [aria-current="page"]').textContent(),label);}
+  for(const [route,label]of pages){await page.locator('.demo-header nav a').filter({hasText:label}).click();await page.waitForURL(base+route);
+   if(label==='Start')await page.waitForFunction(()=>Boolean(globalThis.apiDemo));
+   if(label==='Solver lab')await page.waitForFunction(()=>Boolean(globalThis.solverLabs));
+   if(label==='Workspace')await page.waitForSelector('#canvas [data-id]');
+   assert.equal(await page.locator('.demo-header [aria-current="page"]').textContent(),label);}
   await page.goto(base+'/');
   await page.locator('#fahrenheit').fill('212');
   await page.locator('#fahrenheit').press('Tab');
