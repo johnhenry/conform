@@ -28,3 +28,5 @@ Set `GSS_TEST_PRODUCTION=1` after building to test production output. CI runs bo
 The API page includes a static method reference generated from `tooling/api-reference.mjs`, covering property-model, scalar-affine, and specialized runner APIs. Entries include signatures, arguments, limits, results, and failure behavior. Each entry links to its example on Start. The reference is readable without JavaScript. Solver lab exposes adapter/worker source on demand alongside each call example.
 
 Solver sections are generated from `site/solver-section.html` by `tooling/solver-sections.mjs`, with family-specific IDs and independent client state.
+
+The API reference uses the TypeScript compiler in `tooling/type-reference.mjs` at build time to resolve overloads and link types to definitions. The browser receives static HTML. Restart the development server after editing declarations to refresh the cached signatures.

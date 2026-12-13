@@ -2,7 +2,7 @@
 const moved=new Set(['relationships','recipes','arguments','allocation','affine','timeline','colors','products']);
 const redirectExample=()=>{
  const method=document.getElementById(location.hash.slice(1));
- if(method?.matches('[data-api-method]')){
+ if(method?.matches('[data-api-method], #types details')){
   method.open=true;
   method.scrollIntoView();
  }

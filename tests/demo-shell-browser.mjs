@@ -20,6 +20,10 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
    if(label==='API'){
     assert.equal(await page.locator('main pre, main input, main select').count(),0);
     assert.ok(await page.locator('[data-api-method]').count()>=100);
+    assert.equal(await page.locator('[data-api-method]:not(:has(.typed-signature))').count(),0);
+    assert.ok(await page.locator('a[href^="#type-"]').evaluateAll(links=>
+     links.length>0&&links.every(link=>document.getElementById(link.hash.slice(1)))
+    ));
    }else if(label==='Start'){
     await page.waitForSelector('#allocation-code .hljs-keyword',{state:'attached'});
     assert.ok(await page.locator('pre .hljs-string').count());
@@ -46,6 +50,17 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
    if(name==='webkit')await page.locator('.demo-skip').focus();else await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.className),'demo-skip');await page.keyboard.press('Enter');assert.equal(await page.evaluate(()=>document.activeElement.id),'demo-main');
    await page.evaluate(()=>{document.activeElement.blur();scrollTo(0,0);});await page.screenshot({path:`test-results/unified-${name}-${label.replaceAll(' ','-')}.png`});
    await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth);assert.ok(await page.locator('.demo-header nav').isVisible());
+   if(label==='API'){
+    await page.setViewportSize({width:360,height:800});
+    const overflow=await page.evaluate(()=>{
+     const entries=document.querySelectorAll('#reference details');
+     for(const entry of entries)entry.open=true;
+     const extra=document.documentElement.scrollWidth-innerWidth;
+     for(const entry of entries)entry.open=false;
+     return extra;
+    });
+    assert.ok(overflow<=0,'Expanded API overflows the viewport by '+overflow+'px');
+   }
    if(label==='Start'){
     const order=await page.locator('main .split').evaluateAll(rows=>rows.map(row=>{
      const panel=row.firstElementChild,code=row.lastElementChild;
@@ -94,7 +109,10 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
    assert.ok(await page.locator('#'+id+' pre .hljs-keyword').count());
   }
   await page.goto(base+'/api.html#method-expression-times');
-  await page.locator('#method-expression-times a').click();
+  await page.locator('#method-expression-times .typed-signature a[href="#type-NonlinearExpression"]').first().click();
+  await page.locator('#type-NonlinearExpression .type-definition').waitFor({state:'visible'});
+  await page.goBack();
+  await page.locator('#method-expression-times a[href^="./#example-"]').click();
   await page.locator('#example-expression-times pre').waitFor({state:'visible'});
   await page.goto(base+'/api.html#colors');
   await page.waitForURL(base+'/#colors');

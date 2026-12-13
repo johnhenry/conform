@@ -1,4 +1,4 @@
-import {readFileSync} from 'node:fs';
+import {typeReference} from '../tooling/type-reference.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as relationships from '../model/index.mjs';
@@ -14,16 +14,25 @@ test('current model and runner exports have complete reference entries',()=>{
 });
 
 test('expression signatures match the public types and identify solver requirements',()=>{
- const types=readFileSync(new URL('../model/index.d.mts',import.meta.url),'utf8');
- const body=types.match(/interface Expression\s*\{([^}]+)\}/)[1];
- const entries=referenceGroups.flatMap(group=>group.items).filter(item=>item.name.startsWith('expression.'));
- const methods=[...body.matchAll(/(\w+)\(([^)]*)\):Expression/g)];
- assert.equal(methods.length,entries.length);
- for(const [,method,args] of methods){
-  const entry=entries.find(item=>item.name==='expression.'+method);
-  assert.equal(args,args?'value:Operand':'');
-  assert.equal(entry.signature,entry.name+'('+(args?'value':'')+')');
-  if(['times','dividedBy'].includes(method))assert.match(entry.arguments,/nonlinear\(\)/);
+ const {rows}=typeReference();
+ for(const entry of referenceGroups.flatMap(group=>group.items)){
+  const signatures=rows(entry.name);
+  assert.ok(signatures.length,entry.name);
+  for(const signature of signatures)assert.doesNotMatch(signature,/\bany\b|import\(/);
+  if(!entry.name.startsWith('expression.'))continue;
+  const args=entry.signature.slice(entry.name.length);
+  for(const row of signatures)assert.ok(row.includes(args==='()'?'()':'(value:'),row);
+  if(['expression.times','expression.dividedBy'].includes(entry.name)){
+   assert.match(entry.arguments,/nonlinear\(\)/);
+   assert.equal(signatures.length,2);
+  }
+ }
+});
+
+test('every public entry point declares exactly its runtime exports',async()=>{
+ for(const [name,declared] of typeReference().exportsByPackage){
+  const runtime=await import(name);
+  assert.deepEqual(declared,Object.keys(runtime).sort(),name);
  }
 });
 

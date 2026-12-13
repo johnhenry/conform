@@ -14,6 +14,16 @@ try{
  const viteVersion=JSON.parse(await readFile(path.join(root,'node_modules/vite/package.json'),'utf8')).version;
  await writeFile(path.join(temp,'package.json'),JSON.stringify({private:true,type:'module',dependencies:{'@johnhenry/constrain':`file:./${packed.filename}`,vite:viteVersion}}));
  await run('npm',['install','--ignore-scripts','--prefer-offline','--no-audit','--no-fund'],{cwd:temp,maxBuffer:4*1024*1024});
+ // Compile the published guide against the installed tarball, outside this checkout.
+ const guide=await readFile(path.join(root,'docs/typescript.md'),'utf8');
+ const examples=[...guide.matchAll(/```ts\n([\s\S]*?)```/g)];
+ assert.ok(examples.length>=4);
+ const paths=await Promise.all(examples.map(async ([,code],i)=>{
+  const file=path.join(temp,'guide-'+i+'.mts');
+  await writeFile(file,code);
+  return file;
+ }));
+ await run(process.execPath,[path.join(root,'node_modules/typescript/bin/tsc'),'--strict','--noEmit','--module','NodeNext','--target','ES2022',...paths],{cwd:temp}).catch(error=>{console.error(error.stdout);throw error;});
  await writeFile(path.join(temp,'check.mjs'),`
  import assert from 'node:assert/strict';
  import {nonlinear} from '@johnhenry/constrain/nonlinear';

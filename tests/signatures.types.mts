@@ -82,3 +82,78 @@ layout.add(prefer(...batch),prefer(...batch,{strength:'strong'}));
 prefer();
 // @ts-expect-error Options alone are not a rule.
 prefer({weight:2});
+
+import {hypot, max, clamp, sum, weightedSum, type Box, type NonlinearExpression} from '@johnhenry/constrain';
+layout.variable('container.centerX');
+layout.clone().inspect('photo.right');
+layout.subscribe('photo.height', height=>height?.toFixed());
+layout.transaction(draft=>draft.object('photo'));
+const objects: Record<string, Box> = {};
+createLayout({objects,bounds:{width:500,height:300}}).object('future');
+const dynamic=createLayout<string>({objects:{photo:layout.values.photo},bounds:{width:600,height:400}});
+dynamic.variable('future.width');
+// @ts-expect-error Unknown layout name.
+layout.refs.other;
+// @ts-expect-error A layout object has no depth.
+layout.variable('photo.depth');
+// @ts-expect-error Unknown member in an edit.
+layout.edit('post',{x:0});
+// @ts-expect-error Paths survive a clone.
+layout.clone().inspect('other.width');
+// @ts-expect-error A layout reference has no color channel.
+layout.observe('photo.hue',()=>{});
+// @ts-expect-error Bad projection.
+select([photo], 'weidth');
+// @ts-expect-error Preserve the palette names.
+palette.css('accent');
+// @ts-expect-error Palette paths must resolve to channels.
+palette.edit('brand.saturation',0.2);
+// @ts-expect-error Restoring the palette retains its names.
+createPalette.from(palette.snapshot).refs.typo;
+palette.inspect('brand.alpha');
+palette.clone().refs.brand.hue.plus(30);
+// @ts-expect-error Only numeric leaves are addressable.
+image.variable('size');
+// @ts-expect-error Nested bounds must exist.
+constrain({size:{width:3}},{bounds:{'size.wdth':{min:0}}});
+// @ts-expect-error All paths in the collection must exist.
+image.variables(['size.width','size.depth']);
+// @ts-expect-error Subscriptions require real paths.
+image.subscribe('size.depth',()=>{});
+// @ts-expect-error Unknown nested gesture target.
+image.beginEdit('size.depth');
+// @ts-expect-error Affine expressions do not support square roots.
+photo.width.sqrt();
+// @ts-expect-error Layout dimensions can only be scaled by numbers.
+photo.width.times(photo.height);
+// @ts-expect-error Affine division needs a constant.
+model.refs.a.dividedBy(model.refs.b);
+// @ts-expect-error An affine product cannot have two editable factors.
+product([model.refs.a,model.refs.b]);
+product([2,model.refs.a,3] as const);
+// @ts-expect-error Local extrema require the nonlinear solver.
+max([model.refs.a,model.refs.b]);
+// @ts-expect-error Nonlinear clamp is unavailable on affine references.
+clamp(model.refs.a,0,1);
+// @ts-expect-error Chained affine results stay affine.
+sum([photo.width,20]).abs();
+const local=constrain({x:3,y:4},{solver:nonlinear()});
+const {x,y}=local.refs;
+const radius:NonlinearExpression=hypot([x,y]);
+sum([x,y,1]).times(y).sqrt();
+weightedSum([x,y],[1,2]).dividedBy(x);
+local.clone().variable('x').squared();
+constrain.from(local.snapshot,{solver:nonlinear()}).refs.x.abs();
+// @ts-expect-error Restoring a nonlinear snapshot needs its adapter.
+constrain.from(local.snapshot);
+// @ts-expect-error Affine snapshots cannot switch solver during restoration.
+constrain.from(model.snapshot,{solver:nonlinear()});
+
+// @ts-expect-error Restored layouts keep known names.
+restored.object('missing');
+// @ts-expect-error Edits keep the known values shape.
+layout.edit('photo',{x:10}).values.missing;
+const literal=constrain({nested:{x:3}} as const);
+literal.edit('nested.x',4);
+// @ts-expect-error Editable leaves widen to number after construction.
+const initial:3=literal.values.nested.x;

@@ -10,6 +10,8 @@ Start with the [two-way temperature converter](../README.md#let-either-field-lea
 4. [Model properties](model.md). Understand ownership, dimensions, allocation, limits and migration.
 5. [Manage state](lifecycle.md). Subscribe, group gestures, undo, save and restore. Includes vanilla JavaScript, React, Vue and Svelte.
 
+For typed projects, follow the [TypeScript guide](typescript.md) for inference, path checking, solver capabilities and result handling.
+
 ## Apply it
 
 - [Recipes](recipes.md) for alignment, spacing and reusable rules.

@@ -1,3 +1,4 @@
+import {typeReference} from './type-reference.mjs';
 export const referenceGroups = [
   {
     "title": "Geometry model functions",
@@ -30,7 +31,7 @@ export const referenceGroups = [
       {
         "name": "equal",
         "signature": "equal(a, b, { strength = \"required\", weight = 1, name? } = {})",
-        "description": "Declare a = b as an affine equation or inequality.",
+        "description": "Declare a = b as a rule. Add the rule to a model to solve it.",
         "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
         "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
         "example": "layout.add(equal(caption.left, photo.right.plus(24)));"
@@ -38,7 +39,7 @@ export const referenceGroups = [
       {
         "name": "atLeast",
         "signature": "atLeast(a, b, { strength = \"required\", weight = 1, name? } = {})",
-        "description": "Declare a \u2265 b as an affine equation or inequality.",
+        "description": "Declare a \u2265 b as a rule. Add the rule to a model to solve it.",
         "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
         "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
         "example": "layout.add(atLeast(caption.left, photo.right.plus(24)));"
@@ -46,7 +47,7 @@ export const referenceGroups = [
       {
         "name": "atMost",
         "signature": "atMost(a, b, { strength = \"required\", weight = 1, name? } = {})",
-        "description": "Declare a \u2264 b as an affine equation or inequality.",
+        "description": "Declare a \u2264 b as a rule. Add the rule to a model to solve it.",
         "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
         "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
         "example": "layout.add(atMost(caption.left, photo.right.plus(24)));"
@@ -953,15 +954,33 @@ export const referenceGroups = [
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const anchor=item=>item.name.replace(/[^a-zA-Z0-9]+/g,'-').replace(/-$/,'');
 
+const linkedTypes=source=>source.split(/(\b[A-Z]\w*\b)/g).map(word=>
+ typeReference().definitions.has(word)?`<a href="#type-${word}">${word}</a>`:escape(word)
+).join('');
+const signatures=item=>{
+ const rows=typeReference().rows(item.name);
+ if(!rows.length)throw new Error('Missing type information for '+item.name);
+ return rows.map(row=>`<code class="typed-signature">${linkedTypes(row)}</code>`).join('');
+};
+const definitionRow=([name,source])=>`<details id="type-${name}"><summary><code>${name}</code></summary><code class="type-definition">${linkedTypes(source)}</code></details>`;
+const glossary=()=>`<section id="types"><h2>Type definitions</h2>
+<p>These declarations include internal helper types used in signatures. Import public types from the same package entry as the function.</p>
+${[...typeReference().definitions].sort(([a],[b])=>a.localeCompare(b)).map(definitionRow).join('')}</section>`;
+
 export const referenceMarkup=()=>`<section id="reference"><h1>API reference</h1>
 <p>Import model functions from <code>@johnhenry/constrain</code>. Model operations are synchronous. Specialized solver runners use separate imports and return promises.</p>
-<nav aria-label="API reference groups">${referenceGroups.map((group,i)=>`<a href="#reference-${i}">${escape(group.title)}</a>`).join('')}</nav>
+<p>Expand a method to see its TypeScript signatures. A question mark marks an optional argument. The type after the closing parenthesis is the return value. Select a type name to inspect its definition.</p>
+<details class="type-key"><summary>How to read the type parameters</summary>
+<p><code>T</code> is the numeric model shape. <code>Name</code> and <code>N</code> are the known object and color names. <code>E</code> is an expression supported by the chosen solver. <code>nonlinearExpression</code> denotes a reference from a model with <code>nonlinear()</code>.</p>
+<p>For lifecycle methods, <code>V</code> is the values object, <code>Path</code> is a valid property path, <code>M</code> is the model and <code>R</code> is its mutation result. A gesture takes a number or patch <code>P</code>. For runners, <code>Model</code> is the input and <code>Response</code> is the outcome specific to that runner.</p>
+<a href="https://github.com/johnhenry/constrain/blob/main/docs/typescript.md">TypeScript guide</a></details>
+<nav aria-label="API reference groups">${referenceGroups.map((group,i)=>`<a href="#reference-${i}">${escape(group.title)}</a>`).join('')}<a href="#types">Type definitions</a></nav>
 ${referenceGroups.map((group,i)=>`<div id="reference-${i}" class="reference-group">
 <h2>${escape(group.title)}</h2><p><code>${escape(group.scope)}</code></p>
 ${group.items.map(item=>`<details id="method-${anchor(item)}" data-api-method="${escape(item.name)}">
 <summary><code>${escape(item.signature)}</code></summary>
-<p>${escape(item.description)}</p><dl><dt>Arguments and limits</dt><dd>${escape(item.arguments)}</dd><dt>Returns and failures</dt><dd>${escape(item.returns)}</dd></dl>
-<a href="./#example-${anchor(item)}">View example on Start</a></details>`).join('')}</div>`).join('')}</section>`;
+<p>${escape(item.description)}</p><dl><dt>TypeScript</dt><dd>${signatures(item)}</dd><dt>Arguments and limits</dt><dd>${escape(item.arguments)}</dd><dt>Returns and failures</dt><dd>${escape(item.returns)}</dd></dl>
+<a href="./#example-${anchor(item)}">View example on Start</a></details>`).join('')}</div>`).join('')}${glossary()}</section>`;
 
 export const exampleMarkup=()=>`<section id="snippets"><h2>Examples by method</h2>
 <p>These snippets assume the models and references used above. Each method links to its full description.</p>

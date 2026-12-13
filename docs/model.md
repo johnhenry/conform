@@ -125,7 +125,7 @@ See the [shared lifecycle guide](lifecycle.md) for named rules, editing sessions
 
 ## Local nonlinear expressions
 
-The `@johnhenry/constrain/nonlinear` adapter is synchronous JavaScript for small scalar models. It is separate from the worker-based geometry lab. Choose it at construction and again when restoring a saved snapshot. Cloning retains the adapter. Layout and palette models remain affine. TypeScript shares the expression interface between backends, so unsupported operations throw at runtime.
+The `@johnhenry/constrain/nonlinear` adapter is synchronous JavaScript for small scalar models. It is separate from the worker-based geometry lab. Choose it at construction and again when restoring a saved snapshot. Cloning retains the adapter. Layout and palette models remain affine. TypeScript exposes nonlinear methods on references created with the adapter. JavaScript checks solver support at runtime. See the [TypeScript guide](typescript.md).
 
 The solver linearizes each expression at the current point, solves the affine approximation with the original stays and preference tiers, then repeats for up to 40 steps. It checks convergence and revalidates required relationships at the candidate. Use at most 32 variables with nonlinear expressions, 256 nodes per expression and 32 operation levels. Keep values well scaled. This can cost many affine solves per edit.
 

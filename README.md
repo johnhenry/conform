@@ -8,7 +8,7 @@ Constrain manages bidirectional numeric state in JavaScript. When someone trims 
 
 Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Constrain is useful when someone can edit either end of a relationship. For example, resizing a caption can resize its photo, move the caption to preserve a gap, and keep both inside the canvas. The application decides how to render the result.
 
-[Learning path](docs/README.md) · [Choose a solver](docs/solvers.md) · [Expression reference](docs/expressions.md) · [Worker runners](docs/runners.md) · [Five solver examples and schemas](docs/specialized-solvers.md)
+[Learning path](docs/README.md) · [TypeScript](docs/typescript.md) · [Choose a solver](docs/solvers.md) · [Expression reference](docs/expressions.md) · [Worker runners](docs/runners.md) · [Five solver examples and schemas](docs/specialized-solvers.md)
 
 ## Get started
 
@@ -20,7 +20,7 @@ cd constrain
 npm ci
 ```
 
-The core examples below run in an ES module in the checkout, including a local `.mjs` file. The package provides TypeScript declarations. The core solver runs in JavaScript. For the full demo or a tarball, see [Build the demo](#build-the-demo).
+The core examples below run in an ES module in the checkout, including a local `.mjs` file. All eight public imports include TypeScript declarations. See the [typed examples](docs/typescript.md) and [API signatures](https://johnhenry.github.io/constrain/api.html). The core solver runs in JavaScript. For the full demo or a tarball, see [Build the demo](#build-the-demo).
 
 ## Start with numeric values
 
