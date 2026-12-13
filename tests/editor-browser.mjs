@@ -26,6 +26,17 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  const box=await page.locator('.card[data-id="a"]').boundingBox();await page.mouse.move(box.x+20,box.y+20);await page.mouse.down();await page.mouse.move(box.x+70,box.y+50,{steps:5});await settled(page);await page.keyboard.press('Escape');await page.mouse.up();await settled(page);assert.deepEqual(await page.evaluate(()=>workflow.model),persisted);
  const replay=await page.evaluate(()=>workflow.replay());assert.equal(replay.steps.length,9);assert.equal(replay.drag.solver.samples,40);assert.deepEqual(await page.evaluate(()=>workflow.model),persisted);
  for(const preset of ['edges','budget']){await page.selectOption('#preset',preset);await page.click('#load-preset');await settled(page);model=await page.evaluate(()=>workflow.model);if(preset==='edges'){const right=model.nodes[0].x+model.nodes[0].width;for(const n of model.nodes)near(n.x+n.width,right);}else{near(model.nodes.reduce((sum,n)=>sum+n.width,0),600);assert.match(await page.locator('#design-code').inputValue(),/distribute/);}await page.click('#undo');}
+ await page.selectOption('#preset','budget');await page.click('#load-preset');await settled(page);
+ await page.focus('.card[data-id="a"]');await page.keyboard.press('Shift+ArrowRight');await settled(page);
+ near((await page.evaluate(()=>workflow.model)).nodes[0].width,304);
+ await page.click('#apply-code');await page.waitForFunction(()=>!document.querySelector('#apply-code').disabled);
+ assert.match(await page.innerText('#code-status'),/Code applied/);
+ near((await page.evaluate(()=>workflow.model)).nodes[0].width,304);
+ await page.reload();await settled(page);near((await page.evaluate(()=>workflow.model)).nodes[0].width,304);
+ await page.fill('#design-code','while(true){}');await page.click('#apply-code');await page.click('#refresh-code');
+ assert.match(await page.innerText('#code-status'),/matches/);
+ await page.evaluate(saved=>localStorage.setItem('gss-affine-workspace-v2',JSON.stringify(saved)),persisted);
+ await page.reload();await settled(page);
  const source=await page.locator('#design-code').inputValue();await page.locator('#design-code').fill(source+'\nlayout.edit(refs.a.width, 160);');await page.click('#apply-code');await page.waitForFunction(()=>document.querySelector('#code-status').textContent.startsWith('Code applied'));near((await page.evaluate(()=>workflow.model)).nodes[0].width,160);await page.click('#undo');
  const recipeSource=source.replaceAll('@johnhenry/conform/model','@johnhenry/conform')+'\nimport { equalSize as matchSize } from "@johnhenry/conform/recipes";\nlayout.add(matchSize([refs.a, refs.c]));';
  await page.locator('#design-code').fill(recipeSource);await page.click('#apply-code');await page.waitForFunction(()=>document.querySelector('#code-status').textContent.startsWith('Code applied'));const matched=await page.evaluate(()=>workflow.model);near(matched.nodes[0].width,matched.nodes[2].width);near(matched.nodes[0].height,matched.nodes[2].height);await page.click('#undo');assert.deepEqual(await page.evaluate(()=>workflow.model),persisted);

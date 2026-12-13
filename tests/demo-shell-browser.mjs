@@ -31,6 +31,12 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   assert.equal(await page.locator('#celsius').inputValue(),'100');
   await page.locator('#celsius').fill('0');
   assert.equal(await page.locator('#fahrenheit').inputValue(),'32');
+  assert.ok(await page.isDisabled('#undo'));
+  await page.locator('#funds input').first().press('End');
+  assert.match(await page.innerText('#funds'),/90%/);
+  await page.click('#undo');
+  assert.ok(await page.isDisabled('#undo'));
+  assert.match(await page.innerText('#funds'),/50%/);
   await page.locator('#contradiction').click();
   assert.match(await page.locator('#decision').innerText(),/retained/);
   assert.equal(await page.locator('#examples article').count(),6);

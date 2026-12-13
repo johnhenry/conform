@@ -165,20 +165,26 @@ const replay=async()=>{
 };
 $('#compare').onclick=()=>replay().catch(()=>{});
 $('#design-code').addEventListener('input',()=>{codeDirty=true;$('#code-status').textContent='Unapplied code draft.';});
-$('#refresh-code').onclick=()=>{codeTask?.cancel();codeDirty=false;$('#design-code').value=designCode(model);$('#code-status').textContent='Code matches the accepted design.';};
+$('#refresh-code').onclick=()=>{codeTask?.cancel();codeTask=undefined;codeDirty=false;$('#apply-code').disabled=comparing;$('#design-code').value=designCode(model);$('#code-status').textContent='Code matches the accepted design.';};
 $('#apply-code').onclick=async()=>{
  if(comparing||codeTask)return;
  cancelGesture();const baseline=revision,source=$('#design-code').value;codeDirty=true;$('#apply-code').disabled=true;$('#code-status').textContent='Running code…';
+ let task;
  try{
-  const task=runCode(source);codeTask=task;const result=await task.result;
+  task=runCode(source);codeTask=task;const result=await task.result;
+  if(task!==codeTask)return;
   if(!result.ok){$('#code-status').textContent=result.message;return;}
   if(baseline!==revision||source!==$('#design-code').value){$('#code-status').textContent='Code or design changed while running. Review the draft and apply again.';return;}
   const accepted=await command(result.model);
+  if(task!==codeTask||source!==$('#design-code').value)return;
   if(accepted.status==='accepted'){codeDirty=false;$('#code-status').textContent='Code applied. Undo restores the previous design.';}
   else $('#code-status').textContent=accepted.message??'Code was not applied. Accepted design retained.';
  }catch(error){$('#code-status').textContent=error.message;}
- finally{codeTask=undefined;$('#apply-code').disabled=comparing;}
+ finally{if(task===codeTask){codeTask=undefined;$('#apply-code').disabled=comparing;}}
 };
-window.addEventListener('pagehide',()=>{client.dispose();codeTask?.cancel();});
+window.addEventListener('pagehide',event=>{
+ cancelGesture();codeTask?.cancel();
+ if(!event.persisted)client.dispose();
+});
 render();await evaluate(clone(model));
 globalThis.workflow={get model(){return clone(model);},get pending(){return pending;},get historyLength(){return history.length;},get rejected(){return rejected;},get metrics(){return metrics;},command,replay,cancelGesture};

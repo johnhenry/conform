@@ -24,7 +24,7 @@ showStylesheet($('#stylesheet-source'));
 const reportState=(state,message)=>{
  lastResult={status:state,revision,message};$('#status').dataset.status=state;$('#status').textContent=message;$('#output').textContent=JSON.stringify(lastResult,null,2);
 };
-const edit=()=>{clearTimeout(timer);player.clear();revision++;request++;runner?.cancel();reportState('ready','Ready. The preview retains the last accepted result.');if(codeDirty)$('#solver-code-status').textContent='Unapplied code preserved; JSON has changed.';else{$('#solver-code').value=modelCode();$('#solver-code-status').textContent='Code matches the current JSON.';}};
+const edit=(jsonChanged=true)=>{clearTimeout(timer);player.clear();revision++;request++;runner?.cancel();reportState('ready','Ready. The preview retains the last accepted result.');if(!jsonChanged)return;if(codeDirty)$('#solver-code-status').textContent='Unapplied code preserved; JSON has changed.';else{$('#solver-code').value=modelCode();$('#solver-code-status').textContent='Code matches the current JSON.';}};
 const reset=()=>{edit();$('#model').value=JSON.stringify(presets[family],null,2);$('#description').textContent=descriptions[family];renderGuide($('#family-guide'),family);showSolverSource(family,root);$('#physics-playback').hidden=family!=='physics';if(!codeDirty)$('#solver-code').value=modelCode();};
 const schedule=()=>{
  clearTimeout(timer);
@@ -34,7 +34,7 @@ const schedule=()=>{
 };
 $('#live').onchange=()=>{clearTimeout(timer);if($('#live').checked)schedule();else reportState('ready','Manual mode. Run model to refresh.');};
 $('#reset').onclick=()=>{reset();schedule();};
-for(const id of ['#model','#timeout'])$(id).oninput=()=>{edit();schedule();};
+for(const id of ['#model','#timeout'])$(id).oninput=()=>{edit(id==='#model');schedule();};
 $('#cancel').addEventListener('click',()=>{clearTimeout(timer);codeTask?.cancel();player.pause();request++;runner?.cancel();reportState('cancelled','Cancelled. Last accepted preview retained.');});
 $('#failure').addEventListener('click',()=>{reset();const m=JSON.parse($('#model').value);if(family==='packing')m.width=100;if(family==='diagram')m.edges[0].target='missing';if(family==='quadratic')m.constraints.push({coefficients:[1,1,1],bound:100,equality:true});if(family==='nonlinear')m.distances[0].length=100;if(family==='physics')m.dt=1;$('#model').value=JSON.stringify(m,null,2);if(!codeDirty)$('#solver-code').value=modelCode();schedule();});
 const svg=(name,attrs,text)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v]of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;$('#view').append(el);return el;};
@@ -82,21 +82,26 @@ const run=async({play=false}={})=>{
  }catch(error){if(id!==request||currentRevision!==revision)return;lastResult={status:'error',phase,revision:currentRevision,message:error.message};$('#output').textContent=JSON.stringify(lastResult,null,2);$('#status').textContent=`Rejected: ${error.message}. Previous scene retained.`;$('#status').dataset.status='error';}
 };
 $('#solver-code').addEventListener('input',()=>{codeDirty=true;$('#solver-code-status').textContent='Unapplied code draft.';});
-$('#refresh-solver-code').onclick=()=>{codeTask?.cancel();codeDirty=false;$('#solver-code').value=modelCode();$('#solver-code-status').textContent='Code matches the current JSON.';};
+$('#refresh-solver-code').onclick=()=>{codeTask?.cancel();codeTask=undefined;$('#run-code').disabled=false;codeDirty=false;$('#solver-code').value=modelCode();$('#solver-code-status').textContent='Code matches the current JSON.';};
 $('#run-code').onclick=async()=>{
  if(codeTask)return;
  clearTimeout(timer);
  const baseline=revision,source=$('#solver-code').value;codeDirty=true;$('#run-code').disabled=true;$('#solver-code-status').textContent='Building model…';
+ let task;
  try{
-  codeTask=runCode(source,()=>new Worker(new URL('./solver-code.worker.mjs',import.meta.url),{type:'module'}));
-  const result=await codeTask.result;
+  task=runCode(source,()=>new Worker(new URL('./solver-code.worker.mjs',import.meta.url),{type:'module'}));
+  codeTask=task;
+  const result=await task.result;
+  if(task!==codeTask)return;
   if(!result.ok){$('#solver-code-status').textContent=result.message;return;}
   if(baseline!==revision||source!==$('#solver-code').value){$('#solver-code-status').textContent='Code or JSON changed while running. Review and run again.';return;}
   $('#model').value=JSON.stringify(result.model,null,2);edit();codeDirty=false;
+  const applied=revision;
   $('#solver-code-status').textContent='Code applied to JSON. Running selected solver…';await run();
+  if(codeTask!==task||revision!==applied||source!==$('#solver-code').value)return;
   $('#solver-code-status').textContent=`Model evaluated: ${lastResult?.status??'cancelled'}. See solver diagnostics.`;
  }catch(error){$('#solver-code-status').textContent=error.message;}
- finally{codeTask=undefined;$('#run-code').disabled=false;}
+ finally{if(task===codeTask){codeTask=undefined;$('#run-code').disabled=false;}}
 };
 $('#run').addEventListener('click',run);reset();
 window.addEventListener('pagehide',()=>{clearTimeout(timer);request++;player.pause();runner?.dispose();codeTask?.cancel();});

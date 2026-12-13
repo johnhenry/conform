@@ -7,7 +7,7 @@ export const initialModel=()=>{
  const a=layout.object('a'),b=layout.object('b');layout.add(equal(b.left,a.right.plus(24)),share([a.top,b.top]),share([a.width,b.width]));return layout.snapshot;
 };
 export const validate=model=>{fromSnapshot(model);};
-export const verify=(model,nodes)=>{const expected=fromSnapshot({...model,nodes}).values;for(const node of nodes)for(const key of ['x','y','width','height'])if(Math.abs(node[key]-expected[node.id][key])>1e-5)throw new Error('Geometry does not satisfy the model');};
+export const verify=(model,nodes)=>{const expected=createLayout.from({...model,nodes}).values;for(const node of nodes)for(const key of ['x','y','width','height'])if(Math.abs(node[key]-expected[node.id][key])>1e-5)throw new Error('Geometry does not satisfy the model');};
 export const acceptedModel=(model,nodes)=>({...clone(model),nodes:clone(nodes)});
 export const labelExpression=e=>[...Object.entries(e.terms).filter(([,v])=>v).map(([key,n])=>`${n===1?'':`${n} × `}${key}`),...(e.constant||!Object.keys(e.terms).length?[String(e.constant)]:[])].join(' + ');
 export const labelRule=rule=>(rule.disabled?'Paused · ':'')+(rule.name?rule.name+' · ':'')+formatRule(rule);

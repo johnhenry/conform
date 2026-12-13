@@ -30,12 +30,15 @@ const code=name=>"import { createModel, equal, atLeast, total, prefer } from '@j
  source.split('export const '+name+' = () => {')[1].split('  return model;')[0].trim().replaceAll('\n  ','\n');
 const controls=(name,root,maxima,unit)=>{
  const model=examples[name]();
+ model.clearHistory();
  const fields=Object.keys(model.refs).map((key,i)=>{
   const label=document.createElement('label'),number=document.createElement('span'),input=document.createElement('input');
   label.append(number,key,input);root.append(label);
   input.type='range';input.max=maxima[i];input.step='any';
+  let gesture;
   input.oninput=()=>{
-   const answer=model.edit(key,input.valueAsNumber);
+   gesture??=model.beginEdit(key);
+   const answer=gesture.update(input.valueAsNumber);
    draw(model.values);
    if(name==='funds'){
     const {requested,accepted,limitedBy}=model.explain(key);
@@ -44,12 +47,18 @@ const controls=(name,root,maxima,unit)=>{
      (limitedBy.length?' Removing any one of these rules gets closer — '+limitedBy.join(', '):''):answer.message;
    }
   };
+  input.onchange=input.onblur=()=>{
+   if(!gesture)return;
+   gesture.commit();gesture=undefined;
+   if(name==='funds')byId('undo').disabled=!model.canUndo;
+  };
   return values=>{input.value=values[key];number.textContent=round(values[key])+unit;};
  });
  const draw=values=>fields.forEach(update=>update(values));
  draw(model.values);model.subscribe(draw);return model;
 };
 const funds=controls('funds',byId('funds'),[100,100,100],'%');
+byId('undo').disabled=true;
 byId('allocation-code').textContent=code('funds');
 byId('contradiction').onclick=()=>{
  const result=funds.add(equal(funds.refs.stocks,95));
@@ -57,7 +66,7 @@ byId('contradiction').onclick=()=>{
 };
 byId('undo').onclick=()=>{
  const available=funds.canUndo;
- funds.undo();byId('decision').textContent=available?'Restored the previous edit.':'No earlier edits.';
+ funds.undo();byId('undo').disabled=!funds.canUndo;byId('decision').textContent=available?'Restored the previous edit.':'No earlier edits.';
 };
 for(const [name,title,hint,maxima,unit] of [
  ['timeline','Video trim','Fit the clip inside one minute. Leave at least one second.',[60,60,60],' s'],

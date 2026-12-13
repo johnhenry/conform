@@ -25,7 +25,7 @@ const render=(result,editing)=>{
  field('toggle').setAttribute('aria-pressed',String(!rules[1].disabled));
  for(const key of ['undo','redo']){
   const label=rectangle[key+'Label'];
-  field(key).disabled=!label;
+  field(key).disabled=key==='undo'?!rectangle.canUndo:!rectangle.canRedo;
   field(key).textContent=(key==='undo'?'Undo':'Redo')+(label?' '+label:'');
  }
  field('result').textContent=(result?.ok===false?result.message+' ':'')+
@@ -34,6 +34,20 @@ const render=(result,editing)=>{
 };
 for(const key of Object.keys(rectangle.refs)){
  const input=field(key);
+ if(input.type==='range'){
+  let gesture;
+  input.oninput=()=>{
+   gesture??=rectangle.beginEdit(key);
+   render(gesture.update(input.valueAsNumber),key);
+  };
+  input.onchange=input.onblur=()=>{
+   if(!gesture)return;
+   const result=gesture.commit();
+   gesture=undefined;
+   render(result);
+  };
+  continue;
+ }
  input.oninput=()=>{
   if(!Number.isFinite(input.valueAsNumber))return;
   const result=rectangle.transaction(m=>m.edit(key,input.valueAsNumber),{name:key});

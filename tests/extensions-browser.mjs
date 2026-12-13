@@ -21,6 +21,14 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   const $=id=>control(family,id);await $('solver-source-details').evaluate(el=>el.open=true);await page.waitForFunction(f=>document.querySelector(`#${f}-solver-implementation`).textContent.includes('self.onmessage'),family);
   assert.match(await $('solver-call').textContent(),new RegExp(`#${family}-model`));assert.match(await $('solver-call').textContent(),/using runner/);assert.match(await $('solver-implementation').textContent(),new RegExp(family==='physics'?'world.step':family==='diagram'?'ELK':'solve_geometry'));
   await $('timeout').fill('30000');await $('solver-code-panel').evaluate(el=>el.open=true);await $('refresh-solver-code').click();await $('solver-code').fill((await $('solver-code').inputValue())+'\n// Authored in JavaScript');await $('run-code').click();await page.waitForFunction(f=>!document.querySelector(`#${f}-run-code`).disabled,family);await settled(family);
+  if(family==='packing'){
+   await $('live').uncheck();
+   await $('timeout').fill('25000');
+   assert.match(await $('solver-code').inputValue(),/Authored in JavaScript/);
+   await $('solver-code').fill('while(true){}');await $('run-code').click();await $('refresh-solver-code').click();
+   assert.match(await $('solver-code-status').innerText(),/matches/);
+   await $('live').check();await $('run').click();await settled(family);
+  }
   const result=await page.evaluate(f=>solverLabs[f].result,family);assert.equal(result.status,status,`${name}/${family}: ${JSON.stringify(result)}`);timings[name][family]=result.elapsedMs;
   const scene=await page.evaluate(f=>solverLabs[f].scene,family);assert.equal(scene.family,family);assert.equal(await $('view').locator('rect').count(),scene.nodes.length);
   for(let i=0;i<scene.nodes.length;i++)for(const key of ['x','y','width','height'])assert.ok(Math.abs(Number(await $('view').locator('rect').nth(i).getAttribute(key))-scene.nodes[i][key])<1e-6);
