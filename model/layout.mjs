@@ -70,6 +70,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved)=>{
  const api={
   variable:path=>{requireValue(typeof path==='string'&&path.split('.').length===2,'Use object.property');const [id,key]=path.split('.');const ref=id==='container'?api.container:object(id);requireValue(Object.hasOwn(ref,key),'Unknown property');return ref[key];},
   value:target=>{const data=check(read(typeof target==='string'?api.variable(target):target));return data.constant+Object.entries(data.terms).reduce((n,[path,c])=>{const [id,key]=path.split('.');return n+c*(id==='$root'?({x:0,y:0,width:state.width,height:state.height})[key]:values()[id][key]);},0);},
+  get refs(){return Object.freeze(Object.fromEntries([...bindings.keys()].map(id=>[id,object(id)])));},
   object,container:boxReference(owner,rootToken,'$root'),
   get values(){return values();},get snapshot(){return clone(state);},get canUndo(){return !!past.length;},get canRedo(){return !!future.length;},
   add:(...descriptors)=>{idle();try{requireValue(descriptors.length>0,'Provide at least one rule');const added=flattenRules(descriptors).map(d=>({...serialize(d),id:`r${++sequence}`})),answer=attempt(draft=>draft.rules.push(...added));return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},

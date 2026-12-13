@@ -8,8 +8,7 @@ const layout = createLayout({
     caption: { x: 196, y: 60, width: 100, height: 80 },
   },
 });
-const photo = layout.object("photo");
-const caption = layout.object("caption");
+const { photo, caption } = layout.refs;
 layout.add(
   share([photo.width, caption.width]),
   share([photo.centerY, caption.centerY]),
@@ -41,7 +40,7 @@ layout.add(equalWidth([photo, caption], {strength: "strong"}), rightOf(caption, 
 
 // Rule groups need no spread; add is still one atomic operation:
 layout.add(centerOn(photo, layout.container));</code></pre><p>Recipes accept the same strength and weight options as primitives. Rules are required by default. Equal dimensions and budget distribution remain different operations. The palette example below uses the <code>complementary</code> recipe.</p></section>
-<section id="allocation"><div class="section-heading"><h2>Distribute a budget on either axis.</h2><span class="pill">Same model · same history</span></div><p><code>share</code> makes values equal. <code>distribute</code> constrains their sum and bounds, then prefers a ratio. It accepts 2–16 expressions, including heights and container-relative totals. Ratio preferences yield to a strong edit.</p><div class="demo"><div class="toolbar"><label>Axis <select id="axis"><option value="width">Width</option><option value="height">Height</option></select></label><label>Total <input id="total" type="number" value="600"> px</label><label>Ratio <select id="ratio"><option value="2,1,1">2 : 1 : 1</option><option value="3,2,1">3 : 2 : 1</option><option value="1,1,1">1 : 1 : 1</option></select></label><button id="allocate">Apply budget</button><button id="panel-undo">Undo</button><button id="impossible">Try a 200px budget</button></div><div class="panel-scroll"><div id="panels"><div data-panel="left"><span>A</span><strong></strong></div><div data-panel="center"><span>B</span><strong></strong></div><div data-panel="right"><span>C</span><strong></strong></div></div></div><div class="toolbar"><label>Edit <select id="selected-panel"><option>left</option><option>center</option><option>right</option></select></label><label>Requested size <input id="requested-width" type="range" min="0" max="600" value="300"><output id="requested-label">300px</output></label><button id="request-width">Apply request</button></div><output id="panel-status" role="status"></output></div><pre><code id="allocation-code"></code></pre><p>Minimums are 80px here. Changing the axis starts a fresh example. The preview uses CSS flex flow to display the allocated sizes; this example does not constrain object positions.</p></section>
+<section id="allocation"><div class="section-heading"><h2>Distribute a budget on either axis.</h2><span class="pill">Same model · same history</span></div><p><code>share</code> makes values equal. <code>distribute</code> constrains their sum and bounds, then prefers a ratio. It accepts 2–16 expressions, including heights and container-relative totals. Ratio preferences yield to a strong edit.</p><div class="demo"><div class="toolbar"><label>Axis <select id="axis"><option value="width">Width</option><option value="height">Height</option></select></label><label>Total <input id="total" type="number" value="600"> px</label><label>Ratio <select id="ratio"><option value="2,1,1">2 : 1 : 1</option><option value="3,2,1">3 : 2 : 1</option><option value="1,1,1">1 : 1 : 1</option></select></label><button id="panel-undo">Undo</button><button id="impossible">Try a 200px budget</button></div><div class="panel-scroll"><div id="panels"><div data-panel="left"><span>A</span><strong></strong></div><div data-panel="center"><span>B</span><strong></strong></div><div data-panel="right"><span>C</span><strong></strong></div></div></div><div class="toolbar"><label>Edit <select id="selected-panel"><option>left</option><option>center</option><option>right</option></select></label><label>Requested size <input id="requested-width" type="range" min="0" max="600" value="300"><output id="requested-label">300px</output></label></div><output id="panel-status" role="status"></output></div><pre><code id="allocation-code"></code></pre><p>Minimums are 80px here. Changing the axis starts a fresh example. The preview uses CSS flex flow to display the allocated sizes; this example does not constrain object positions.</p></section>
 <section id="affine"><h2>The same API for nested scalar variables.</h2><p>Use <code>createModel</code> when values are not rectangles. References belong to a model. Bounds and rules are required; edits are strong preferences. Read an expression with <code>model.value(expression)</code>.</p><pre><code>import { createModel, equal, sum } from "@johnhenry/conform";
 const model = createModel({
   values: { left: 300, right: 300 },
@@ -50,17 +49,29 @@ const model = createModel({
 model.add(equal(sum([model.variable("left"), model.variable("right")]), 600));
 model.edit("left", 400); // { left:400, right:200 }
 // Nested values work too: model.variable("spacing.large").
-// layout.variable("photo.right") === layout.object("photo").right</code></pre><button id="run-affine">Edit left to 400</button><output id="affine-status" role="status">Ready.</output></section>
-<section id="colors"><h2>Color relationships, with explicit limits.</h2><p>These are OKLCH channels, not CSS color strings. Share lightness or chroma, and connect hues using degree offsets. The solver keeps hue unwrapped; only CSS output wraps it to 0–360 degrees. A 180° offset is an OKLCH hue complement, not a guarantee of visual harmony or accessible contrast.</p><div class="toolbar"><label>Brand hue <input id="color-hue" type="number" value="70" step="10"></label><label>Chroma <input id="color-chroma" type="number" value="0.08" min="0" step="0.01"></label><button id="color-apply">Apply color patch</button><button id="color-undo">Undo</button><button id="color-invalid">Try out-of-gamut chroma</button></div><div class="palette-swatches"><figure><div data-swatch="brand" class="color-swatch"></div><figcaption>brand<code data-color-value="brand"></code></figcaption></figure><figure><div data-swatch="accent" class="color-swatch"></div><figcaption>accent<code data-color-value="accent"></code></figcaption></figure><figure><div data-swatch="muted" class="color-swatch"></div><figcaption>muted<code data-color-value="muted"></code></figcaption></figure></div><output id="color-status" role="status"></output><pre><code>import { createPalette, share } from "@johnhenry/conform";
+// layout.variable("photo.right") === layout.object("photo").right</code></pre><label>Left allocation <input id="scalar-left" type="range" min="80" max="520" value="300"></label><output id="affine-status" role="status">Ready.</output></section>
+<section id="timeline"><h2>Keep two clips together.</h2><p>Drag the cut. The first clip ends where the second starts, and the sequence stays 12 seconds long. Each clip needs at least one second.</p>
+<label>Cut time <input type="range" min="1" max="11" step="0.1" value="5" id="cut-time"></label>
+<div class="clip-track"><strong id="clip-a"></strong><strong id="clip-b"></strong></div>
+<output id="cut-status" role="status"></output>
+<pre><code>const timeline = createModel({values: {
+  intro: {duration: 5}, outro: {start: 5, duration: 7}
+}});
+const {intro, outro} = timeline.refs;
+timeline.add(
+  equal(intro.duration, outro.start),
+  equal(outro.start.plus(outro.duration), 12),
+  atLeast(intro.duration, 1), atLeast(outro.duration, 1)
+);
+timeline.edit(outro.start, 8);</code></pre></section>
+<section id="colors"><h2>Color relationships, with explicit limits.</h2><p>These are OKLCH channels, not CSS color strings. Share lightness or chroma, and connect hues using degree offsets. The solver keeps hue unwrapped; only CSS output wraps it to 0–360 degrees. A 180° offset is an OKLCH hue complement, not a guarantee of visual harmony or accessible contrast.</p><div class="toolbar"><label>Brand hue <input id="color-hue" type="number" value="30" step="10"></label><label>Chroma <input id="color-chroma" type="number" value="0.08" min="0" step="0.01"></label><button id="color-undo">Undo</button><button id="color-invalid">Try out-of-gamut chroma</button></div><div class="palette-swatches"><figure><div data-swatch="brand" class="color-swatch"></div><figcaption>brand<code data-color-value="brand"></code></figcaption></figure><figure><div data-swatch="accent" class="color-swatch"></div><figcaption>accent<code data-color-value="accent"></code></figcaption></figure><figure><div data-swatch="muted" class="color-swatch"></div><figcaption>muted<code data-color-value="muted"></code></figcaption></figure></div><output id="color-status" role="status"></output><pre><code>import { createPalette, share } from "@johnhenry/conform";
 import { complementary } from "@johnhenry/conform/recipes";
 const palette = createPalette({ colors: {
   brand: { lightness:.65, chroma:.08, hue:30 },
   accent: { lightness:.65, chroma:.08, hue:210 },
   muted: { lightness:.65, chroma:.03, hue:30 },
 }});
-const brand = palette.color("brand");
-const accent = palette.color("accent");
-const muted = palette.color("muted");
+const { brand, accent, muted } = palette.refs;
 palette.add(
   share([brand.lightness, accent.lightness, muted.lightness]),
   share([brand.chroma, accent.chroma]),

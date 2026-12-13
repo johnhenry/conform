@@ -17,8 +17,8 @@ jobs:
       - run: cargo install wasm-bindgen-cli --version 0.2.126 --locked
       - run: npm ci
       - run: npm run build:legacy
-      - run: npm run build
       - run: npm run build:extensions
+      - run: npm run build
       - run: cargo fmt --manifest-path extensions/rust/Cargo.toml --check
       - run: cargo clippy --manifest-path extensions/rust/Cargo.toml --all-targets -- -D warnings
       - run: npm run check

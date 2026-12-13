@@ -8,7 +8,7 @@ const layout = createLayout({bounds:{width:760,height:420},objects:{
   photo:{x:32,y:60,width:140,height:90},
   caption:{x:196,y:60,width:100,height:80},
 }});
-const photo=layout.object('photo'), caption=layout.object('caption');
+const {photo,caption}=layout.refs;
 layout.add(share([photo.width,caption.width]),
   equal(caption.left,photo.right.plus(24)));
 layout.edit(photo.width,180);
@@ -16,6 +16,8 @@ console.log(layout.values);
 ```
 
 `share` makes properties equal. `distribute` divides a total among expressions. Derived edges and centers are expressions too. There is one geometry model, one transaction/history API, and one JavaScript affine engine. Original objects and names both identify members; the library does not mutate those objects or bind DOM elements automatically.
+
+[Live workspace](https://johnhenry.github.io/conform/) · [API examples](https://johnhenry.github.io/conform/api.html) · [Solver lab](https://johnhenry.github.io/conform/extensions.html)
 
 ## Run
 

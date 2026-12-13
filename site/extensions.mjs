@@ -16,6 +16,7 @@ const presets={
 const descriptions={packing:'Choose positions that keep rectangles apart. CSS can lay out rows; it does not search arbitrary arrangements.',diagram:'Choose graph layers and route orthogonal edges around nodes. CSS can display the result, but does not perform graph layout.',quadratic:'Share a fixed budget while minimizing weighted squared deviations. The affine API uses absolute-error priorities; this is a separate convex objective.',nonlinear:'Fit lengths and a signed angle using bounded point coordinates. Change the initial guess to explore local convergence.',physics:'Advance moving bodies under gravity, contacts, and an impulse. Coordinates are meters with y upward; the renderer converts them to screen coordinates.'};
 const mountSolver=(root,family)=>{
 const $=selector=>root.querySelector(selector.replace(/#([a-z-]+)/g,'[data-control="$1"]'));
+let timer;
 let revision=0,runner,request=0,lastResult;
 let acceptedScene,codeTask,codeDirty=false;
 const modelCode=()=>`const model = ${$('#model').value};`;
@@ -23,11 +24,19 @@ showStylesheet($('#stylesheet-source'));
 const reportState=(state,message)=>{
  lastResult={status:state,revision,message};$('#status').dataset.status=state;$('#status').textContent=message;$('#output').textContent=JSON.stringify(lastResult,null,2);
 };
-const edit=()=>{player.clear();revision++;request++;runner?.cancel();reportState('ready','Model changed. Run to evaluate; the preview shows the last accepted result.');if(codeDirty)$('#solver-code-status').textContent='Unapplied code preserved; JSON has changed.';else{$('#solver-code').value=modelCode();$('#solver-code-status').textContent='Code matches the current JSON.';}};
+const edit=()=>{clearTimeout(timer);player.clear();revision++;request++;runner?.cancel();reportState('ready','Ready. The preview retains the last accepted result.');if(codeDirty)$('#solver-code-status').textContent='Unapplied code preserved; JSON has changed.';else{$('#solver-code').value=modelCode();$('#solver-code-status').textContent='Code matches the current JSON.';}};
 const reset=()=>{edit();$('#model').value=JSON.stringify(presets[family],null,2);$('#description').textContent=descriptions[family];renderGuide($('#family-guide'),family);showSolverSource(family,root);$('#physics-playback').hidden=family!=='physics';if(!codeDirty)$('#solver-code').value=modelCode();};
-$('#reset').addEventListener('click',reset);$('#model').addEventListener('input',edit);
-$('#cancel').addEventListener('click',()=>{player.pause();request++;runner?.cancel();reportState('cancelled','Cancelled. Last accepted preview retained.');});
-$('#failure').addEventListener('click',()=>{reset();const m=JSON.parse($('#model').value);if(family==='packing')m.width=100;if(family==='diagram')m.edges[0].target='missing';if(family==='quadratic')m.constraints.push({coefficients:[1,1,1],bound:100,equality:true});if(family==='nonlinear')m.distances[0].length=100;if(family==='physics')m.dt=1;$('#model').value=JSON.stringify(m,null,2);if(!codeDirty)$('#solver-code').value=modelCode();});
+const schedule=()=>{
+ clearTimeout(timer);
+ if(!$('#live').checked)return;
+ reportState('ready','Waiting for edits to finish…');
+ timer=setTimeout(()=>run(),400);
+};
+$('#live').onchange=()=>{clearTimeout(timer);if($('#live').checked)schedule();else reportState('ready','Manual mode. Run model to refresh.');};
+$('#reset').onclick=()=>{reset();schedule();};
+for(const id of ['#model','#timeout'])$(id).oninput=()=>{edit();schedule();};
+$('#cancel').addEventListener('click',()=>{clearTimeout(timer);codeTask?.cancel();player.pause();request++;runner?.cancel();reportState('cancelled','Cancelled. Last accepted preview retained.');});
+$('#failure').addEventListener('click',()=>{reset();const m=JSON.parse($('#model').value);if(family==='packing')m.width=100;if(family==='diagram')m.edges[0].target='missing';if(family==='quadratic')m.constraints.push({coefficients:[1,1,1],bound:100,equality:true});if(family==='nonlinear')m.distances[0].length=100;if(family==='physics')m.dt=1;$('#model').value=JSON.stringify(m,null,2);if(!codeDirty)$('#solver-code').value=modelCode();schedule();});
 const svg=(name,attrs,text)=>{const el=document.createElementNS('http://www.w3.org/2000/svg',name);for(const [k,v]of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;$('#view').append(el);return el;};
 const draw=(family,result)=>{
  const scene=acceptedScene;
@@ -45,7 +54,7 @@ $('#physics-restart').onclick=()=>player.seek(0);
 $('#physics-time').oninput=()=>player.seek(Number($('#physics-time').value));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)player.pause();});
 const run=async({play=false}={})=>{
- player.clear();
+ clearTimeout(timer);player.clear();
  const started=performance.now();let phase='engine';
  const id=++request,currentRevision=revision;runner?.dispose();let model;
  try{model=JSON.parse($('#model').value);if(['packing','quadratic','nonlinear'].includes(family)&&model.kind!==family)throw new Error('Model kind must match the selected family');}catch(error){reportState('invalid-model',error.message);return;}
@@ -76,6 +85,7 @@ $('#solver-code').addEventListener('input',()=>{codeDirty=true;$('#solver-code-s
 $('#refresh-solver-code').onclick=()=>{codeTask?.cancel();codeDirty=false;$('#solver-code').value=modelCode();$('#solver-code-status').textContent='Code matches the current JSON.';};
 $('#run-code').onclick=async()=>{
  if(codeTask)return;
+ clearTimeout(timer);
  const baseline=revision,source=$('#solver-code').value;codeDirty=true;$('#run-code').disabled=true;$('#solver-code-status').textContent='Building model…';
  try{
   codeTask=runCode(source,()=>new Worker(new URL('./solver-code.worker.mjs',import.meta.url),{type:'module'}));
@@ -89,7 +99,7 @@ $('#run-code').onclick=async()=>{
  finally{codeTask=undefined;$('#run-code').disabled=false;}
 };
 $('#run').addEventListener('click',run);reset();
-window.addEventListener('pagehide',()=>{player.pause();runner?.dispose();codeTask?.cancel();});
+window.addEventListener('pagehide',()=>{clearTimeout(timer);request++;player.pause();runner?.dispose();codeTask?.cancel();});
 return {run,get result(){return lastResult;},get scene(){return acceptedScene;}};
 };
 globalThis.solverLabs=Object.fromEntries([...document.querySelectorAll('.solver-family[data-family]')].map(root=>[root.dataset.family,mountSolver(root,root.dataset.family)]));

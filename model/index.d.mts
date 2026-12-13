@@ -16,6 +16,7 @@ export type AddResult=Extract<Result,{ok:true}>&{handle:Handle}|Extract<Result,{
 export interface Gesture<P=Partial<Box>,R=Result> {update(patch:P):R;commit():R;cancel():R}
 export type PathGesture<S extends string,P,R>=string extends S?Gesture<number,R>|Gesture<P,R>:S extends `${string}.${string}`?Gesture<number,R>:Gesture<P,R>;
 export interface Layout {
+ readonly refs:Readonly<Record<string,ObjectReference>>;
  variable(path:string):Expression;value(expression:Expression|number|string):number;
  object(target:Target):ObjectReference;
  readonly container:ObjectReference;readonly values:Record<string,Box>;readonly snapshot:Snapshot;readonly canUndo:boolean;readonly canRedo:boolean;
@@ -35,7 +36,9 @@ export type NumericValues = {[key:string]:number|NumericValues};
 export type ScalarResult<T=NumericValues>={ok:true;values:T;handle?:Handle}|{ok:false;reason:'invalid'|'conflict'|'domain';message:string;values:T};
 export type ScalarAddResult<T=NumericValues>=Extract<ScalarResult<T>,{ok:true}>&{handle:Handle}|Extract<ScalarResult<T>,{ok:false}>;
 export interface ScalarGesture<T=NumericValues> extends Gesture<number,ScalarResult<T>> {}
+export type References<T> = T extends number ? Expression : {readonly [K in keyof T]-?:References<T[K]>};
 export interface ScalarModel<T=NumericValues>{
+ readonly refs:References<T>;
  variable(path:string):Expression;value(target:string|Expression|number):number;
  readonly values:T;readonly snapshot:{version:1;kind:'scalars';values:T;bounds:Record<string,{min?:number;max?:number}>;rules:StoredRule[]};readonly canUndo:boolean;readonly canRedo:boolean;
  add(...rules:RuleGroup[]):ScalarAddResult<T>;remove(handle:Handle|string):ScalarResult<T>;replace(handle:Handle|string,...rules:RuleGroup[]):ScalarAddResult<T>;

@@ -28,7 +28,8 @@ export const createPalette=({colors,gamut='srgb'})=>{
   if(gamut==='srgb')for(const [name,color]of Object.entries(candidate))if(linearRGB(color).some(n=>n< -1e-7||n>1+1e-7))throw Object.assign(new Error(`${name} is outside sRGB. The previous palette is retained; reduce chroma or change the relationship.`),{code:'domain'});
  },target=>color(target));
  const resolve=target=>{if(typeof target==='string'&&originals.has(target))return target;for(const [name,original]of originals)if(target===original||target===references.get(name))return name;throw new TypeError('Unknown color reference');};
- const color=target=>{const name=resolve(target);if(!references.has(name))references.set(name,Object.freeze(Object.fromEntries(channels.map(key=>[key,model.variable(`${name}.${key}`)]))));return references.get(name);};
+ for(const name of originals.keys())references.set(name,model.refs[name]);
+ const color=target=>references.get(resolve(target));
  Object.defineProperties(model,{
   color:{value:color,enumerable:true},
   css:{value:target=>{const c=model.values[resolve(target)],h=((c.hue%360)+360)%360;return `oklch(${c.lightness} ${c.chroma} ${h} / ${c.alpha})`;},enumerable:true},

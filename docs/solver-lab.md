@@ -77,3 +77,7 @@ const cleanup = () => runner.dispose();
 The lab retains its runners so Cancel, model changes and page teardown can reach them. Those lifecycle cleanup calls remain explicit. For runtimes without supported `using` syntax or transpilation, `try/finally` with `runner.dispose()` remains an equivalent scoped alternative.
 
 Reference: [JavaScript using declarations](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/using).
+
+## Live JSON
+
+Each section automatically solves JSON edits after a 400 ms pause. Reset and difficult cases also schedule a solve. Run model starts immediately, Cancel clears pending work, and the checkbox disables automatic runs per section. Invalid JSON retains the accepted scene. Editing JavaScript never executes a draft automatically. Use Run code for trusted drafts.

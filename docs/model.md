@@ -97,3 +97,16 @@ Geometry reserves `container` for its root bounds reference; `constructor` and `
 `add(...groups)` and `replace(handle,...groups)` accept rules and nested arrays interchangeably. A multi-rule recipe is passed directly, without spread. Flattening, validation, solving and history recording form one atomic mutation. Returned handles contain all leaf rule IDs.
 
 `beginEdit(layout.object('photo'))` and `beginEdit('photo')` produce object-patch gestures. `beginEdit(photo.width)` and `beginEdit('photo.width')` produce number gestures. TypeScript distinguishes these targets; an arbitrary string whose kind is not statically known returns a union, so resolve it to an object or variable reference first when necessary. Runtime rejects an update shape that does not match its target. Palettes follow the same color-versus-channel convention.
+
+## Getting all references
+
+```js
+const {refs} = layout;
+layout.add(share([refs.photo.right, refs.caption.right]));
+const {brand, accent} = palette.refs;
+palette.add(equal(accent.hue, brand.hue.plus(180)));
+```
+
+Each model exposes a frozen reference tree matching its values. Layout and palette members are the same objects returned by object(name) and color(name). Scalar leaves are the same expressions as variable(path). Read layout.refs again after adding or deleting objects, undoing, or redoing membership changes. Existing references stay valid while the original member exists. Bounds remain on layout.container.
+
+Nested scalar models fit editable time ranges, budgets and audio automation. In a timeline the end of a clip equals its start plus duration. In a budget, line items must sum to a fixed amount. In an envelope, attack, decay and release can share a duration budget. All three use existing numeric expressions. Choosing a clip order or converting between logarithmic and linear volume needs additional application logic.

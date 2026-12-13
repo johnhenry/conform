@@ -57,3 +57,16 @@ test('cancelled terms and constant tolerances match between geometry and scalars
   assert.equal(scalar.add(equal(x.minus(x),offset)).ok,layout.add(equal(left.minus(left),offset)).ok);
  }
 });
+
+test('refs preserve model identity, nested paths, structural changes and history',()=>{
+ const m=createModel({values:{clip:{start:2,end:8}}});
+ assert.equal(m.refs.clip.start,m.variable('clip.start'));assert.ok(Object.isFrozen(m.refs.clip));
+ const p=createPalette({colors:{ink:{lightness:.5,chroma:0,hue:0}}});
+ assert.equal(p.refs.ink,p.color('ink'));assert.ok(p.edit(p.refs.ink,{hue:50}).ok);
+ const box={x:16,y:16,width:80,height:80};
+ const l=createLayout({bounds:{width:400,height:300},objects:{a:box,b:{...box}}});
+ const {refs}=l;assert.equal(refs.a,l.object(box));assert.ok(Object.isFrozen(refs));
+ l.deleteObject('a');assert.equal(l.refs.a,undefined);l.addObject('a',{...box});
+ assert.notEqual(l.refs.a,refs.a);assert.equal(l.edit(refs.a.width,90).ok,false);
+ l.undo();l.undo();assert.equal(l.refs.a,refs.a);
+});

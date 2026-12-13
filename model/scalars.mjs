@@ -71,7 +71,17 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
   }
   return attempt(()=>{},edits,record);
  }catch(e){return failure(e);}};
- const api={variable,value:target=>{const e=check(typeof target==='string'?variable(target):target);return e.constant+Object.entries(e.terms).reduce((n,[k,c])=>n+c*state.values[k],0);},
+ const freezeTree=node=>{
+  if(!Object.isFrozen(node)){Object.values(node).forEach(freezeTree);Object.freeze(node);}
+  return node;
+ };
+ let tree;
+ const api={
+  get refs(){
+   if(!tree)tree=freezeTree(expand(Object.fromEntries(Object.keys(state.values).map(path=>[path,variable(path)]))));
+   return tree;
+  },
+  variable,value:target=>{const e=check(typeof target==='string'?variable(target):target);return e.constant+Object.entries(e.terms).reduce((n,[k,c])=>n+c*state.values[k],0);},
   get values(){return expand(state.values);},get snapshot(){return {version:1,kind:'scalars',values:expand(state.values),bounds:clone(limits),rules:clone(state.rules)};},get canUndo(){return !!past.length;},get canRedo(){return !!future.length;},
   add:(...rules)=>{idle();try{if(!rules.length)throw new TypeError('Provide at least one rule');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>d.rules.push(...added));return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
   remove:handle=>{idle();try{const selected=ids(handle);return attempt(d=>{d.rules=d.rules.filter(r=>!selected.includes(r.id));});}catch(e){return failure(e);}},

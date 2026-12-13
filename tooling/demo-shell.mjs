@@ -2,7 +2,7 @@ import {solverSections} from './solver-sections.mjs';
 import {referenceMarkup} from './api-reference.mjs';
 const pages=[
  {id:'workspace',file:'index.html',href:'./',label:'Workspace',description:'Drag, resize, edit relationships, and recover from conflicts with the JavaScript API.',links:[['Edit the model','#canvas-title'],['Edit code','#inspection'],['Replay edits','#comparison']]},
- {id:'api',file:'api.html',href:'./api.html',label:'API',description:'Model objects, persistent relationships, and affine equations. JavaScript throughout.',links:[['Relationships','#relationships'],['Shared space','#allocation'],['Scalar variables','#affine'],['Colors','#colors'],['Method reference','#reference']]},
+ {id:'api',file:'api.html',href:'./api.html',label:'API',description:'Model objects, persistent relationships, and affine equations. JavaScript throughout.',links:[['Relationships','#relationships'],['Shared space','#allocation'],['Scalar variables','#affine'],['Timeline','#timeline'],['Colors','#colors'],['Method reference','#reference']]},
  {id:'extensions',file:'extensions.html',href:'./extensions.html',label:'Solver lab',description:'Specialized algorithms for packing, graph layout, optimization, and physics. Optional engines load on demand.',links:[['Packing','#packing'],['Diagrams','#diagram'],['Quadratic','#quadratic'],['Nonlinear','#nonlinear'],['Physics','#physics'],['Read the results','#result-key-title']]},
 ];
 /** Render shared navigation at build/dev time, without a client-side navigation dependency.

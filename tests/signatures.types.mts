@@ -31,3 +31,7 @@ const solveScoped=async()=>{
  using runner=createGeometryRunner();
  return await runner.run({kind:'packing',width:100,height:100,gap:0,budget:100,items:[]});
 };
+
+layout.edit(layout.refs.photo.width,120);
+palette.edit(palette.refs.brand,{hue:60});
+model.edit(model.refs.a,3);

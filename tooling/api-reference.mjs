@@ -50,6 +50,14 @@ export const referenceGroups = [
         "arguments": "Operands are property expressions or finite numbers. References must have one owner. Weights are positive and \u22641000000.",
         "returns": "Returns a descriptor. It does not solve until added. All expressions/constants/coefficient arithmetic are bounded to magnitude 1000000.",
         "example": "layout.add(atMost(caption.left, photo.right.plus(24)));"
+      },
+      {
+        "name": "model.refs",
+        "signature": "model.refs",
+        "description": "Read all owned references in the same shape as values. Layout members and colors are their existing facades. Nested scalar leaves are expressions.",
+        "arguments": "Read-only getter on layouts, palettes and scalar models. Container bounds remain on layout.container.",
+        "returns": "Frozen reference tree. Read layout.refs again after membership changes. A deleted object\u2019s references remain stale if its name is reused.",
+        "example": "const { refs } = layout;\nlayout.add(share([refs.photo.right, refs.caption.right]));\nconst { brand, accent } = palette.refs;"
       }
     ]
   },
