@@ -30,6 +30,9 @@ jobs:
       - run: npm run test:editor
       - run: npm run test:extensions
       - run: npm run test:release
+      # Offline notices include target-specific crates absent from the host build.
+      - run: cargo fetch --locked
+      - run: cargo fetch --locked --manifest-path extensions/rust/Cargo.toml
       - run: npm run licenses
       - run: git diff --exit-code -- THIRD_PARTY_NOTICES.md
       - run: npm run test:package
