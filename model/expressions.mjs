@@ -3,8 +3,45 @@ export const finite=value=>{if(typeof value!=='number'||!Number.isFinite(value)|
 const mergeOwner=(a,b)=>{if(a&&b&&a!==b)throw new TypeError('References belong to different layouts');return a||b;};
 export const read=value=>typeof value==='number'?{constant:finite(value),terms:{},refs:[],owner:null}:expressions.get(value)??(()=>{throw new TypeError('Expected a property reference, expression, or number');})();
 export const expression=data=>{
- const result=Object.freeze({minus:value=>result.plus(expression(read(value)).times(-1)),dividedBy:value=>{finite(value);if(value===0)throw new TypeError('Cannot divide by zero');return result.times(1/value);},plus:value=>{const other=read(value),owner=mergeOwner(data.owner,other.owner),terms={...data.terms};for(const [key,n]of Object.entries(other.terms))terms[key]=finite((terms[key]??0)+n);return expression({constant:finite(data.constant+other.constant),terms,refs:[...data.refs,...other.refs],owner});},times:value=>{finite(value);return expression({...data,constant:finite(data.constant*value),terms:Object.fromEntries(Object.entries(data.terms).map(([key,n])=>[key,finite(n*value)]))});}});
+ const result=Object.freeze({
+  negated:()=>result.times(-1),
+  squared:()=>result.times(result),
+  sqrt:()=>operation('sqrt',[result]),
+  abs:()=>operation('abs',[result]),
+  minus:value=>result.plus(expression(read(value)).times(-1)),
+  dividedBy:value=>{
+   if(typeof value!=='number')return operation('divide',[result,value]);
+   if(finite(value)===0)throw new TypeError('Cannot divide by zero');
+   return result.times(1/value);
+  },
+  plus:value=>{
+   const other=read(value),owner=mergeOwner(data.owner,other.owner);
+   if(data.tree||other.tree)return operation('add',[result,value]);
+   const terms={...data.terms};
+   for(const [key,n]of Object.entries(other.terms))terms[key]=finite((terms[key]??0)+n);
+   return expression({constant:finite(data.constant+other.constant),terms,refs:[...data.refs,...other.refs],owner});
+  },
+  times:value=>{
+   if(typeof value!=='number'||data.tree)return operation('multiply',[result,value]);
+   finite(value);
+   return expression({...data,constant:finite(data.constant*value),terms:Object.fromEntries(Object.entries(data.terms).map(([key,n])=>[key,finite(n*value)]))});
+  }
+ });
  expressions.set(result,data);return result;
+};
+export const operation=(op,values)=>{
+ const args=values.map(read),owner=args.reduce((o,v)=>mergeOwner(o,v.owner),null);
+ if(!owner){
+  const numbers=args.map(a=>a.constant),[x,lo,hi]=numbers;
+  if(op==='clamp'&&lo>hi)throw new TypeError('Minimum exceeds maximum');
+  const value=({multiply:()=>x*lo,divide:()=>x/lo,add:()=>x+lo,min:()=>Math.min(...numbers),max:()=>Math.max(...numbers),hypot:()=>Math.hypot(...numbers),clamp:()=>Math.min(hi,Math.max(lo,x)),sqrt:()=>Math.sqrt(x),abs:()=>Math.abs(x)})[op]();
+  return expression(read(value));
+ }
+ if(!owner.solver)throw new TypeError('Use createModel with solver: nonlinear() for this operation');
+ const tree={op,args:args.map(({tree,constant,terms})=>tree??{constant,terms})};
+ const size=1+args.reduce((s,a)=>s+(a.size??1),0),depth=1+Math.max(...args.map(a=>a.depth??0));
+ if(size>256||depth>32)throw new TypeError('Expression exceeds nonlinear limits');
+ return expression({tree,size,depth,owner,constant:0,terms:Object.assign({},...args.map(a=>a.terms)),refs:args.flatMap(a=>a.refs)});
 };
 export const property=(owner,token,id,field)=>expression({constant:0,terms:{[`${id}.${field}`]:1},refs:[{owner,token,id}],owner});
 export const boxReference=(owner,token,id)=>{
@@ -21,7 +58,7 @@ const constraint=(type,a,b,options)=>{const first=read(a),second=read(b);mergeOw
 export const equal=(a,b,options)=>constraint('equal',a,b,options);
 export const atLeast=(a,b,options)=>constraint('atLeast',a,b,options);
 export const atMost=(a,b,options)=>constraint('atMost',a,b,options);
-const list=values=>{if(!Array.isArray(values)||values.length<2||values.length>16)throw new TypeError('Use 2–16 expressions');const entries=values.map(read);entries.reduce((owner,e)=>mergeOwner(owner,e.owner),null);if(new Set(entries.map(e=>JSON.stringify([e.constant,Object.entries(e.terms).sort()]))).size!==entries.length)throw new TypeError('Use distinct expressions');return entries;};
+const list=values=>{if(!Array.isArray(values)||values.length<2||values.length>16)throw new TypeError('Use 2–16 expressions');const entries=values.map(read);entries.reduce((owner,e)=>mergeOwner(owner,e.owner),null);if(new Set(entries.map(e=>JSON.stringify(e.tree??[e.constant,Object.entries(e.terms).sort()]))).size!==entries.length)throw new TypeError('Use distinct expressions');return entries;};
 /** Require all expressions to have the same value.
  * @example layout.add(share([photo.right, caption.right]));
  */
@@ -56,10 +93,32 @@ export const flattenRules=groups=>{
  visit(groups,0);if(!result.length)throw new TypeError('Provide at least one rule');return result;
 };
 
+/**
+ * Convert every rule in a group to a preference. Distribution keeps hard bounds.
+ * @example prefer(evenlySpaced(markers))
+ */
+export const prefer=(group,options={})=>{
+ const settings=preference({strength:'weak',...options});
+ if(settings.strength==='required')throw new TypeError('Use a soft strength');
+ const rules=flattenRules([group]).map(item=>{
+  const rule=readDescriptor(item);
+  return descriptor({...rule,...settings,weight:options.weight??rule.weight});
+ });
+ return Array.isArray(group)?rules:rules[0];
+};
 const requireValue=(ok,msg)=>{if(!ok)throw new TypeError(msg);};
 const fields=['x','y','width','height'];
 export const descriptorFromRule=(layout,rule)=>{
- const convert=e=>{requireValue(e&&e.terms&&typeof e.terms==='object'&&!Array.isArray(e.terms),'Invalid expression');let result=expression({constant:finite(e.constant),terms:{},refs:[],owner:null});for(const [key,n]of Object.entries(e.terms)){if(!layout.container){result=result.plus(layout.variable(key).times(finite(n)));continue;}const parts=key.split('.');requireValue(parts.length===2&&fields.includes(parts[1]),'Invalid property');const ref=parts[0]==='$root'?layout.container:layout.object(parts[0]);result=result.plus(ref[parts[1]].times(finite(n)));}return result;};
+ let count=0;
+ const restore=(node,depth=0)=>{
+  requireValue(node&&depth<=32&&++count<=256,'Invalid expression tree');
+  if(!node.op)return affine(node);
+  const arity={add:2,multiply:2,divide:2,sqrt:1,abs:1,min:0,max:0,hypot:0,clamp:3};
+  requireValue(Object.hasOwn(arity,node.op)&&Array.isArray(node.args)&&node.args.length>0&&node.args.length<=256&&(!arity[node.op]||arity[node.op]===node.args.length),'Invalid operation');
+  return operation(node.op,node.args.map(n=>restore(n,depth+1)));
+ };
+ const convert=e=>{count=0;return e?.tree?restore(e.tree):affine(e);};
+ const affine=e=>{requireValue(e&&e.terms&&typeof e.terms==='object'&&!Array.isArray(e.terms),'Invalid expression');let result=expression({constant:finite(e.constant),terms:{},refs:[],owner:null});for(const [key,n]of Object.entries(e.terms)){if(!layout.container){result=result.plus(layout.variable(key).times(finite(n)));continue;}const parts=key.split('.');requireValue(parts.length===2&&fields.includes(parts[1]),'Invalid property');const ref=parts[0]==='$root'?layout.container:layout.object(parts[0]);result=result.plus(ref[parts[1]].times(finite(n)));}return result;};
  requireValue(Array.isArray(rule.expressions),'Invalid expressions');const expr=rule.expressions.map(convert),options={name:rule.name,strength:rule.strength,weight:rule.weight};
  if(rule.type==='share')return share(expr,options);
  if(rule.type==='distribute')return distribute(expr,{...options,total:convert(rule.total),min:rule.min,max:rule.max??undefined,ratio:rule.ratio});

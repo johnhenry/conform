@@ -1,3 +1,4 @@
+import {inspection} from './inspection.mjs';
 import {read} from './expressions.mjs';
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -15,8 +16,21 @@ export const importRules=(api,rules,serialize,descriptor)=>{
 /** Share history, notification and diagnostic semantics across model domains.
  * @example model.transaction(m=>{m.edit('a',10);m.edit('b',20);});
  */
-export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,result,from,trace,replay})=>{
- const initial=capture(),listeners=new Set();
+export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,result,from,trace,replay,evaluate})=>{
+ const initial=capture(),listeners=new Set(),labels=new WeakMap();
+ const entryState=entry=>entry.state??entry;
+ const idsOf=handle=>typeof handle==='string'?[handle]:handle?.ids;
+ const has=handle=>{
+  const ids=idsOf(handle),rules=api.snapshot.rules;
+  return Array.isArray(ids)&&ids.length>0&&ids.every(id=>rules.some(r=>r.id===id));
+ };
+ const inspect=target=>inspection(api,target,evaluate);
+ Object.defineProperties(api,{
+  rules:{get:()=>api.snapshot.rules},
+  canReset:{get:()=>!same(entryState(initial),entryState(capture()))},
+  undoLabel:{get:()=>labels.get(past.at(-1))??null},
+  redoLabel:{get:()=>labels.get(future.at(-1))??null}
+ });
  let batch,notifying=false;
  const guard=()=>{if(notifying)throw new Error('Cannot mutate during notification');idle();};
  const subscribe=(target,listener)=>{
@@ -40,8 +54,9 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    try{send();}catch(error){if(globalThis.reportError)globalThis.reportError(error);else console.error(error);}
   }}finally{notifying=false;}
  };
- const run=(fn,preview)=>{
+ const run=(fn,preview,{name}={})=>{
   guard();
+  if(name!==undefined&&(typeof name!=='string'||!name.trim()||name.length>128))throw new TypeError('Invalid transaction name');
   if(batch||typeof fn!=='function'||fn.constructor?.name==='AsyncFunction')throw new TypeError('Use a synchronous, non-nested callback');
   const before=capture(),undo=past.slice(),redo=future.slice(),last=trace.last;
   batch={original:api.values};let commit=false;
@@ -52,13 +67,14 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    const answer=result();commit=!preview;return answer;
   }finally{
    batch=undefined;past.splice(0,past.length,...undo);future.splice(0,future.length,...redo);
-   if(commit){remember(before);notify();}
+   if(commit){remember(before);if(name&&past.at(-1)===before)labels.set(before,name);notify();}
    else{restore(before);trace.last=last;}
   }
  };
  const toggle=(handle,disabled)=>attempt(d=>{
-  const ids=typeof handle==='string'?[handle]:handle?.ids;
+  const ids=idsOf(handle);
   if(!Array.isArray(ids)||!ids.length)throw new TypeError('Unknown rule handle');
+  if(disabled===undefined)disabled=ids.every(id=>!d.rules.find(r=>r.id===id)?.disabled);
   for(const id of ids){
    const rule=d.rules.find(r=>r.id===id);
    if(!rule)throw new TypeError('Unknown rule handle');
@@ -68,13 +84,24 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
  Object.assign(api,{
   subscribe,observe:(...args)=>({[Symbol.dispose]:subscribe(...args)}),
   clone:()=>from(api.snapshot),
-  transaction:fn=>run(fn,false),preview:fn=>run(fn,true),
+  inspect,has,rulesFor:target=>inspect(target).constraints,
+  variables:paths=>{
+   if(!Array.isArray(paths))throw new TypeError('Provide an array of paths');
+   return paths.map(api.variable);
+  },
+  toggle:handle=>toggle(handle),
+  clear:()=>attempt(d=>{d.rules=[];}),
+  clearHistory:()=>{
+   guard();if(batch)throw new Error('History is unavailable in a transaction');
+   past.length=future.length=0;
+  },
+  transaction:(fn,options)=>run(fn,false,options),preview:fn=>run(fn,true),
   reset:()=>{const before=capture();restore(initial);remember(before);return result();},
   disable:h=>toggle(h,true),enable:h=>toggle(h,false),
   explain:target=>{
    const accepted=api.value(target),e=read(typeof target==='string'?api.variable(target):target);
    const last=trace.last;
-   const index=last?.edits.findIndex(([x])=>x.constant===e.constant&&same(x.terms,e.terms))??-1;
+   const index=last?.edits.findIndex(([x])=>same(x.tree,e.tree)&&x.constant===e.constant&&same(x.terms,e.terms))??-1;
    const requested=index<0?null:last.edits[index][1],limitedBy=[];
    if(requested!==null&&Math.abs(accepted-requested)>1e-6){
     for(const rule of last.draft.rules){
@@ -88,12 +115,14 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    return {requested,accepted,limitedBy};
   }
  });
- for(const key of ['edit','add','remove','replace','resize','addObject','deleteObject','enable','disable','undo','redo','reset']){
+ for(const key of ['edit','add','remove','replace','resize','addObject','deleteObject','enable','disable','toggle','clear','undo','redo','reset']){
   const mutate=api[key];if(!mutate)continue;
   api[key]=(...args)=>{
    guard();
    if(batch&&['undo','redo'].includes(key))throw new Error('History is unavailable in a transaction');
+   const label=key==='undo'?api.undoLabel:key==='redo'?api.redoLabel:null;
    const answer=mutate(...args);
+   if(label)labels.set((key==='undo'?future:past).at(-1),label);
    if(!answer.ok){if(batch)batch.failure??=answer;return answer;}
    if(key!=='edit')trace.last=undefined;
    if(!batch)notify();

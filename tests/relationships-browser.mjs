@@ -20,6 +20,14 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  const beforePalette=await page.evaluate(()=>apiDemo.palette.values);await page.locator('#color-chroma').fill('0.06');await page.fill('#color-hue','70');const edited=await page.evaluate(()=>apiDemo.palette.values);near(edited.brand.hue,70);near(edited.accent.hue,250);near(edited.brand.chroma,.06);near(edited.accent.chroma,.06);
  await page.click('#color-invalid');assert.match(await page.locator('#color-status').textContent(),/domain:/);assert.deepEqual(await page.evaluate(()=>apiDemo.palette.values),edited);
  await page.click('#color-undo');await page.click('#color-undo');assert.deepEqual(await page.evaluate(()=>apiDemo.palette.values),beforePalette);
+ await page.fill('#product-area','200');
+ assert.match(await page.innerText('#product-result'),/20 × 10/);
+ await page.click('#product-toggle');
+ assert.equal(await page.getAttribute('#product-toggle','aria-pressed'),'false');
+ await page.click('#product-undo');
+ assert.equal(await page.getAttribute('#product-toggle','aria-pressed'),'true');
+ await page.click('#product-redo');
+ assert.equal(await page.getAttribute('#product-toggle','aria-pressed'),'false');
  assert.ok(await page.locator('[data-api-method="share"]').count());assert.ok(await page.locator('[data-api-method="distribute"]').count());
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);console.log(`${name}: width/height distribution, atomic replacement, history, affine, reference and mobile passed`);
  }finally{await browser.close();}

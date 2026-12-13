@@ -44,3 +44,12 @@ move.update(12);
 const cloned=createModel.from(createModel({values:{count:3}}).snapshot).clone();
 cloned.subscribe(v=>v.count.toFixed());
 createPalette.from(createPalette({colors:{ink:{lightness:0,chroma:0,hue:0}}}).snapshot).clone().css('ink');
+
+import {nonlinear} from '../model/nonlinear.mjs';
+import {select,prefer,proportional,product,ordered,average} from '../model/index.mjs';
+const areas=createModel({values:{width:2,height:3,area:6},solver:nonlinear()});
+const dims=areas.variables(['width','height']);
+areas.transaction(m=>m.add(equal(m.refs.area,product(dims)),prefer(proportional(dims,[2,3]))),{name:'Aspect'});
+createModel.from(areas.snapshot,{solver:nonlinear()}).inspect('area').constraints.map(r=>r.residual);
+const widths=select([photo,photo],'width');
+layout.add(ordered(widths),equal(average(widths),100));

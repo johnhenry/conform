@@ -68,7 +68,7 @@ console.log(model.value(small.plus(4))); // 16
 
 `variable(path)` always returns a stable owned expression. `layout.variable('photo.right')` is exactly `layout.object('photo').right`; `palette.variable('brand.hue')` is exactly `palette.color('brand').hue`. Geometry object names are identifiers, not CSS selectors. Scalar paths use up to eight nested segments; each starts lowercase and contains letters, digits, or underscores, up to 32 characters. Scalars support 1–128 numeric leaves and 64 rule groups. Variable schemas are fixed; create another scalar model to change its schema. Layout objects retain their add/delete lifecycle.
 
-All expressions provide `plus`, `minus`, `times`, and `dividedBy`; the latter two take numeric constants only. `sum(array)` accepts expressions and numbers. Mixing owners is invalid. `value(expressionOrPath)` reads accepted state. References do not observe mutations of the original input objects.
+All expressions provide `plus`, `minus`, `times`, and `dividedBy`; the latter two take numeric constants in the default affine model. `sum(array)` accepts expressions and numbers. Mixing owners is invalid. `value(expressionOrPath)` reads accepted state. References do not observe mutations of the original input objects.
 
 Scalar and palette models use the same `add`, `remove`, `replace`, `edit`, `beginEdit`, `undo`, and `redo` lifecycle as layout. Scalar gestures accept numbers. Layout-object gestures accept box patches, and palette-color gestures accept channel patches. Scalar `values` is a detached nested object. Scalar `snapshot` is a detached diagnostic record, not yet a public persistence/import contract. Strong edits precede medium and weak preferences, then accepted-value stays. Required rules can prevent an edit from reaching its target; inspect the accepted values.
 
@@ -112,3 +112,23 @@ Each model exposes a frozen reference tree matching its values. Layout and palet
 Nested scalar models fit editable time ranges, budgets and audio automation. In a timeline the end of a clip equals its start plus duration. In a budget, line items must sum to a fixed amount. In an envelope, attack, decay and release can share a duration budget. All three use existing numeric expressions. Choosing a clip order or converting between logarithmic and linear volume needs additional application logic.
 
 See the [shared lifecycle guide](lifecycle.md) for named rules, editing sessions, restore, subscriptions and diagnostics.
+
+## Collections and diagnostics
+
+- `select(items, path)` resolves own properties in input order. Use `model.variables(paths)` for a list of names. Every expression in a relationship belongs to one model.
+- `average`, `weightedSum`, `weightedAverage` and `lerp` produce expressions. Weighted sums accept signed weights. Weighted averages require nonnegative weights with positive total. Linear interpolation permits extrapolation. Use `negated()` for a sign change.
+- `between` is inclusive. `within(a,b,t)` allows a nonnegative absolute difference of at most t. `ordered` accepts a nonnegative minimum gap, default zero. `spaced` fixes a signed gap. `evenlySpaced` shares adjacent differences among 3–17 values. Add `ordered` when the direction matters.
+- `mirror(a,b,center)` fixes the midpoint. `proportional(values,ratios)` requires positive constant ratios and leaves the total free. `total(values,amount)` constrains only the sum. `distribute` combines required bounds and a total with preferred ratios.
+- `prefer(ruleOrGroup, options)` changes the strength to weak by default. Explicit strong or medium works too. The required bounds and total inside a distribution remain required. Groups expand into ordinary rule descriptors and count toward the 64-rule limit. Add a group separately when you want its own handle.
+- `model.rules` returns a detached ordered list. `model.has(handle)` checks every ID. `model.toggle(handle)` enables the entire group if any member is paused, otherwise pauses it. `clear()` removes explicit rules and preserves built-in bounds. `clearHistory()` forgets undo and redo. `canReset` compares the current state with its construction baseline. Named transactions expose `undoLabel` and `redoLabel`, or null for unnamed or unavailable actions.
+- `model.inspect(target)` returns the accepted value and `constraints`. `rulesFor(target)` returns just that list. Both report explicit rules directly sharing a variable, excluding built-in bounds and transitive dependencies. Equality rows are active whenever enabled. Inequalities are active at or beyond their boundary within 1e-6. Disabled rules report null residual and satisfaction. Residual is the absolute error or one-sided violation in the expression's units. Group residuals take the largest error, including preferred ratios. A missed preference need not mean an invalid model. Use `explain` to investigate an individual edit.
+
+## Local nonlinear expressions
+
+The `@johnhenry/conform/nonlinear` adapter is synchronous JavaScript for small scalar models. It is separate from the worker-based geometry lab. Choose it at construction and again when restoring a saved snapshot. Cloning retains the adapter. Layout and palette models remain affine. TypeScript shares the expression interface between backends, so unsupported operations throw at runtime.
+
+The solver linearizes each expression at the current point, solves the affine approximation with the original stays and preference tiers, then repeats for up to 40 steps. It checks convergence and revalidates required relationships at the candidate. Use at most 32 variables with nonlinear expressions, 256 nodes per expression and 32 operation levels. Keep values well scaled. This can cost many affine solves per edit.
+
+For `y = x.squared()`, starting near −2 and editing y to 9 can give −3. Starting near 2 can give 3. At zero a unit secant seeds the positive branch. Minimum and maximum ties take the first branch. Flat regions such as a saturated clamp can prevent inverse edits. Always read accepted values. The algorithm does not guarantee a globally nearest solution or even find every feasible solution.
+
+A negative square root, reversed clamp interval or variable division by zero can produce `domain`. A failed local search returns `unresolved`, which does not prove infeasibility. Change the starting values, bound the desired branch or simplify the equations. Rejected edits retain previous values. For a zero constant divisor the expression constructor throws immediately.

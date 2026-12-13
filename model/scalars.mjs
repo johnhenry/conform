@@ -23,8 +23,9 @@ const number=n=>({constant:n,terms:{}});
  */
 export const createModel=options=>createScalarModel(options);
 // Domain validation runs before any mutation becomes visible, including gesture previews.
-export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject,{saved,gamut,from=createModel.from}={})=>{
- const trace={},owner={},token={},refs=new Map(),past=[],future=[];
+export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolveObject,{saved,gamut,from=createModel.from}={})=>{
+ if(solver!==undefined&&(solver?.kind!=='nonlinear'||typeof solver.solve!=='function'||typeof solver.value!=='function'))throw new TypeError('Invalid solver');
+ const trace={},owner={solver},token={},refs=new Map(),past=[],future=[];
  let state={values:flatten(values),rules:[]},sequence=0,gesture;
  const limits=clone(bounds);
  for(const [path,range]of Object.entries(limits)){
@@ -32,10 +33,11 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
   if(range.min!==undefined)finite(range.min);if(range.max!==undefined)finite(range.max);
   if(range.min!==undefined&&range.max!==undefined&&range.min>range.max)throw new TypeError('Minimum exceeds maximum');
  }
- const check=value=>{const data=read(value);if(data.owner&&data.owner!==owner)throw new TypeError('Reference belongs to another model');for(const path of Object.keys(data.terms))if(!Object.hasOwn(state.values,path))throw new TypeError('Unknown variable');return {constant:data.constant,terms:{...data.terms}};};
+ const check=value=>{const data=read(value);if(data.owner&&data.owner!==owner)throw new TypeError('Reference belongs to another model');for(const path of Object.keys(data.terms))if(!Object.hasOwn(state.values,path))throw new TypeError('Unknown variable');return {constant:data.constant,terms:{...data.terms},...(data.tree?{tree:data.tree}:{})};};
  const variable=path=>{if(typeof path!=='string'||!Object.hasOwn(state.values,path))throw new TypeError('Unknown variable path');if(!refs.has(path))refs.set(path,expression({constant:0,terms:{[path]:1},refs:[{owner,token,id:path}],owner}));return refs.get(path);};
  const serialize=rule=>{const {expressions,total,...rest}=readDescriptor(rule);return {...clone(rest),expressions:expressions.map(e=>check(expression(e))),...(total?{total:check(expression(total))}:{})};};
- const solve=(draft,edit,lock=false)=>{
+ const solve=(draft,edit,lock=false)=>solver?solver.solve(draft,edit,lock,linear):linear(draft,edit,lock);
+ const linear=(draft,edit,lock=false)=>{
   if(draft.rules.length>64)throw new TypeError('Use at most 64 rule groups');
   const rows=[],add=(a,b,operator='==',strength='required',weight=1)=>{rows.push(normalizeRow(combine(a,b),operator,strength,weight));};
   for(const [path,range]of Object.entries(limits)){const e=check(variable(path));if(range.min!==undefined)add(e,number(range.min),'>=');if(range.max!==undefined)add(e,number(range.max),'<=');}
@@ -55,7 +57,7 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
   validate(expand(solved));return {...draft,values:solved};
  };
  const result=extra=>({ok:true,values:expand(state.values),...extra});
- const failure=e=>({ok:false,reason:['conflict','domain'].includes(e.code)?e.code:'invalid',message:e.message,values:expand(state.values)});
+ const failure=e=>({ok:false,reason:['conflict','domain','unresolved'].includes(e.code)?e.code:'invalid',message:e.message,values:expand(state.values)});
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
  const remember=before=>{if(JSON.stringify(before)!==JSON.stringify(state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
  const attempt=(change,edit,record=true)=>{const before=clone(state);try{const draft=clone(state);change(draft);state=solve(draft,edit);if(edit)trace.last={draft,edits:edit};if(record)remember(before);return result();}catch(e){state=before;return failure(e);}};
@@ -83,8 +85,8 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
    if(!tree)tree=freezeTree(expand(Object.fromEntries(Object.keys(state.values).map(path=>[path,variable(path)]))));
    return tree;
   },
-  variable,value:target=>{const e=check(typeof target==='string'?variable(target):target);return e.constant+Object.entries(e.terms).reduce((n,[k,c])=>n+c*state.values[k],0);},
-  get values(){return expand(state.values);},get snapshot(){return {version:1,...(gamut?{kind:'palette',gamut}:{kind:'scalars'}),values:expand(state.values),bounds:clone(limits),rules:clone(state.rules)};},get canUndo(){return !!past.length;},get canRedo(){return !!future.length;},
+  variable,value:target=>{const e=check(typeof target==='string'?variable(target):target);if(e.tree)return solver.value(e,state.values);return e.constant+Object.entries(e.terms).reduce((n,[k,c])=>n+c*state.values[k],0);},
+  get values(){return expand(state.values);},get snapshot(){return {version:1,...(solver?{solver:solver.kind}:{}),...(gamut?{kind:'palette',gamut}:{kind:'scalars'}),values:expand(state.values),bounds:clone(limits),rules:clone(state.rules)};},get canUndo(){return !!past.length;},get canRedo(){return !!future.length;},
   add:(...rules)=>{idle();try{if(!rules.length)throw new TypeError('Provide at least one rule');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>d.rules.push(...added));return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
   remove:handle=>{idle();try{const selected=ids(handle);return attempt(d=>{d.rules=d.rules.filter(r=>!selected.includes(r.id));});}catch(e){return failure(e);}},
   replace:(handle,...rules)=>{idle();try{const selected=ids(handle);if(!rules.length)throw new TypeError('Provide replacement rules');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>{d.rules=[...d.rules.filter(r=>!selected.includes(r.id)),...added];});return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
@@ -99,11 +101,13 @@ export const createScalarModel=({values,bounds={}},validate=()=>{},resolveObject
  state=solve(state,null,!!saved);
  const replay=(draft,edits,e)=>{
   const solved=solve(draft,edits);
+  if(e.tree)return solver.value(e,solved.values);
   return e.constant+Object.entries(e.terms).reduce((v,[path,n])=>v+n*solved.values[path],0);
  };
- return lifecycle(api,{capture:()=>clone(state),restore:s=>{state=clone(s);},past,future,remember,idle,attempt,result,trace,replay,from});
+ return lifecycle(api,{capture:()=>clone(state),restore:s=>{state=clone(s);},past,future,remember,idle,attempt,result,trace,replay,evaluate:e=>e.tree?solver.value(e,state.values):api.value(expression(e)),from:snapshot=>from(snapshot,{solver})});
 };
-createModel.from=saved=>{
+createModel.from=(saved,{solver}={})=>{
  if(saved?.version!==1||saved.kind!=='scalars'||!saved.bounds)throw new TypeError('Invalid scalar snapshot');
- return createScalarModel(saved,undefined,undefined,{saved});
+ if(saved.solver!==solver?.kind)throw new TypeError("Provide the matching solver to restore this snapshot");
+ return createScalarModel({...saved,solver},undefined,undefined,{saved});
 };

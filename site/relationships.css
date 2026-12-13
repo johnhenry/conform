@@ -8,3 +8,13 @@
 .palette-swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}.palette-swatches figure{margin:0;min-width:0}.color-swatch{height:110px;border:1px solid #555}.palette-swatches code{display:block;overflow-wrap:anywhere;font-size:.75rem}@media(max-width:600px){.palette-swatches{grid-template-columns:1fr}}
 
 .clip-track{display:flex;gap:3px;margin:1rem 0}.clip-track strong{min-width:0;text-align:center;padding:1rem 0;background:#214867;color:white;border-radius:5px}.clip-track strong+strong{background:#266e60}
+
+.product-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+#product-preview{display:grid;place-items:center;height:230px;background:var(--panel);border-radius:12px}
+#product-preview div{background:#bcd6ff;border:2px solid var(--blue);border-radius:4px}
+#products label{display:grid;grid-template-columns:80px minmax(0,1fr);align-items:center;margin:12px 0}
+#products input{width:100%;min-width:0}
+#product-toggle[aria-pressed=true]{background:var(--blue);color:white}
+#products .toolbar{display:flex;flex-wrap:wrap;gap:6px}
+#products output{display:block;margin:12px 0}
+@media(max-width:850px){.product-grid{grid-template-columns:minmax(0,1fr)}}

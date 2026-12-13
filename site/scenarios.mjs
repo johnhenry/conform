@@ -1,4 +1,4 @@
-import {createModel,equal,atLeast,sum} from '../model/index.mjs';
+import {createModel,equal,atLeast,total,prefer} from '../model/index.mjs';
 
 export const funds = () => {
   const model = createModel({
@@ -7,9 +7,9 @@ export const funds = () => {
   });
   const { stocks, bonds, cash } = model.refs;
   model.add(
-    equal(sum([stocks, bonds, cash]), 100, { name: "Total budget" }),
+    total([stocks, bonds, cash], 100, { name: "Total budget" }),
     atLeast(cash, 10, { name: 'Cash reserve' }),
-    equal(bonds, 30, { strength: 'weak' })
+    prefer(equal(bonds, 30))
   );
   return model;
 };
@@ -29,7 +29,7 @@ export const envelope = () => {
     values: { attack: 100, hold: 600, release: 300 }
   });
   const { attack, hold, release } = model.refs;
-  model.add(equal(sum([attack, hold, release]), 1000),
+  model.add(total([attack, hold, release], 1000),
     atLeast(attack, 0), atLeast(hold, 0), atLeast(release, 0));
   return model;
 };

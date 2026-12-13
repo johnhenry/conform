@@ -85,7 +85,7 @@ export const referenceGroups = [
         "name": "expression.times",
         "signature": "expression.times(scalar)",
         "description": "Scale an expression; use negative scalars for subtraction.",
-        "arguments": "A finite number, magnitude \u22641000000. Products of variables are nonlinear and unsupported.",
+        "arguments": "Finite scalar by default. Variable factors require nonlinear().",
         "returns": "Returns a new expression; original unchanged. Invalid scalars or arithmetic overflow throw.",
         "example": "const difference = photo.width.plus(caption.width.times(-1));"
       },
@@ -93,7 +93,7 @@ export const referenceGroups = [
         "name": "expression.dividedBy",
         "signature": "expression.dividedBy(scalar)",
         "description": "Divide by a constant, preserving affine semantics.",
-        "arguments": "Finite nonzero scalar; variable division is not affine.",
+        "arguments": "Nonzero scalar by default. Variable divisors require nonlinear().",
         "returns": "New immutable expression; zero or overflow throws.",
         "example": "share([photo.width.dividedBy(2),caption.width]);"
       }
@@ -105,9 +105,9 @@ export const referenceGroups = [
     "items": [
       {
         "name": "createModel",
-        "signature": "createModel({ values, bounds = {} })",
+        "signature": "createModel({ values, bounds = {}, solver? })",
         "description": "Create named numeric variables, including nested paths. Mutations solve synchronously. Rejection preserves values and history; invalid descriptors throw before mutation. Required rules precede strong, medium, weak preferences, then stays.",
-        "arguments": "Nonempty plain numeric object; 1\u2013128 leaves, at most eight path segments. Names start lowercase, contain letters, digits or underscores, max 32 characters. Optional path bounds {min,max}.",
+        "arguments": "Nonempty plain numeric object; 1\u2013128 leaves, at most eight path segments. Names start lowercase, contain letters, digits or underscores, max 32 characters. Optional path bounds {min,max}. Pass nonlinear() explicitly for variable products and other local operations.",
         "returns": "Returns a ScalarModel; invalid initial state throws. Variable schema is fixed for this model.",
         "example": "const model=createModel({values:{spacing:{small:8,large:24}}});"
       },
@@ -333,9 +333,9 @@ export const referenceGroups = [
       },
       {
         "name": "model.transaction",
-        "signature": "model.transaction(fn)",
+        "signature": "model.transaction(fn, { name } = {})",
         "description": "Solve mutations in order. A rejected mutation rolls back the group. Exceptions roll back and propagate.",
-        "arguments": "Synchronous callback receiving the model. No nesting, gestures or history navigation.",
+        "arguments": "Synchronous callback receiving the model. No nesting, gestures or history navigation. Optional name appears in undoLabel and redoLabel.",
         "returns": "One result and at most one undo step.",
         "example": "model.transaction(m => { m.edit(\"x\", 2); m.edit(\"y\", 5); });"
       },
@@ -389,9 +389,9 @@ export const referenceGroups = [
       },
       {
         "name": "createModel.from",
-        "signature": "createModel.from(snapshot)",
+        "signature": "createModel.from(snapshot, { solver } = {})",
         "description": "Restore validated values and rules. Invalid snapshots throw.",
-        "arguments": "Matching factory snapshot including version and rules.",
+        "arguments": "Matching factory snapshot including version and rules. Supply nonlinear() again for a nonlinear snapshot.",
         "returns": "New model with fresh references and empty history.",
         "example": "const copy = createModel.from(saved);"
       },
@@ -556,6 +556,310 @@ export const referenceGroups = [
         "arguments": "Only valid before commit or cancel. Calls after closure throw.",
         "returns": "Returns a model result. commit and cancel return accepted values.",
         "example": "gesture.cancel();"
+      }
+    ]
+  },
+  {
+    "title": "Collections and relationships",
+    "scope": "@johnhenry/conform",
+    "items": [
+      {
+        "name": "expression.negated",
+        "signature": "expression.negated()",
+        "description": "Reverse the sign without changing the original.",
+        "arguments": "None.",
+        "returns": "Expression.",
+        "example": "offset.negated()"
+      },
+      {
+        "name": "select",
+        "signature": "select(items, path)",
+        "description": "Read one own property from every item. Missing segments throw.",
+        "arguments": "Nonempty list and dot-separated path.",
+        "returns": "Array in original order.",
+        "example": "select(items, 'style.opacity')"
+      },
+      {
+        "name": "average",
+        "signature": "average(values)",
+        "description": "Compute the arithmetic mean.",
+        "arguments": "Nonempty list of numbers or expressions.",
+        "returns": "Expression.",
+        "example": "average([left,right])"
+      },
+      {
+        "name": "weightedSum",
+        "signature": "weightedSum(values, weights)",
+        "description": "Sum scaled values without normalizing.",
+        "arguments": "One finite signed weight per value.",
+        "returns": "Expression.",
+        "example": "weightedSum([x,y],[2,-1])"
+      },
+      {
+        "name": "weightedAverage",
+        "signature": "weightedAverage(values, weights)",
+        "description": "Divide a weighted sum by the weight total.",
+        "arguments": "Nonnegative weights with positive sum.",
+        "returns": "Expression.",
+        "example": "weightedAverage([x,y],[1,3])"
+      },
+      {
+        "name": "lerp",
+        "signature": "lerp(a, b, t)",
+        "description": "Interpolate from a to b. Values outside 0\u20131 extrapolate.",
+        "arguments": "Two operands and a constant fraction.",
+        "returns": "Expression.",
+        "example": "lerp(start,end,0.75)"
+      },
+      {
+        "name": "product",
+        "signature": "product(values)",
+        "description": "Multiply all factors. Multiple variable factors require nonlinear().",
+        "arguments": "Nonempty array of constants or owned expressions.",
+        "returns": "Expression.",
+        "example": "product([width,2,3])"
+      },
+      {
+        "name": "between",
+        "signature": "between(value, lo, hi, options?)",
+        "description": "Apply inclusive lower and upper bounds.",
+        "arguments": "Three operands and optional rule preferences.",
+        "returns": "Pair of inequalities.",
+        "example": "between(volume,0,100)"
+      },
+      {
+        "name": "within",
+        "signature": "within(a, b, tolerance, options?)",
+        "description": "Keep the absolute difference within tolerance.",
+        "arguments": "Two operands and a nonnegative constant tolerance.",
+        "returns": "Pair of inequalities.",
+        "example": "within(start,cue,0.2)"
+      },
+      {
+        "name": "ordered",
+        "signature": "ordered(values, { gap = 0, ...options } = {})",
+        "description": "Require successive values to increase by at least gap.",
+        "arguments": "At least two values and a nonnegative minimum gap.",
+        "returns": "Adjacent inequalities.",
+        "example": "ordered(markers,{gap:2})"
+      },
+      {
+        "name": "spaced",
+        "signature": "spaced(values, gap, options?)",
+        "description": "Set every consecutive difference to gap.",
+        "arguments": "At least two values and a signed gap expression or number.",
+        "returns": "Adjacent equalities.",
+        "example": "spaced(markers,10)"
+      },
+      {
+        "name": "evenlySpaced",
+        "signature": "evenlySpaced(values, options?)",
+        "description": "Share consecutive differences. Add ordered for minimum separation.",
+        "arguments": "3\u201317 values with distinct gap expressions.",
+        "returns": "A share descriptor.",
+        "example": "evenlySpaced([start,mid,end])"
+      },
+      {
+        "name": "proportional",
+        "signature": "proportional(values, ratios, options?)",
+        "description": "Maintain relative sizes without fixing a total.",
+        "arguments": "At least two values and one positive constant per value.",
+        "returns": "Adjacent equalities.",
+        "example": "proportional([a,b],[1,3])"
+      },
+      {
+        "name": "total",
+        "signature": "total(values, amount, options?)",
+        "description": "Require the sum to equal an amount.",
+        "arguments": "Nonempty list and target number or expression.",
+        "returns": "Equality descriptor.",
+        "example": "total(parts,100)"
+      },
+      {
+        "name": "mirror",
+        "signature": "mirror(a, b, center, options?)",
+        "description": "Place two values symmetrically around a center.",
+        "arguments": "Two operands and a numeric or variable center.",
+        "returns": "Equality descriptor.",
+        "example": "mirror(left,right,center)"
+      },
+      {
+        "name": "prefer",
+        "signature": "prefer(rule, options?)",
+        "description": "Make a rule or group soft. Distribution still enforces total and bounds.",
+        "arguments": "Optional name, weight and strength. Defaults to weak. Required is rejected.",
+        "returns": "New descriptor or flat group.",
+        "example": "prefer(ordered(markers))"
+      }
+    ]
+  },
+  {
+    "title": "Inspection and management",
+    "scope": "@johnhenry/conform",
+    "items": [
+      {
+        "name": "model.variables",
+        "signature": "model.variables(paths)",
+        "description": "Resolve several property references in order.",
+        "arguments": "Array of path strings.",
+        "returns": "Expression array.",
+        "example": "model.variables(['start','end'])"
+      },
+      {
+        "name": "model.inspect",
+        "signature": "model.inspect(target)",
+        "description": "Read the value and direct rule diagnostics. Disabled rules have null residuals.",
+        "arguments": "Path or owned expression.",
+        "returns": "Value and constraints with residual, satisfied and active flags.",
+        "example": "model.inspect('duration')"
+      },
+      {
+        "name": "model.rulesFor",
+        "signature": "model.rulesFor(target)",
+        "description": "Find directly referenced rules, including suspended rules.",
+        "arguments": "Path or expression.",
+        "returns": "Detached diagnostics array.",
+        "example": "model.rulesFor('duration')"
+      },
+      {
+        "name": "model.rules",
+        "signature": "model.rules",
+        "description": "Read all explicit rule descriptors in order.",
+        "arguments": "Getter.",
+        "returns": "Detached stored rules.",
+        "example": "model.rules.map(r=>r.id)"
+      },
+      {
+        "name": "model.has",
+        "signature": "model.has(handle)",
+        "description": "Check that every ID is present, including disabled rules.",
+        "arguments": "Rule ID or handle.",
+        "returns": "Boolean.",
+        "example": "model.has(handle)"
+      },
+      {
+        "name": "model.toggle",
+        "signature": "model.toggle(handle)",
+        "description": "Disable an enabled group or enable a partially or fully suspended group.",
+        "arguments": "Rule ID or handle.",
+        "returns": "Atomic mutation result.",
+        "example": "model.toggle(handle)"
+      },
+      {
+        "name": "model.clear",
+        "signature": "model.clear()",
+        "description": "Remove all explicit rules in one undo step. Built-in bounds remain.",
+        "arguments": "None.",
+        "returns": "Mutation result.",
+        "example": "model.clear()"
+      },
+      {
+        "name": "model.clearHistory",
+        "signature": "model.clearHistory()",
+        "description": "Forget undo and redo entries while retaining current state and reset baseline.",
+        "arguments": "None. Outside gestures and batches.",
+        "returns": "undefined.",
+        "example": "model.clearHistory()"
+      },
+      {
+        "name": "model.canReset",
+        "signature": "model.canReset",
+        "description": "Compare values, rules and policies with creation state.",
+        "arguments": "Getter.",
+        "returns": "Boolean.",
+        "example": "model.canReset"
+      },
+      {
+        "name": "model.undoLabel",
+        "signature": "model.undoLabel",
+        "description": "Read the next undo action name.",
+        "arguments": "Getter.",
+        "returns": "String or null when unnamed or unavailable.",
+        "example": "model.undoLabel"
+      },
+      {
+        "name": "model.redoLabel",
+        "signature": "model.redoLabel",
+        "description": "Read the next redo action name.",
+        "arguments": "Getter.",
+        "returns": "String or null when unnamed or unavailable.",
+        "example": "model.redoLabel"
+      }
+    ]
+  },
+  {
+    "title": "Local nonlinear expressions",
+    "scope": "@johnhenry/conform",
+    "items": [
+      {
+        "name": "expression.squared",
+        "signature": "expression.squared()",
+        "description": "Multiply the expression by itself.",
+        "arguments": "No arguments. Requires nonlinear().",
+        "returns": "Expression.",
+        "example": "x.squared()"
+      },
+      {
+        "name": "expression.sqrt",
+        "signature": "expression.sqrt()",
+        "description": "Compute the nonnegative square root. Negative inputs cause domain failure.",
+        "arguments": "No arguments. Requires nonlinear().",
+        "returns": "Expression.",
+        "example": "area.sqrt()"
+      },
+      {
+        "name": "expression.abs",
+        "signature": "expression.abs()",
+        "description": "Compute absolute magnitude using the current sign branch.",
+        "arguments": "No arguments. Requires nonlinear().",
+        "returns": "Expression.",
+        "example": "offset.abs()"
+      },
+      {
+        "name": "min",
+        "signature": "min(values)",
+        "description": "Use the smallest current value. Ties use the first branch.",
+        "arguments": "Nonempty operands including a nonlinear model expression.",
+        "returns": "Expression.",
+        "example": "min([a,b])"
+      },
+      {
+        "name": "max",
+        "signature": "max(values)",
+        "description": "Use the largest current value. Ties use the first branch.",
+        "arguments": "Nonempty operands including a nonlinear model expression.",
+        "returns": "Expression.",
+        "example": "max([a,b])"
+      },
+      {
+        "name": "clamp",
+        "signature": "clamp(x, lo, hi)",
+        "description": "Limit a value to an inclusive interval. Reversed bounds cause domain failure.",
+        "arguments": "Three operands including a nonlinear model expression.",
+        "returns": "Expression.",
+        "example": "clamp(volume,0,100)"
+      },
+      {
+        "name": "hypot",
+        "signature": "hypot(values)",
+        "description": "Compute the Euclidean norm.",
+        "arguments": "Nonempty operands including a nonlinear model expression.",
+        "returns": "Expression.",
+        "example": "hypot([x,y])"
+      }
+    ]
+  },
+  {
+    "title": "Optional local solver",
+    "scope": "@johnhenry/conform/nonlinear",
+    "items": [
+      {
+        "name": "nonlinear",
+        "signature": "nonlinear()",
+        "description": "Use up to 40 local linearizations on at most 32 scalar variables. Initial values affect the selected branch. No global optimum guarantee.",
+        "arguments": "No arguments. Supply to createModel or createModel.from.",
+        "returns": "Solver adapter. Failed searches report unresolved or domain and retain state.",
+        "example": "createModel({values:{x:2,y:4},solver:nonlinear()})"
       }
     ]
   },

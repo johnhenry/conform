@@ -61,7 +61,7 @@ branch.edit(branch.refs.duration, 8);
 branch.reset(); // back to the cloned starting point
 ```
 
-Use `createLayout.from` for version 2 layouts or `createPalette.from` for version 1 palettes. Numeric snapshots use version 1 and kind `scalars`. Save committed snapshots only. Restore validates rules and required feasibility and can throw. Keep an application schema version and handle unreadable data. Handles identify rule IDs within a model. Reacquire references after restore. Subscriptions, original object identity, gesture state and history stay local. Reset is undoable and restores the construction state, including imported rules when constructed from a snapshot.
+Use `createLayout.from` for version 2 layouts or `createPalette.from` for version 1 palettes. Nonlinear scalar snapshots require `createModel.from(saved, { solver: nonlinear() })`. Numeric snapshots use version 1 and kind `scalars`. Save committed snapshots only. Restore validates rules and required feasibility and can throw. Keep an application schema version and handle unreadable data. Handles identify rule IDs within a model. Reacquire references after restore. Subscriptions, original object identity, gesture state and history stay local. Reset is undoable and restores the construction state, including imported rules when constructed from a snapshot.
 
 ## Connect a view
 

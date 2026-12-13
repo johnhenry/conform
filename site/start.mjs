@@ -26,7 +26,7 @@ for(const key of Object.keys(temperature.refs)){
  field.onblur=()=>{field.value=round(temperature.values[key]);render(temperature.values);};
 }
 
-const code=name=>"import { createModel, equal, atLeast, sum } from '@johnhenry/conform';\n\n"+
+const code=name=>"import { createModel, equal, atLeast, total, prefer } from '@johnhenry/conform';\n\n"+
  source.split('export const '+name+' = () => {')[1].split('  return model;')[0].trim().replaceAll('\n  ','\n');
 const controls=(name,root,maxima,unit)=>{
  const model=examples[name]();

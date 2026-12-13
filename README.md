@@ -46,7 +46,67 @@ console.log(model.explain(celsius));
 | `width.times(2)` | Double the width |
 | `width.dividedBy(2)` | Half the width |
 
-Addition and subtraction accept constants or expressions. Multiplication and division require numeric constants, and division by zero throws. These methods create new expressions. JavaScript arithmetic operators do not build constraints.
+Addition and subtraction accept constants or expressions. By default, multiplication and division take numeric constants. A zero constant divisor throws. For variable factors or divisors, choose the [optional local solver](#multiply-two-editable-values). These methods create new expressions. JavaScript arithmetic operators do not build constraints.
+
+## Describe a group
+
+```js
+import {
+  createModel, equal, ordered, evenlySpaced, prefer, between
+} from '@johnhenry/conform';
+
+const track = createModel({ values: { start: 0, cue: 15, end: 30 } });
+const markers = track.variables(['start', 'cue', 'end']);
+const { start, end } = track.refs;
+const rules = track.add(
+  equal(start, 0),
+  between(end, 10, 120),
+  ordered(markers, { gap: 2 }),
+  prefer(evenlySpaced(markers), { name: 'Center cue' })
+);
+if (!rules.ok) throw new Error(rules.message);
+track.transaction(m => m.edit(end, 60), { name: 'Extend track' });
+console.log(track.values); // { start: 0, cue: 30, end: 60 }
+console.log(track.inspect('cue'), track.undoLabel);
+```
+
+| Intent | Expression or rule |
+| --- | --- |
+| Project nested references | `select(items, 'style.opacity')` |
+| Reverse a sign or interpolate | `offset.negated()`, `lerp(start, end, 0.25)` |
+| Aggregate | `average(values)`, `weightedSum(values, weights)`, `weightedAverage(values, weights)` |
+| Allow a tolerance | `within(playhead, cue, 0.5)` |
+| Set a fixed gap or reflect about a point | `spaced(markers, 5)`, `mirror(left, right, center)` |
+| Maintain relative sizes | `proportional([width, height], [16, 9])` |
+| Fix a sum independently of ratios | `total(parts, 100)` |
+
+These helpers compose with the same rule handles and history across layouts, palettes and scalar models. [Collection semantics and diagnostics](docs/model.md#collections-and-diagnostics)
+
+## Multiply two editable values
+
+`product([width, 2, 3])` is affine. When both dimensions are editable, select the optional solver explicitly. [Try the rectangle demo](https://johnhenry.github.io/conform/api.html#products).
+
+```js
+import { createModel, equal, product, proportional } from '@johnhenry/conform';
+import { nonlinear } from '@johnhenry/conform/nonlinear';
+
+const rectangle = createModel({
+  values: { width: 12, height: 6, area: 72 },
+  solver: nonlinear()
+});
+const { width, height, area } = rectangle.refs;
+rectangle.add(
+  equal(area, product([width, height])),
+  proportional([width, height], [2, 1])
+);
+const result = rectangle.edit(area, 200);
+if (result.ok) console.log(result.values); // width 20, height 10, area 200
+else console.warn(result.reason, result.message);
+
+const restored = createModel.from(rectangle.snapshot, { solver: nonlinear() });
+```
+
+The experimental scalar solver also supports `x.times(y)`, `x.dividedBy(y)`, `x.squared()`, `x.sqrt()`, `x.abs()`, `min(values)`, `max(values)`, `clamp(x, lo, hi)` and `hypot(values)`. It follows a local branch, so the starting values matter. An accepted edit can fall short of its target. A failed search preserves the last accepted state. [Limits and failure modes](docs/model.md#local-nonlinear-expressions)
 
 ## Manage edits
 
@@ -97,7 +157,7 @@ To render a box, read its `x`, `y`, `width`, and `height` from `layout.values`. 
 | Divide a budget with preferred proportions | `distribute([photo.width, caption.width], { total: 600, min: 80, ratio: [2, 1] })` |
 | Build a sum | `equal(sum([photo.width, caption.width, 24]), 600)` |
 
-These are independent alternatives. Import the functions you use from `@johnhenry/conform`. Expressions support `plus` and `minus` with numbers or expressions, and `times` and `dividedBy` with numeric constants. References must belong to the same model.
+These are independent alternatives. Import the functions you use from `@johnhenry/conform`. Affine expressions support `plus` and `minus` with numbers or expressions, and `times` and `dividedBy` with numeric constants. References must belong to the same model.
 
 Required rules and bounds must hold. For preferences, pass a final options object such as `{ strength: 'weak', weight: 2 }`. Strong preferences precede medium, then weak. Edits are strong preferences, so always read the accepted values. Distribution requires the sum and bounds while treating the ratio as a preference. Equally good solutions can move different objects.
 

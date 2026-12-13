@@ -6,11 +6,11 @@ One local run on Apple M4, macOS arm64, Node 22.12.0, milliseconds per operation
 
 | Variables | Build and add rules p50 / p95 | Repeated edit p50 / p95 |
 | --- | --- | --- |
-| 2 | 0.188 / 0.464 | 0.067 / 0.159 |
-| 16 | 2.042 / 2.493 | 0.669 / 1.018 |
-| 64 | 33.839 / 47.092 | 9.745 / 22.364 |
+| 2 | 0.406 / 0.931 | 0.079 / 0.222 |
+| 16 | 2.197 / 2.739 | 0.675 / 1.035 |
+| 64 | 34.753 / 47.770 | 9.580 / 22.165 |
 
-The full minified ESM entry including Kiwi measured 40,040 bytes or 14,152 bytes gzip with the benchmark's esbuild configuration. Recipes, optional engines and UI assets are separate.
+The full minified ESM entry including Kiwi measured 46,035 bytes or 16,447 bytes gzip with the benchmark's esbuild configuration. These measurements cover affine edits only. Recipes, the optional nonlinear adapter, other engines and UI assets are separate.
 
 At 60 Hz a frame lasts about 16.7 ms. The 64-variable p95 exceeded that before rendering. Graph structure matters. Coalesce pointer events, keep models small and measure on target devices. Try [workspace replay](https://johnhenry.github.io/conform/workspace.html#comparison) for worker and DOM costs. These are synthetic measurements. They establish no advantage over handwritten arithmetic.
 

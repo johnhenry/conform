@@ -26,6 +26,10 @@
       "types": "./extensions/physics.d.mts",
       "import": "./extensions/physics.mjs"
     },
+    "./nonlinear": {
+      "types": "./model/nonlinear.d.mts",
+      "import": "./model/nonlinear.mjs"
+    },
     "./model": {
       "types": "./model/index.d.mts",
       "import": "./model/index.mjs"

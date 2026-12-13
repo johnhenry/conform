@@ -1,3 +1,4 @@
+import './products.mjs';
 import {complementary} from '../model/recipes.mjs';
 import {createLayout,createModel,createPalette,distribute,share,equal,sum,atLeast} from '../model/index.mjs';
 const $=selector=>document.querySelector(selector);

@@ -35,7 +35,7 @@ try{
  };
  globalThis.runInstalled=async family=>{using runner=family==='diagram'?createDiagramRunner():family==='physics'?createPhysicsRunner():createGeometryRunner();return await runner.run(models[family],{revision:7,timeoutMs:30000});};
  `);
- await run('npm',['install','--ignore-scripts',...(process.env.GSS_PACKAGE_ONLINE==='1'?[]:['--offline']),'--no-audit','--no-fund'],{cwd:temp,maxBuffer:4*1024*1024});
+ await run('npm',['install','--ignore-scripts',...(process.env.GSS_PACKAGE_ONLINE==='1'?[]:['--prefer-offline']),'--no-audit','--no-fund'],{cwd:temp,maxBuffer:4*1024*1024});
  await run(process.execPath,[path.join(temp,'node_modules/vite/bin/vite.js'),'build'],{cwd:temp,maxBuffer:4*1024*1024});
  const {preview}=await import(pathToFileURL(path.join(temp,'node_modules/vite/dist/node/index.js')));
  server=await preview({root:temp,configFile:path.join(temp,'vite.config.mjs'),preview:{host:'127.0.0.1',port:0,strictPort:false,headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self'"}}});

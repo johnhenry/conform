@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conform · Property model API</title><link rel="stylesheet" href="./relationships.css"><link rel="stylesheet" href="./demo.css"></head><body data-demo-page="api"><!-- demo-shell:header --><main id="demo-main" tabindex="-1">
-<section class="hero"><div><p class="eyebrow">REFERENCES · EQUALITY · BUDGETS</p><h1>Properties first.<br>Fewer special cases.</h1><p class="lead">A property is an affine expression. Share values, distribute a total, or write an equation. One model owns the geometry; CSS owns its presentation.</p><div class="actions"><a class="button primary" href="./workspace.html">Open the workspace</a><a class="button" href="#reference">Method reference</a></div></div><pre class="hero-code"><code>import { createLayout, share, equal } from "@johnhenry/conform";
+<section class="hero"><div><p class="eyebrow">REFERENCES · EQUALITY · BUDGETS</p><h1>Properties first.<br>Fewer special cases.</h1><p class="lead">Properties support affine arithmetic by default. Share values, distribute a total, or write an equation. One model owns the geometry; CSS owns its presentation.</p><div class="actions"><a class="button primary" href="./workspace.html">Open the workspace</a><a class="button" href="#reference">Method reference</a></div></div><pre class="hero-code"><code>import { createLayout, share, equal } from "@johnhenry/conform";
 
 const layout = createLayout({
   bounds: { width: 760, height: 420 },
@@ -81,4 +81,39 @@ palette.add(
 palette.edit(brand, {hue:70, chroma:.08});
 // palette.variable("brand.hue") is the same reference.
 swatch.style.background = palette.css("accent");</code></pre><p>Default <code>gamut: "srgb"</code> rejects a candidate outside sRGB and retains the accepted state. It does not search for another in-gamut solution. <code>gamut: "css"</code> allows browser gamut mapping; displayed colors may differ from solved relationships. No clipping or contrast optimization is performed by this model.</p><p>Use CSS relative colors for one-way derivation. Use this model when several editable colors must satisfy persistent relationships and recover atomically from rejected changes.</p></section>
+<section id="products">
+<h2>Edit a rectangle by area</h2>
+<p>Try 200 square units. With the 2∶1 ratio locked, the sides become 20 and 10. Release the ratio and change either side independently. The product rule stays active.</p>
+<div class="product-grid">
+<div>
+<div id="product-preview"><div></div></div>
+<label>Width <input id="product-width" type="range" min="1" max="30" step="any"></label>
+<label>Height <input id="product-height" type="range" min="1" max="30" step="any"></label>
+<label>Area <input id="product-area" type="number" step="any" min="1" max="900"></label>
+<div class="toolbar"><button id="product-toggle" aria-pressed="true">Lock 2∶1 ratio</button><button id="product-undo">Undo</button><button id="product-redo">Redo</button></div>
+<output id="product-result" role="status"></output>
+</div>
+<div><pre><code>import { createModel, equal, product, proportional }
+  from '@johnhenry/conform';
+import { nonlinear } from '@johnhenry/conform/nonlinear';
+
+const rectangle = createModel({
+  values: { width: 12, height: 6, area: 72 },
+  bounds: {
+    width: { min: 1, max: 30 },
+    height: { min: 1, max: 30 }
+  },
+  solver: nonlinear()
+});
+const { width, height, area } = rectangle.refs;
+rectangle.add(equal(area, product([width, height]),
+  { name: 'Area' }));
+const ratio = rectangle.add(
+  proportional([width, height], [2, 1], { name: 'Ratio' })
+);
+rectangle.edit(area, 200);
+rectangle.inspect(width);
+rectangle.toggle(ratio.handle);</code></pre>
+<p>This optional solver uses the current values as its starting point. A local search can miss another solution. Domain errors and unresolved searches leave the previous rectangle intact.</p></div>
+</div></section>
 <!-- api-reference --></main><script type="module" src="./api.mjs"></script><!-- demo-shell:footer --></body></html>
