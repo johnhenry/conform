@@ -1,6 +1,6 @@
 # TypeScript guide
 
-Follow [local installation](packaging.md) to install the package from a checkout. All eight public imports include ESM declarations. Use TypeScript 5.4 or newer for `NoInfer`. The repository tests TypeScript 5.9 with strict checking, NodeNext resolution and an ES2022 target. In a bundled application, use your bundler's ESM resolution. No separate types package is needed.
+Follow [local installation](packaging.md) to install the package from a checkout. Every entry point in the package `exports` map includes ESM declarations. Use TypeScript 5.4 or newer for `NoInfer`. The repository tests TypeScript 5.9 with strict checking, NodeNext resolution and an ES2022 target. In a bundled application, use your bundler's ESM resolution. No separate types package is needed.
 
 The [API reference](https://johnhenry.github.io/constrain/api.html) shows overloads, optional settings and return types. Expand a method and select a type name to inspect its definition. Each example here is a separate module.
 

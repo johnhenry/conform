@@ -1,6 +1,6 @@
 // Maps the shared history fixtures onto Window Algebra's manager: a cell is the x offset of a floating window.
 // Window Algebra is not a dependency of this repository. Point WINDOW_ALGEBRA at a checkout (its `src/index.mjs`) to run this adapter:
-//   WINDOW_ALGEBRA=~/Projects/@johnhenry/window-algebra node tooling/history-fixtures/run.mjs --compare
+//   WINDOW_ALGEBRA=/path/to/window-algebra node tooling/history-fixtures/run.mjs --compare
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
