@@ -15,7 +15,7 @@ const group=layout.add(equalWidth([photo,caption]),rightOf(caption,photo, {gap:2
 if(group.ok) layout.replace(group.handle,centerOn(photo,caption));
 ```
 
-Recipes return ordinary rule descriptors (required by default); they do not solve, mutate, render, or maintain state. Resolve names and original registered objects with `layout.object(nameOrOriginal)` first. Passing raw numeric boxes is rejected. Foreign owners and stale references retain the core’s validation behavior.
+Recipes return ordinary rule descriptors (required by default); they do not solve, mutate, render, or maintain state. Resolve names and original registered objects with `layout.object(nameOrOriginal)` first. Passing raw numeric rectangles is rejected. Foreign owners and stale references retain the core’s validation behavior.
 
 | Recipe | Primitive meaning |
 | --- | --- |

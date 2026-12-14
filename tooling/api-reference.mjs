@@ -361,7 +361,7 @@ export const referenceGroups = [
         "name": "model.simulate",
         "signature": "model.simulate(fn)",
         "description": "Run the callback that transaction accepts, then always roll back. Values, rules, handles, history, diagnostics and notifications are never committed, including on rejection or throw. External side effects still occur.",
-        "arguments": "Synchronous callback receiving the model. Nesting, async functions, promise returns, gestures and history navigation throw TypeError or Error.",
+        "arguments": "Synchronous callback receiving the model. Nesting, async functions, promise returns, gestures and history navigation throw TypeError or Error. The model argument stops working once simulate returns.",
         "returns": "The candidate result or failure transaction would return from the same state. Exceptions propagate.",
         "example": "const trial = model.simulate(m => m.edit(\"x\", 2));"
       },

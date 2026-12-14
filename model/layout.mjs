@@ -98,7 +98,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
    return v+n*(id==='$root'?{x:0,y:0,width:solved.width,height:solved.height}:solved.nodes.find(node=>node.id===id))[key];
   },0);
  };
- return lifecycle(api,{counter:{read:()=>sequence,write:n=>{sequence=n;}},capture,restore,past,future,remember,idle,attempt,result,trace,replay,evaluate:e=>api.value(expression({...e,refs:[]})),from:createLayout.from});
+ return lifecycle(api,{capture,restore,past,future,remember,idle,attempt,result,trace,replay,evaluate:e=>api.value(expression({...e,refs:[]})),from:createLayout.from});
 };
 /** Restore the wire format used by the workspace worker; public code uses createLayout.
  * @example const layout=fromSnapshot(snapshot);

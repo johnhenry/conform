@@ -4,10 +4,9 @@ name: Publish to npm
 # package.json's version isn't on npm yet (otherwise a clean no-op), then tags
 # v<version> and creates a GitHub Release. See johnhenry/workflows' README.
 #
-# The first run after the package is set up on npm fails with ENEEDAUTH/E404
-# until the owner creates the package and its trusted publisher (see
-# AGENTS.md, "First release checklist"). That failure is expected and harmless:
-# nothing is published and the next push retries.
+# The job is skipped until the repository variable NPM_PUBLISH_READY is
+# 'true', so main stays green before the package exists on npm. The owner sets
+# it after the first-release steps in AGENTS.md.
 on:
   push:
     branches: [main]
@@ -19,6 +18,7 @@ concurrency:
 
 jobs:
   publish:
+    if: vars.NPM_PUBLISH_READY == 'true'
     permissions:
       contents: write # tag + GitHub Release by-product of npm-publish.yml
       id-token: write # npm provenance
@@ -33,9 +33,13 @@ jobs:
       # rustup/cargo, so the gate installs the wasm target and a pinned
       # wasm-bindgen itself (same version as ci.yml and pages.yml; keep the
       # three in step with extensions/rust/Cargo.lock).
-      # It then runs the same checks as the Verify workflow, so a red browser
-      # or packed-consumer run blocks the publish. Publishing itself (`npm view`
-      # guard, --provenance --access public) is done by the reusable workflow.
+      # The gate is a subset of the Verify workflow: it skips `cargo fmt` and
+      # `cargo clippy`, the `CONSTRAIN_TEST_PRODUCTION=1` second browser pass,
+      # the THIRD_PARTY_NOTICES drift check, `cargo audit` and `npm audit`, and
+      # the workflow-lint job. Those run on every push and PR in Verify; a red
+      # browser or packed-consumer run here still blocks the publish. Publishing
+      # itself (`npm view` guard, --provenance --access public) is done by the
+      # reusable workflow.
       gate-commands: |
         rustup target add wasm32-unknown-unknown
         name=wasm-bindgen-0.2.126-x86_64-unknown-linux-musl

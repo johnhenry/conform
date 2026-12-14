@@ -101,10 +101,40 @@ for(const [kind,make,pa,pb] of kinds){
    assert.equal(m.has(handle),true);
   }
   assert.deepEqual(seen,[]);assert.deepEqual(whole,[]);
-  // The next real rule ID is the one an untouched model would hand out.
-  const next=m.add(atLeast(y,50)),control=make();control.add(atMost(control.variable(pa),50,{name:'Cap'}));control.edit(control.variable(pa),90);
-  assert.ok(next.ok);assert.deepEqual(next.handle,control.add(atLeast(control.variable(pb),50)).handle);
   stop();watch[Symbol.dispose]();
+ });
+ test(`${kind}: a handle from a rolled-back callback stays invalid forever`,()=>{
+  const m=make(),x=m.variable(pa),y=m.variable(pb);
+  const {handle:keep}=m.add(atMost(x,50,{name:'Cap'}));
+  let stale;
+  m.simulate(a=>{stale=a.add(atLeast(y,50)).handle;});
+  let failed;
+  m.transaction(a=>{failed=a.add(atLeast(y,50)).handle;a.add(equal(x,1),equal(x,2));});
+  for(const h of [stale,failed]){
+   assert.ok(h);
+   const later=[m.add(atLeast(y,40)).handle,m.add(atLeast(y,41)).handle];
+   assert.equal(m.has(h),false);
+   const rules=m.rules.length,snapshot=m.snapshot;
+   assert.equal(m.remove(h).ok,false);assert.deepEqual(m.snapshot,snapshot);assert.equal(m.rules.length,rules);
+   for(const other of [keep,...later])assert.equal(m.has(other),true);
+   assert.ok(later.every(l=>l.ids.every(id=>!h.ids.includes(id))));
+  }
+ });
+ for(const [label,run] of [['simulate',(m,fn)=>m.simulate(fn)],['transaction',(m,fn)=>m.transaction(fn)]])test(`${kind}: ${label} invalidates the model handed to the callback once it returns`,async()=>{
+  const m=make(),x=m.variable(pa),before=m.snapshot;
+  let late,deferred;
+  assert.throws(()=>run(m,a=>{late=a;return Promise.resolve().then(()=>a.edit(x,33)).catch(error=>{deferred=error;});}),/synchronous/);
+  await new Promise(r=>setTimeout(r,5));
+  assert.ok(deferred instanceof TypeError);
+  assert.deepEqual(m.snapshot,before);
+  assert.throws(()=>late.edit(x,33),/after .* returned|no longer/);
+  assert.throws(()=>late.values,TypeError);
+  assert.deepEqual(m.snapshot,before);
+  // A synchronous callback that leaks its argument cannot use it later either.
+  let leaked;run(m,a=>{leaked=a;});
+  assert.throws(()=>leaked.add(atLeast(x,0)),TypeError);assert.deepEqual(m.snapshot,before);
+  // The real model still works.
+  assert.ok(m.edit(x,m.value(x)).ok);
  });
  test(`${kind}: simulate rejects nested, asynchronous and re-entrant callbacks`,()=>{
   const m=make(),x=m.variable(pa),before=m.snapshot;

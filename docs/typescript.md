@@ -57,7 +57,7 @@ if (added.ok) {
 
 `equalWidth` constructs a rule. `add` returns an outcome with a handle on success. `edit` takes a patch for an object or a number for a property. `container.width` is a valid path. The canvas is available as `layout.container`. Gestures follow the same distinction and close with commit or cancel.
 
-Use `satisfies` to keep literal names. A mutable layout's initial type cannot track membership changes made later through `addObject`, deletion or undo. For dynamic collections choose `createLayout<string>(...)` or supply a `Record<string, Box>`. Re-read refs and check for missing members after mutations. Runtime validation checks model ownership and stale references.
+Use `satisfies` to keep literal names. A mutable layout's initial type cannot track membership changes made later through `addObject`, deletion or undo. For dynamic collections choose `createLayout<string>(...)` or supply a `Record<string, Rect>`. Re-read refs and check for missing members after mutations. Runtime validation checks model ownership and stale references.
 
 ## Infer color channels
 

@@ -16,7 +16,7 @@ export const importRules=(api,rules,serialize,descriptor)=>{
 /** Share history, notification and diagnostic semantics across model domains.
  * @example model.transaction(m=>{m.edit('a',10);m.edit('b',20);});
  */
-export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,result,from,trace,replay,evaluate,counter})=>{
+export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,result,from,trace,replay,evaluate})=>{
  const initial=capture(),listeners=new Set(),labels=new WeakMap();
  const entryState=entry=>entry.state??entry;
  const idsOf=handle=>typeof handle==='string'?[handle]:handle?.ids;
@@ -58,17 +58,24 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   guard();
   if(name!==undefined&&(typeof name!=='string'||!name.trim()||name.length>128))throw new TypeError('Invalid transaction name');
   if(batch||typeof fn!=='function'||fn.constructor?.name==='AsyncFunction')throw new TypeError('Use a synchronous, non-nested callback');
-  const before=capture(),undo=past.slice(),redo=future.slice(),last=trace.last,ids=counter?.read();
+  const before=capture(),undo=past.slice(),redo=future.slice(),last=trace.last;
   batch={original:api.values};let commit=false;
+  // The callback gets a view that stops working when this call ends, so a
+  // deferred edit from an async callback cannot reach the live model.
+  let open=true;
+  const guarded=new Proxy(api,Object.fromEntries(['get','set','has','deleteProperty','defineProperty','ownKeys','getOwnPropertyDescriptor'].map(trap=>[trap,(target,...args)=>{
+   if(!open)throw new TypeError('The model passed to a simulate or transaction callback is no longer valid after the call returned; use it synchronously');
+   return Reflect[trap](target,...args);
+  }])));
   try{
-   const returned=fn(api);
+   const returned=fn(guarded);
    if(returned?.then)throw new TypeError('Use a synchronous callback');
    if(batch.failure)return {...batch.failure,values:batch.original};
    const answer=result();commit=!simulating;return answer;
   }finally{
-   batch=undefined;past.splice(0,past.length,...undo);future.splice(0,future.length,...redo);
+   open=false;batch=undefined;past.splice(0,past.length,...undo);future.splice(0,future.length,...redo);
    if(commit){remember(before);if(name&&past.at(-1)===before)labels.set(before,name);notify();}
-   else{restore(before);trace.last=last;counter?.write(ids);}
+   else{restore(before);trace.last=last;}
   }
  };
  const toggle=(handle,disabled)=>attempt(d=>{
