@@ -284,7 +284,11 @@ diffSnapshots(layout.snapshot,layout.snapshot,{tolerance:'1'});
 // Parameterized geometry recipes, filtered history, scheduling and the pure core.
 import {align,matchSize,adjacent,inside,centerIn,aspectRatio,span,type Insets} from '../model/recipes.mjs';
 import {createFrameScheduler,type HistoryStep,type Watch,type Unsubscribe,type ScalarModel} from '../model/index.mjs';
-import {createState,reduce,portableRules,readValues,type Command,type State,type UpdateResult} from '../model/core.mjs';
+import {createState,reduce,portableRules,readValues,checkCommand,type Command,type State,type UpdateResult,type CommandCheck} from '../model/core.mjs';
+import {recordEdits,replay,createBugReport,verifyBugReport,redactRecording,type Recorder,type Recording} from '../model/recording.mjs';
+import {describeCommands,definePreset,presetCommand} from '../model/commands.mjs';
+import {hostSync,joinSync,fromPort,type SyncTransport,type Host,type Follower,type SyncProblem} from '../model/sync.mjs';
+import type {Layout} from '../model/index.mjs';
 const box=layout.object('photo');
 layout.add(align([box,layout.container],'centerX'),matchSize([box,layout.container],{dimension:'width'}),adjacent(box,layout.container,'right',{gap:8,align:'center'}),centerIn(box,layout.container,{axis:'x'}),aspectRatio(box,16/9));
 const pad:Insets<number>={top:1,right:2,bottom:3,left:4};
@@ -329,3 +333,31 @@ if(made.ok){
 reduce(made.ok?made.state:undefined as never,{type:'launch'});
 // @ts-expect-error A rule command carries rules, not live references.
 reduce(made.ok?made.state:undefined as never,{type:'add',rules:[equal(1,2)]});
+// Recording, commands and sync.
+const recorded=createModel({values:{a:1}});
+const recorder:Recorder=recordEdits(recorded,{limit:50,attempts:{limit:5},source:'ui'});
+const log:Recording=recorder.export();
+const played=replay(log,{to:'checkpoint',diffs:true});
+if(played.ok){const ended:State=played.state;void ended;void played.history.undo;}else{void played.reason;void played.detail?.index;}
+// @ts-expect-error A recorder takes a model, not a number.
+recordEdits(5);
+// @ts-expect-error The gestures option is final or updates.
+recordEdits(recorded,{gestures:'some'});
+const report=createBugReport(log,{title:'x'});if(report.ok)void verifyBugReport(report.report);
+const redacted=redactRecording(log);if(redacted.ok)void redacted.recording.entries;
+const described=describeCommands(made.ok?made.state:undefined as never);
+if(described.ok)for(const command of described.commands)if(command.availability==='disabled')void command.disabledReason;
+const row=definePreset({id:'row',title:'Row',parameters:[{name:'gap',kind:'number',default:16}],build:(m:Layout,params:{gap:number})=>rightOf(m.object('b'),m.object('a'),{gap:params.gap})});
+const made2=presetCommand(made.ok?made.state:undefined as never,row,{mode:'replace',instance:'main',params:{gap:8}});
+if(made2.ok){const cmd:Command=made2.command;void cmd;}
+// @ts-expect-error A preset mode is apply, replace, remove or reset.
+presetCommand(made.ok?made.state:undefined as never,row,{mode:'delete'});
+const checkedCommand:CommandCheck=checkCommand(made.ok?made.state:undefined as never,{type:'remove',ids:['r1']});void checkedCommand;
+const transport:SyncTransport=fromPort(new BroadcastChannel('doc'));
+const host:Host=hostSync(recorded,{transport});
+const follower:Follower=joinSync({transport,window:4,onProblem:(problem:SyncProblem)=>void problem.kind});
+follower.subscribe((state,change)=>void [state,change.kind]);host.heartbeat();follower.resync();
+// @ts-expect-error A follower has no write API.
+follower.edit('a',1);
+// @ts-expect-error A transport needs send and subscribe.
+hostSync(recorded,{transport:{send(){}}});

@@ -43,6 +43,18 @@
       "types": "./model/core.d.mts",
       "import": "./model/core.mjs"
     },
+    "./recording": {
+      "types": "./model/recording.d.mts",
+      "import": "./model/recording.mjs"
+    },
+    "./commands": {
+      "types": "./model/commands.d.mts",
+      "import": "./model/commands.mjs"
+    },
+    "./sync": {
+      "types": "./model/sync.d.mts",
+      "import": "./model/sync.mjs"
+    },
     "./recipes": {
       "types": "./model/recipes.d.mts",
       "import": "./model/recipes.mjs"

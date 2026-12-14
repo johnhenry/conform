@@ -3,10 +3,10 @@
 import {createState,reduce,readValues} from './core.mjs';
 import {OBSERVE} from './internal.mjs';
 import {copyData} from './snapshots.mjs';
-import {entryFromEvent} from './recording.mjs';
+import {entryFromEvent} from './entries.mjs';
 import {originOf} from './replay.mjs';
 
-export const NAMESPACE='constrain-sync',PROTOCOL=1;
+const NAMESPACE='constrain-sync',PROTOCOL=1;
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;
 const randomId=()=>globalThis.crypto?.randomUUID?.().slice(0,12)??Math.random().toString(36).slice(2,14);
 const ID=/^[A-Za-z0-9._:-]{1,64}$/;

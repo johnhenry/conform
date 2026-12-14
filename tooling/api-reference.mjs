@@ -974,6 +974,136 @@ export const referenceGroups = [
         "arguments": "A state from createState or reduce. Throws TypeError for anything else.",
         "returns": "A detached copy: rectangles by object name, nested numbers or OKLCH colors.",
         "example": "readValues(state).width;"
+      },
+      {
+        "name": "checkCommand",
+        "signature": "checkCommand(state, command, { solver }?)",
+        "description": "Check a command against a state without applying it: its shape, its rules, the rule IDs it names and the edit targets it uses. No solver runs. It separates what a state can tell you from what needs a simulation.",
+        "arguments": "A state and any value. Rules may carry add-time checks (a recipe attaches them); they are validated too. A solver is needed only to read a nonlinear state.",
+        "returns": "{ ok: true, needsSimulation } or a failure with reason, category, message and detail.path. needsSimulation is true when the model can still refuse or adjust the command (edit, add, replace, enable, batch); reduce is the simulation.",
+        "example": "const check = checkCommand(state, { type: \"remove\", ids: [\"r9\"] });\nif (!check.ok) console.log(check.reason);"
+      }
+    ]
+  },
+  {
+    "title": "Recording and replay",
+    "scope": "@johnhenry/constrain/recording",
+    "items": [
+      {
+        "name": "recordEdits",
+        "signature": "recordEdits(model, { limit = 1000, attempts = false, source?, timestamps = false, now?, solver?, gestures = \"final\" }?)",
+        "description": "Record the committed edits of a live model as a portable log that replays on the pure core. Opt-in: a model with no recorder keeps nothing and computes nothing for one. Entries are accepted commands in order; a transaction is one batch entry, a committed gesture one entry, undo and redo entries of whole steps. Add and replace commands carry the rule IDs the live model assigned, so a replay is exact even after simulations burned IDs.",
+        "arguments": "A layout, scalar model or palette. limit bounds the entries; older ones fold into the origin, which stays a complete state. attempts also keeps rejected attempts apart from the accepted entries. Nonlinear models need the solver they were made with. The log is rebased (its origin moves to the model as it is) when something a command cannot express happens: resize, addObject, deleteObject, reset, an undo past the start of the log, or edits made while paused.",
+        "returns": "A recorder with export(), pause(), resume(), stop(), clear(), checkpoint(label), source, active, paused, size, stats and [Symbol.dispose]. export() returns a detached Recording: plain JSON, safe to store or send.",
+        "example": "const recorder = recordEdits(layout);\nlayout.edit(\"photo\", { x: 40 });\nconst log = recorder.export();"
+      },
+      {
+        "name": "replay",
+        "signature": "replay(recording, { to?, solver?, diffs = false, attempts = false }?)",
+        "description": "Replay a recording on the pure core. Nothing live is touched. History is emulated, so undo, redo and branch invalidation replay as they happened. A failing entry is reported by index and the state and values of the last entry that applied are returned.",
+        "arguments": "Any value; it is validated first (format, version, origin state through the snapshot checks, every entry). to stops after that many entries or at a checkpoint label. diffs adds the snapshot diff of each entry. attempts re-runs the recorded rejected attempts and reports any that no longer refuse for the recorded reason.",
+        "returns": "{ ok: true, state, values, applied, entries, history: { undo, redo }, findings? } or a failure with detail.index (the entry) and detail.inner (the command inside a batch) plus state and values at the last good entry. A newer recording or origin is refused as future-version and never downgraded.",
+        "example": "const played = replay(log, { diffs: true });\nif (!played.ok) console.log(played.detail.index, played.message);"
+      },
+      {
+        "name": "checkRecording",
+        "signature": "checkRecording(input, { solver }?)",
+        "description": "Validate a recording read from untrusted data without replaying it: format, version, origin state, entry shapes, counts and text lengths. Commands themselves are checked when they are applied.",
+        "arguments": "Any value. A recording of a newer version is refused, never downgraded; an origin snapshot of an unsupported version is reported as such.",
+        "returns": "{ ok: true, recording, state, version, entries, attempts } with a detached copy, or a failure with reason, category and detail.path.",
+        "example": "const checked = checkRecording(JSON.parse(text));\nif (!checked.ok) console.log(checked.reason, checked.detail?.path);"
+      },
+      {
+        "name": "createBugReport",
+        "signature": "createBugReport(recording, { title?, notes?, solver? }?)",
+        "description": "Package a recording as a shareable fixture: the recording, the final snapshot it must reach and the diff each entry must make, taken by replaying it now. The report carries a redaction warning.",
+        "arguments": "A recording. title and notes are short strings. A recording that does not replay cannot be reported: the replay failure is returned.",
+        "returns": "{ ok: true, report } where report is plain JSON, or a failure.",
+        "example": "const { report } = createBugReport(recorder.export(), { title: \"Left edge drifts\" });"
+      },
+      {
+        "name": "verifyBugReport",
+        "signature": "verifyBugReport(report, { solver?, tolerance = 1e-6 }?)",
+        "description": "Replay a bug report and compare it with what it expects: the final snapshot and each entry's outcome and diff, which are the intermediate states. Use it as a regression fixture: it passes while the behaviour is unchanged.",
+        "arguments": "A report from createBugReport. A newer report version is refused. tolerance is a nonnegative number.",
+        "returns": "{ ok: true, matches, differences, replay } where differences lists final, length, outcome and diff mismatches, or a failure when the check could not run.",
+        "example": "const checked = verifyBugReport(JSON.parse(text));\nif (checked.ok && !checked.matches) console.log(checked.differences);"
+      },
+      {
+        "name": "redactRecording",
+        "signature": "redactRecording(recording)",
+        "description": "Return a copy of a recording without free text: rule names, transaction names, sources, checkpoint labels and attempt messages. Numbers, object and path names and rule shapes stay because a replay needs them.",
+        "arguments": "A recording. Rename sensitive objects before recording; nothing here renames them.",
+        "returns": "{ ok: true, recording } with redacted: true, or a failure.",
+        "example": "const { recording } = redactRecording(recorder.export());"
+      }
+    ]
+  },
+  {
+    "title": "Command descriptions and presets",
+    "scope": "@johnhenry/constrain/commands",
+    "items": [
+      {
+        "name": "describeCommands",
+        "signature": "describeCommands(state, { presets?, solver? }?)",
+        "description": "Describe every command a state supports with its title, fields, the choices the state offers (targets with their current values and bounds, rules by label) and whether it is available now, with the reason when it is not. Read from the state without a solver, so it can drive a form, documentation or a command palette without repeating validation. Presets are described too when given.",
+        "arguments": "A state. A command with validation 'static' is fully checked by checkCommand; one with 'simulation' (edit, add, replace, enable, batch) can still be refused or adjusted by the rules, and reduce is the simulation. The description holds no UI: no markup, no framework.",
+        "returns": "{ ok: true, commands, presets? } or a failure for an unreadable state. Each command has type, title, description, validation, fields and availability (with disabledReason when disabled).",
+        "example": "const { commands } = describeCommands(state);\nconst edit = commands.find(command => command.type === \"edit\");"
+      },
+      {
+        "name": "definePreset",
+        "signature": "definePreset({ id, title, description?, parameters = [], build })",
+        "description": "Define a named, parameterized preset composed from existing recipes. Parameters are numbers (with bounds), choices, targets and text, each with an optional default. build(model, params) returns rules built from the model's own references.",
+        "arguments": "id is lowercase letters, digits and dashes. build runs against a scratch model that is discarded; it never installs anything. Definitions are validated and the preset is frozen.",
+        "returns": "A frozen preset, for presetCommand and describeCommands.",
+        "example": "const row = definePreset({ id: \"row\", title: \"Row\",\n  parameters: [{ name: \"gap\", kind: \"number\", default: 16, min: 0 }],\n  build: (m, { gap }) => rightOf(m.object(\"b\"), m.object(\"a\"), { gap }) });"
+      },
+      {
+        "name": "presetCommand",
+        "signature": "presetCommand(state, preset, { mode = \"apply\", instance = preset.id, params?, solver? }?)",
+        "description": "Make the command that applies, replaces, resets or removes one instance of a preset. It is an ordinary add, replace or remove: run it with reduce, so it is atomic (a refusal changes nothing and burns no rule ID), recordable and replayable. Rules carry the name preset:<id>:<instance>, which is how an instance is found again.",
+        "arguments": "apply adds an instance and is refused as invalid-input with detail.collision when the instance exists. replace swaps an existing instance for new parameters; reset replaces it with the defaults; remove deletes its rules. replace, reset and remove on a missing instance are unknown-target. Parameters are validated before anything is built.",
+        "returns": "{ ok: true, command, instance, preset, params?, replaces? } or a failure with reason, category, message and detail.path.",
+        "example": "const { command } = presetCommand(state, row, { params: { gap: 24 } });\nconst next = reduce(state, command).state;"
+      },
+      {
+        "name": "listPresets",
+        "signature": "listPresets(state)",
+        "description": "List the preset instances installed in a state, found by the names of their rules.",
+        "arguments": "A state. Throws TypeError for anything else.",
+        "returns": "An array of { preset, instance, ruleIds, paused }.",
+        "example": "listPresets(state).map(item => item.instance);"
+      }
+    ]
+  },
+  {
+    "title": "Synchronization",
+    "scope": "@johnhenry/constrain/sync",
+    "items": [
+      {
+        "name": "hostSync",
+        "signature": "hostSync(model, { transport, id?, onProblem?, solver? })",
+        "description": "Make a model the one writer of a synchronized pair or group. Followers receive its state when they join and every committed change after: commands travel as commands with a digest of the state they reach; undo, redo and anything a command cannot express travel as the resulting state. The host owns undo and never accepts a write from a peer.",
+        "arguments": "transport is anything with send(message) and subscribe(listener) returning an unsubscribe function (see fromPort). Messages are validated plain data. Nothing uses a timer: call heartbeat() on your own schedule so a follower notices a lost change. A second host on the channel is reported through onProblem as host-conflict and ignored.",
+        "returns": "A host with id, epoch, seq, peers, stats, heartbeat(), announce(), pause(), resume(), close() and [Symbol.dispose]. close is idempotent, removes the listener this host added and leaves the transport usable.",
+        "example": "const host = hostSync(layout, { transport: fromPort(new BroadcastChannel(\"doc\")) });"
+      },
+      {
+        "name": "joinSync",
+        "signature": "joinSync({ transport, id?, window = 8, onProblem?, solver? })",
+        "description": "Follow a host with a read-only replica held as a State. It joins with a versioned handshake, takes the host's state in one message (late join included), applies changes in order, holds a few out-of-order ones, drops duplicates and stale epochs, and asks for the state again after a gap or a mismatch.",
+        "arguments": "The follower has no write API; its state is a plain State. Call resync() after a reconnect. window is how many out-of-order changes are held before a resync is requested. Treat the host as trusted for what it shows and the channel as unauthenticated: see docs/sync.md.",
+        "returns": "A follower with state, values, joined, live, host, epoch, seq, stats, subscribe(listener), resync(), pause(), resume(), close() and [Symbol.dispose].",
+        "example": "const view = joinSync({ transport: fromPort(channel) });\nview.subscribe(state => draw(readValues(state)));"
+      },
+      {
+        "name": "fromPort",
+        "signature": "fromPort(port, { accept?, start = true }?)",
+        "description": "Wrap a MessagePort, BroadcastChannel, Worker or anything with postMessage and addEventListener as a transport. Unsubscribing removes only the listener it added; the port is never closed.",
+        "arguments": "accept(event) filters incoming events: check event.origin or event.source there. start calls port.start() when it exists, which a MessagePort needs after addEventListener.",
+        "returns": "A transport { send, subscribe }.",
+        "example": "const transport = fromPort(new BroadcastChannel(\"doc\"));"
       }
     ]
   },
