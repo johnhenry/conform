@@ -23,6 +23,6 @@ For typed projects, follow the [TypeScript guide](typescript.md) for inference, 
 
 ## Reference and maintenance
 
-[Method reference](https://johnhenry.github.io/constrain/api.html) · [TypeScript declarations](../model/index.d.mts) · [Benchmarks](benchmarks.md) · [Demo site](site.md)
+[Decision 0001: shared geometry utilities](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0001-shared-geometry-utilities.md) · [Method reference](https://johnhenry.github.io/constrain/api.html) · [TypeScript declarations](../model/index.d.mts) · [Benchmarks](benchmarks.md) · [Demo site](site.md)
 
 After building the geometry assets and installing Playwright Chromium, run `npm run test:guides` to execute the JavaScript examples from the four solver guides.
