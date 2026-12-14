@@ -128,8 +128,8 @@ const execute=(kind,steps,{checkIds=true}={})=>{
 for(const kind of ['layout','scalars','palette']){
  test(`${kind}: the pure core matches the instance API, simulate and rollback command for command`,()=>{
   const steps=scenarios[kind];
-  const {model,state}=execute(kind,steps,{checkIds:!steps.some(s=>s.rejected&&s.add||s.batch)});
-  // Rules end up the same, apart from IDs: the instance burns an ID on a rejected add, the core never does.
+  const {model,state}=execute(kind,steps,{checkIds:!steps.some(s=>s.batch)});
+  // Rules end up the same, apart from IDs after a rolled-back batch (the instance burns the IDs its callback held).
   const strip=rules=>rules.map(({id,...rule})=>rule);
   near(strip(model.rules),strip(state.snapshot.rules));
   near(model.values,readValues(state));

@@ -7,9 +7,15 @@ const report=error=>{if(globalThis.reportError)globalThis.reportError(error);els
  * @example model.subscribe(render,{schedule:createFrameScheduler()});
  */
 export const createFrameScheduler=(
- requestFrame=globalThis.requestAnimationFrame?.bind(globalThis)??(fn=>setTimeout(fn,16)),
- cancelFrame=globalThis.requestAnimationFrame?globalThis.cancelAnimationFrame?.bind(globalThis):clearTimeout
+ requestFrame,
+ cancelFrame
 )=>{
+ // The default cancel belongs to the default request. A custom requestFrame returns handles of its own kind
+ // (a number that may be an unrelated timer ID), so without a custom cancelFrame, cancel only drops the tasks.
+ if(requestFrame===undefined){
+  requestFrame=globalThis.requestAnimationFrame?.bind(globalThis)??(fn=>setTimeout(fn,16));
+  cancelFrame??=globalThis.requestAnimationFrame?globalThis.cancelAnimationFrame?.bind(globalThis):clearTimeout;
+ }
  if(typeof requestFrame!=='function'||(cancelFrame!==undefined&&typeof cancelFrame!=='function'))throw new TypeError('Expected a frame request function and an optional cancel function');
  let tasks=new Set(),queued=false,handle,generation=0;
  const run=()=>{
@@ -22,11 +28,13 @@ export const createFrameScheduler=(
   if(queued)return;
   queued=true;
   const mine=++generation;
-  handle=requestFrame(()=>{
-   if(mine!==generation)return;
-   queued=false;handle=undefined;
-   run();
-  });
+  try{
+   handle=requestFrame(()=>{
+    if(mine!==generation)return;
+    queued=false;handle=undefined;
+    run();
+   });
+  }catch(error){queued=false;generation++;handle=undefined;throw error;}
  };
  schedule.cancel=()=>{
   tasks=new Set();

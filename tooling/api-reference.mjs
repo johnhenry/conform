@@ -353,10 +353,10 @@ export const referenceGroups = [
       },
       {
         "name": "inside",
-        "signature": "inside(item, container, { inset = 0, strength, weight, name } = {})",
+        "signature": "inside(item, container, { inset = 0, shrink = false, strength, weight, name } = {})",
         "description": "Keep an item within a container, optionally inset from each side. Containment as four inequalities, not a clamp.",
-        "arguments": "Two owned object references (layout.container works). inset is a number or expression for every side, or Insets {top,right,bottom,left} naming all four. A negative inset lets the item bleed outside.",
-        "returns": "An array of four Rules: item.left \u2265 container.left + inset.left, item.right \u2264 container.right \u2212 inset.right, and likewise top and bottom. An item that cannot fit makes the add infeasible; it is never shrunk silently.",
+        "arguments": "Two owned object references (layout.container works). inset is a number or expression for every side, or Insets {top,right,bottom,left} naming all four. A negative inset lets the item bleed outside. shrink: true opts in to shrinking the item to fit.",
+        "returns": "An array of four Rules: item.left \u2265 container.left + inset.left, item.right \u2264 container.right \u2212 inset.right, and likewise top and bottom. An item that does not fit at its current size makes a required add infeasible (reason infeasible, nothing changes); it is never shrunk unless shrink is true, which lets the solver shrink it. The check uses current values when the rule is added or replaced; a later container resize can still shrink the item.",
         "example": "layout.add(inside(photo,layout.container,{inset:{top:8,right:8,bottom:8,left:8}}));"
       },
       {
@@ -377,11 +377,11 @@ export const referenceGroups = [
       },
       {
         "name": "span",
-        "signature": "span(item, members, { order, axis = \"both\", inset = 0, strength, weight, name })",
-        "description": "Size an item to span a group of members. It never assumes which member holds the extreme: order is required.",
-        "arguments": "An owned object reference, 2\u201316 distinct members and options. order \"fixed\": members are listed along the axis, the item runs from the first member\u2019s start to the last member\u2019s end, and ordering rules keep each member\u2019s start and end at or after the previous one (all affine). order \"extrema\": uses min and max, which need a scalar model created with solver: nonlinear() and members with left, right, top and bottom values (a layout cannot); the local solver may report unresolved, so start from consistent values. inset pads outward.",
-        "returns": "An array of Rules: per axis two spanning equalities plus, for fixed order, two ordering inequalities per adjacent pair (at most 64 in all). Omitting or misspelling order throws.",
-        "example": "layout.add(span(group,[first,middle,last],{order:\"fixed\",inset:8}));"
+        "signature": "span(item, members, { order, axis, inset = 0, strength, weight, name })",
+        "description": "Size an item to span a group of members. It never assumes which member holds the extreme: order is required, and a fixed order needs an explicit axis.",
+        "arguments": "An owned object reference, 2\u201316 distinct members and options. axis is x or y; fixed needs one of them, extrema defaults to both. order \"fixed\": members are listed along the axis, the item runs from the first member\u2019s start to the last member\u2019s end, and ordering rules keep each member\u2019s start and end at or after the previous one (all affine). Members that are not already in the listed order are refused (reason infeasible, nothing changes). Dragging a member past its neighbor pushes the neighbor. The span equalities and the ordering rules use the strength you pass; the frame (item) and the members are all solved together, so a preference strength lets the span yield to edits while a required one holds. order \"extrema\": uses min and max, which need a scalar model created with solver: nonlinear() and members with left, right, top and bottom values (a layout cannot); the local solver may report unresolved, so start from consistent values. inset pads outward.",
+        "returns": "An array of Rules: per axis two spanning equalities plus, for fixed order, two ordering inequalities per adjacent pair (2 + 2 \u00d7 (members \u2212 1) per axis, so at most 32 for 16 members). Omitting or misspelling order, or omitting axis for a fixed order, throws.",
+        "example": "layout.add(span(group,[first,middle,last],{order:\"fixed\",axis:\"x\",inset:8}));"
       }
     ]
   },

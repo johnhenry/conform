@@ -104,8 +104,8 @@ test('inside reports impossible bounds instead of squeezing the item',()=>{
  const before=m.snapshot;
  const refused=m.add(inside(a,frame));
  assert.equal(refused.ok,false);assert.equal(refused.category,'conflict');assert.equal(refused.reason,'infeasible');
+ assert.match(refused.message,/width/);
  assert.deepEqual(m.snapshot,before);
- const why=m.explainConflict();assert.ok(why.rules.length>=2);
  // Insets that leave no room are impossible too.
  const n=make(),x=n.object('b'),f=n.object('frame');
  n.add(equal(f.width,100));
@@ -146,10 +146,11 @@ test('aspectRatio ties width to height and works from either edit',()=>{
 
 test('span with a fixed order is affine, keeps the order and works from both ends',()=>{
  const m=make(),{a,b,c}=refs(m),box=m.object('frame');
- const span1=span(box,[a,b,c],{order:'fixed',inset:{top:4,right:8,bottom:4,left:8}});
- // 2 axes x (2 edges + 2*(3-1) ordering rules)
- assert.equal(span1.length,12);
- const added=m.add(span1);assert.ok(added.ok);
+ const inset={top:4,right:8,bottom:4,left:8},spanX=span(box,[a,b,c],{order:'fixed',axis:'x',inset}),spanY=span(box,[a,b,c],{order:'fixed',axis:'y',inset});
+ // Per axis: 2 edges + 2*(3-1) ordering rules. Fixed order is one axis at a time; add both for a box around a diagonal.
+ assert.equal(spanX.length,6);assert.equal(spanY.length,6);
+ m.edit(a,{x:40,y:40});m.edit(b,{x:300,y:250});m.edit(c,{x:500,y:400});
+ const added=m.add(spanX,spanY);assert.ok(added.ok,added.message);
  const hold=()=>{
   near(m.value(box.left),m.value(a.left)-8);near(m.value(box.right),m.value(c.right)+8);
   near(m.value(box.top),m.value(a.top)-4);near(m.value(box.bottom),m.value(c.bottom)+4);
@@ -183,8 +184,8 @@ test('span demands an explicit order and never assumes extrema are affine',()=>{
  assert.throws(()=>span(frame,[a,b]),/order/);
  assert.throws(()=>span(frame,[a,b],{}),/order/);
  assert.throws(()=>span(frame,[a,b],{order:'any'}),/order/);
- assert.throws(()=>span(frame,[a],{order:'fixed'}),/2–16/);
- assert.throws(()=>span(frame,[a,a],{order:'fixed'}),/distinct/);
+ assert.throws(()=>span(frame,[a],{order:'fixed',axis:'x'}),/2–16/);
+ assert.throws(()=>span(frame,[a,a],{order:'fixed',axis:'x'}),/distinct/);
  assert.throws(()=>span(frame,[a,b],{order:'fixed',axis:'z'}),/axis/);
  // 'extrema' needs the nonlinear solver; a layout cannot provide it and says so.
  assert.throws(()=>span(frame,[a,b],{order:'extrema'}),/nonlinear/);
@@ -221,7 +222,7 @@ test('recipes reject plain numbers and foreign references and take only a traili
  assert.throws(()=>adjacent(a,other,'right'),/different/);
  assert.throws(()=>matchSize([a,b],{dimension:'width'},'extra'),/extra/i);
  assert.throws(()=>aspectRatio(a,1,{ratio:2}),/options/);
- assert.throws(()=>span(frame,[a,other],{order:'fixed'}),/different/);
+ assert.throws(()=>span(frame,[a,other],{order:'fixed',axis:'x'}),/different/);
 });
 
 test('the documented recipe example runs as written',()=>{

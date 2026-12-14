@@ -58,9 +58,10 @@ Layout object changes (`addObject`, `deleteObject`, `resize`), gestures, undo an
 
 - `outcome`, `reason`, `category`, `message`, `values` and `edits` are exactly [the result fields](lifecycle.md#read-the-result). `values` after a rejection are the accepted values of the state you passed in.
 - `state` is the next state on success. When the outcome is `unchanged` it is the very same object (so `state === previous` is a cheap "nothing happened" check), and a rejection returns the state you passed in.
-- `ids` lists the rule IDs a command created. A rejected command creates and burns none (the instance burns an ID on a rejected `add`; see below).
+- `ids` lists the rule IDs a command created. A rejected command creates and burns none, and neither does a plain rejected `add` on the instance: no handle escapes, so no ID is used. The instance does burn IDs that escaped in a handle (inside `simulate` or a rolled-back `transaction`), and `reduce` has no such handle; see below.
 - `context: true` adds `change` (the snapshot diff and edit context) and `diagnose: true` adds `conflict` to an infeasible rejection, as for `transaction`.
 - A `batch` is atomic. The first failing command rejects all of them and its zero-based index among the flattened commands is `detail.index`.
+- Every failure, including an unreadable state and `createState` / `portableRules` failures, has the same shape: `{ ok: false, outcome: 'rejected', reason, category, message, detail? }`. There is no `code`. What a failure knows beyond that goes in `detail` (`path`, `kind`, `version`, `requires`, `index`); `values` is included when the state could be read, as on the instance. A `batch` command's `name` is passed to the `transaction` it runs in.
 - A command that is not data, has an unknown field or a rule that fails the snapshot rule checks is `invalid-input` with `detail.path`; an unknown `type` is `unknown-kind`. Options that are not understood throw `TypeError`, as for `transaction`.
 
 ### Compared with the instance API
@@ -72,9 +73,12 @@ The core builds its answer from the same code: each call restores a private mode
 | Accepted values, outcome, edits, rejections, `diagnose`, `context` | the reference | identical (values within the solver tolerance, 1e-6) |
 | `simulate` | stages and rolls back | `reduce` is already a simulation: keep `state` to commit, drop it to discard |
 | Rollback | the model returns to the previous state | the result carries the state you passed in; the input is untouched |
-| Rule IDs after a rejected `add` | the ID is burned | no ID is used; `sequence` only grows on success |
+| Rule IDs after a rejected `add` | no ID is used | no ID is used; `sequence` only grows on success |
+| Rule IDs of a rolled-back `batch` / `transaction` or a `simulate` | burned: the callback already holds the handle | not burned: the commands are data and no handle escapes |
 | History, listeners, `undo` | yes | none: the host keeps the states |
 | Gestures and live references | yes | commands and rules as data only |
+
+**Replaying an instance's history on the core can assign different IDs.** An instance that ran `simulate` or a rolled-back `transaction` with `add` in it has burned IDs the core never sees, so replaying the same commands on a state yields lower IDs than the live model. Replay that depends on rule IDs (`replace`, `remove`, `enable`, `disable`) must not assume the instance's numbering. Recording and replay (#21) will store the IDs each command assigned in the command itself, so a replay is exact.
 
 Inputs are never changed (a deeply frozen state and command work), nothing is retained between calls, and evaluation schedules no timer or microtask, reports no error and runs no listener. Two outputs of the same call are equal: the result and state are plain data and unrelated to the input objects.
 

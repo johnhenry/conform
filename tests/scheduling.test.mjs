@@ -74,7 +74,7 @@ test('disposal, cancel and flush',()=>{
  watch.cancel();
  frame.frame();assert.equal(seen.length,1,'cancel drops the pending delivery');
  m.edit('a',5);frame.frame();
- assert.deepEqual(seen.at(-1),[5,4],'a cancelled change counts as seen');
+ assert.deepEqual(seen.at(-1),[5,3],'previous is the last delivered value, not the cancelled one');
  watch.dispose();assert.equal(watch.closed,true);
  m.edit('a',6);frame.frame();assert.equal(seen.length,2);
  {

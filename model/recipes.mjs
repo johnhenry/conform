@@ -1,7 +1,8 @@
-import {fixed,ruleOptions,share,equal,atLeast,atMost,read} from './expressions.mjs';
+import {fixed,ruleOptions,share,equal,atLeast,atMost,read,checked} from './expressions.mjs';
 import {min,max} from './relations.mjs';
 const property=(item,key)=>{
  const value=item?.[key];
+ if(value===undefined&&item&&typeof item==='object')throw new TypeError(`This item has no ${key} property; use references from the same model (a scalar model only has the properties of its values)`);
  if(typeof value==='number'||!read(value).owner)throw new TypeError('Use model-owned property references; resolve objects with layout.object() or palette.color()');
  return value;
 };
@@ -81,14 +82,24 @@ export const adjacent=fixed((item,anchor,side,options)=>{
  if(cross!==undefined)rules.push(align([item,anchor],CROSS[side==='right'||side==='left'?'horizontal':'vertical'][cross],preference));
  return rules;
 });
-/** Keep an item within a container, optionally inset on each side. Returns four rules.
+/** Keep an item within a container, optionally inset on each side. Returns four rules. It never shrinks the item
+ * unless `shrink: true`: a required rule is refused when the container leaves less room than the item's current size.
  * @example layout.add(inside(photo,layout.container,{inset:{top:8,right:8,bottom:8,left:8}}));
  */
 export const inside=fixed((item,container,options)=>{
- const {inset,...preference}=ruleOptions(options,['inset']);
+ const {inset,shrink=false,...preference}=ruleOptions(options,['inset','shrink']);
+ if(typeof shrink!=='boolean')throw new TypeError('shrink must be true or false');
  const pad=insetsOf(inset);
+ // The solver would settle a container that is too small by shrinking the item. Unless shrink is true, a required inside
+ // rule is refused when the item (at its current size) does not fit, so the item is never resized by the recipe.
+ const fits=shrink?[]:[['width','left','right'],['height','top','bottom']].flatMap(([size,start,end])=>
+  item?.[size]===undefined||container?.[size]===undefined?[]:[{
+   low:property(item,size),high:property(container,size).minus(pad[start]).minus(pad[end]),
+   message:(have,room)=>`inside needs room for the item at its current ${size}: it is ${have} and the container leaves ${room}. Enlarge the container, reduce the inset, or pass { shrink: true } to let the item shrink.`
+  }]);
+ const left=atLeast(property(item,'left'),property(container,'left').plus(pad.left),preference);
  return [
-  atLeast(property(item,'left'),property(container,'left').plus(pad.left),preference),
+  fits.length?checked(left,fits):left,
   atMost(property(item,'right'),property(container,'right').minus(pad.right),preference),
   atLeast(property(item,'top'),property(container,'top').plus(pad.top),preference),
   atMost(property(item,'bottom'),property(container,'bottom').minus(pad.bottom),preference)
@@ -110,24 +121,34 @@ export const aspectRatio=fixed((item,ratio,options)=>{
  return equal(property(item,'width'),property(item,'height').times(ratio),options);
 });
 /** Size an item to span a group of members. It never assumes which member is an extreme:
- * `order:'fixed'` takes the members as listed along the axis (first has the smallest start, last the largest end) and adds rules that keep them in that order, all affine;
+ * `order:'fixed'` (with `axis:'x'` or `axis:'y'`, required) takes the members as listed along the axis (first has the smallest start, last the largest end),
+ * adds rules that keep them in that order, all affine, and refuses members that are not already in that order;
  * `order:'extrema'` uses min and max, which need a scalar model created with the nonlinear solver (layouts cannot).
- * @example layout.add(span(group,[first,middle,last],{order:'fixed',inset:8}));
+ * @example layout.add(span(group,[first,middle,last],{order:'fixed',axis:'x',inset:8}));
  */
 export const span=fixed((item,group,options)=>{
- const {order,axis='both',inset,...preference}=ruleOptions(options,['order','axis','inset']);
+ const {order,axis,inset,...preference}=ruleOptions(options,['order','axis','inset']);
  if(order!=='fixed'&&order!=='extrema')throw new TypeError("span needs an explicit order: 'fixed' (members are listed along the axis and kept in that order) or 'extrema' (min/max, needs a nonlinear scalar model). It never assumes the first and last member are the extremes.");
- choice(axis,['x','y','both'],'axis');
+ if(order==='fixed'&&axis!=='x'&&axis!=='y')throw new TypeError("span with order 'fixed' needs axis: 'x' or 'y'. The members are ordered along one axis, so 'both' would assume an order on the other as well.");
+ const along=axis??'both';
+ choice(along,['x','y','both'],'axis');
  members(group,'span');
  if(new Set(group).size!==group.length)throw new TypeError('span needs distinct members');
  const pad=insetsOf(inset),rules=[];
- const spans=[...(axis==='y'?[]:[['left','right',pad.left,pad.right]]),...(axis==='x'?[]:[['top','bottom',pad.top,pad.bottom]])];
+ const spans=[...(along==='y'?[]:[['left','right',pad.left,pad.right,'x']]),...(along==='x'?[]:[['top','bottom',pad.top,pad.bottom,'y']])];
  const at=(list,key)=>list.map(member=>property(member,key));
- for(const [start,end,before,after] of spans){
+ for(const [start,end,before,after,name] of spans){
+  for(const member of [item,...group])for(const key of [start,end])if(member?.[key]===undefined)throw new TypeError(`span along ${name} needs ${start} and ${end} on the item and every member; this model has no ${key}. Pass axis: '${name==='x'?'y':'x'}' if it has ${name==='x'?'top and bottom':'left and right'}`);
   const starts=at(group,start),ends=at(group,end);
   if(order==='fixed'){
    rules.push(equal(property(item,start),starts[0].minus(before),preference),equal(property(item,end),ends.at(-1).plus(after),preference));
-   for(let i=0;i<group.length-1;i++)rules.push(atMost(starts[i],starts[i+1],preference),atMost(ends[i],ends[i+1],preference));
+   for(let i=0;i<group.length-1;i++){
+    const message=(key,low,high)=>`span with order 'fixed' needs the members listed in their current order along ${name}: member ${i+2} has ${key} ${high} before member ${i+1}'s ${low}. List them in order, or use order 'extrema'.`;
+    rules.push(
+     checked(atMost(starts[i],starts[i+1],preference),[{low:starts[i],high:starts[i+1],message:(low,high)=>message(start,low,high)}]),
+     checked(atMost(ends[i],ends[i+1],preference),[{low:ends[i],high:ends[i+1],message:(low,high)=>message(end,low,high)}])
+    );
+   }
   }else{
    let lower,upper;
    try{lower=min(starts);upper=max(ends);}catch(error){throw new TypeError('span with order "extrema" needs a scalar model created with solver: nonlinear() whose members have '+start+' and '+end+' values ('+error.message+')');}

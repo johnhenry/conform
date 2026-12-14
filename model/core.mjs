@@ -7,7 +7,7 @@ import {createLayout} from './layout.mjs';
 import {createModel} from './scalars.mjs';
 import {createPalette} from './colors.mjs';
 import {descriptorFromRule} from './expressions.mjs';
-import {PORTABLE,withRuleSequence} from './internal.mjs';
+import {PORTABLE} from './internal.mjs';
 import {categoryOf,codeOf} from './outcome.mjs';
 
 const FORMAT='constrain-state',VERSION=1;
@@ -21,8 +21,17 @@ const unsigned=value=>{
  return value;
 };
 
-const fail=(reason,message,extra={})=>({ok:false,reason,category:categoryOf(reason),message,...extra});
-const reject=(reason,message,extra)=>({...fail(reason,message,extra),outcome:'rejected'});
+// Every failure has the shared shape { ok, outcome, reason, category, message, detail? }. What a failure knows beyond that
+// (path, kind, version, index) goes in `detail`; nothing else sits at the top level except the instance's own fields.
+const LEVEL=['ok','outcome','reason','category','message','detail','values','state','conflict','draft'];
+const shaped=failure=>{
+ const top={},extra={};
+ for(const [key,value] of Object.entries(failure))(LEVEL.includes(key)?top:extra)[key]=value;
+ const {requires,...rest}=extra,detail={...rest,...(requires!==undefined?{requires}:{}),...top.detail};
+ return {ok:false,outcome:'rejected',reason:top.reason,category:top.category??categoryOf(top.reason),message:top.message,...(Object.keys(detail).length?{detail}:{}),...Object.fromEntries(Object.entries(top).filter(([key])=>!['ok','outcome','reason','category','message','detail'].includes(key)))};
+};
+const fail=(reason,message,extra={})=>shaped({reason,message,...extra});
+const reject=fail;
 const valuesOf=snapshot=>unsigned(snapshot.kind==='layout'||Array.isArray(snapshot.nodes)
  ?Object.fromEntries(snapshot.nodes.map(({id,...box})=>[id,box]))
  :snapshot.values);
@@ -61,7 +70,7 @@ export const createState=(input,options)=>{
   let model;
   if(data.version!==undefined){
    const restored=restoreSnapshot(data,{solver,history:false});
-   if(!restored.ok)return restored;
+   if(!restored.ok)return shaped(restored);
    model=restored.model;
   }else model=construct(data,solver);
   const rules=model.snapshot.rules;
@@ -85,8 +94,8 @@ const open=(state,solver)=>{
   if(!Number.isInteger(sequence)||sequence<0||sequence>1e15)return fail('malformed','Expected a nonnegative integer sequence',{path:'state.sequence'});
   wrapper={sequence,snapshot};
  }catch{return fail('malformed','The state could not be read as plain data',{path:'state'});}
- const restored=withRuleSequence(wrapper.sequence,()=>restoreSnapshot(wrapper.snapshot,{solver,history:false}));
- if(!restored.ok)return {...restored,path:restored.path?restored.path.replace(/^snapshot/,'state.snapshot'):'state.snapshot'};
+ const restored=restoreSnapshot(wrapper.snapshot,{solver,history:false,sequence:wrapper.sequence});
+ if(!restored.ok)return shaped({...restored,path:restored.path?restored.path.replace(/^snapshot/,'state.snapshot'):'state.snapshot'});
  const highest=Math.max(0,...restored.model.rules.map(rule=>idNumber(rule.id)));
  if(highest>wrapper.sequence)return fail('malformed','A rule ID is above the state sequence',{path:'state.sequence'});
  return {ok:true,model:restored.model,sequence:wrapper.sequence};
@@ -155,7 +164,7 @@ const apply=(model,command)=>{
 export const reduce=(state,command,options)=>{
  const {solver,context=false,diagnose=false}=settingsOf(options,['solver','context','diagnose']);
  const opened=open(state,solver);
- if(!opened.ok)return {...opened,outcome:'rejected',state};
+ if(!opened.ok)return {...opened,state};
  const {model,sequence}=opened;
  const accepted=()=>valuesOf(model.snapshot);
  const copied=copyData(command,'command');
@@ -173,7 +182,7 @@ export const reduce=(state,command,options)=>{
     if(step.handle)created.push(...step.handle.ids);
     if(!step.ok)return;
    }
-  },{context,diagnose});
+  },{context,diagnose,...(isBatch&&copied.value.name!==undefined?{name:copied.value.name}:{})});
  }catch(error){
   const reason=codeOf(error);
   return {...reject(reason,String(error?.message??error),isBatch?{detail:{index:at}}:undefined),values:before,state};
@@ -206,5 +215,7 @@ export const portableRules=(state,build,options)=>{
 export const readValues=state=>{
  const snapshot=state?.snapshot;
  if(!plain(state)||!plain(snapshot))throw new TypeError('Expected a state created by createState');
+ const layout=snapshot.kind==='layout'||Array.isArray(snapshot.nodes);
+ if(layout?!(Array.isArray(snapshot.nodes)&&snapshot.nodes.every(node=>plain(node)&&typeof node.id==='string')):!plain(snapshot.values))throw new TypeError('Expected a state created by createState: the state has no readable values (a layout needs snapshot.nodes, scalars and palettes need snapshot.values)');
  return valuesOf(snapshot);
 };

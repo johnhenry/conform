@@ -58,8 +58,8 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    redo:future.map(entry=>stepOf(entry)??UNKNOWN).reverse()
   })}
  });
- let batch,notifying=false;
- const guard=()=>{if(notifying)throw new Error('Cannot mutate during notification');idle();};
+ let batch,notifying=false,filtering=false;
+ const guard=()=>{if(notifying||filtering)throw new Error('Cannot mutate during '+(filtering?'a where predicate':'notification'));idle();};
  const report=error=>{if(globalThis.reportError)globalThis.reportError(error);else console.error(error);};
  const watchOptions=options=>{
   if(options===undefined)return {};
@@ -92,7 +92,10 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    if(pending||closed)return;
    if(close(delivered,read()))return;
    pending=true;
-   schedule(task(++generation));
+   const mine=++generation;
+   // A scheduler that throws must not leave the watcher waiting for a task that will never run: the error is
+   // reported by the commit that triggered it, and the next change asks the scheduler again.
+   try{schedule(task(mine));}catch(error){if(generation===mine){pending=false;generation++;}throw error;}
   };
   listeners.add(send);
   const stop=()=>{closed=true;pending=false;generation++;listeners.delete(send);};
@@ -105,7 +108,6 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   const cancel=()=>{
    if(!pending)return;
    pending=false;generation++;
-   delivered=read();
   };
   Object.defineProperties(stop,{flush:{value:flush},cancel:{value:cancel},pending:{get:()=>pending},closed:{get:()=>closed}});
   return stop;
@@ -266,8 +268,10 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
   if(['remove','enable','disable','toggle'].includes(key))return idsOf(args[0])??[];
   return key==='clear'?cleared:[];
  };
+ // The predicate may read the model but not change it: it runs under the same guard as a notification.
  const stepMatching=(stack,where)=>{
-  for(let i=stack.length-1;i>=0;i--)if(where(stepOf(stack[i])??UNKNOWN))return stack.length-i;
+  filtering=true;
+  try{for(let i=stack.length-1;i>=0;i--)if(where(stepOf(stack[i])??UNKNOWN))return stack.length-i;}finally{filtering=false;}
   return 0;
  };
  // Undo and redo take whole steps. With a filter they go back through the nearest matching step and take every step on the way.
@@ -276,8 +280,8 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
   let where;
   if(args.length&&args[0]!==undefined){
    const options=args[0];
-   if(options===null||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(name=>name!=='where')||!('where' in options))throw new TypeError('Expected options with only where');
-   where=stepFilter(options.where);
+   if(options===null||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(name=>name!=='where'))throw new TypeError('Expected options with only where');
+   if(options.where!==undefined)where=stepFilter(options.where);
   }
   const stack=key==='undo'?past:future,other=key==='undo'?future:past;
   const count=where?stepMatching(stack,where):1;

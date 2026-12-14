@@ -288,9 +288,13 @@ import {createState,reduce,portableRules,readValues,type Command,type State,type
 const box=layout.object('photo');
 layout.add(align([box,layout.container],'centerX'),matchSize([box,layout.container],{dimension:'width'}),adjacent(box,layout.container,'right',{gap:8,align:'center'}),centerIn(box,layout.container,{axis:'x'}),aspectRatio(box,16/9));
 const pad:Insets<number>={top:1,right:2,bottom:3,left:4};
-layout.add(inside(box,layout.container,{inset:pad}),span(box,[box,layout.container],{order:'fixed',inset:4}));
+layout.add(inside(box,layout.container,{inset:pad}),span(box,[box,layout.container],{order:'fixed',axis:'x',inset:4}));
 // @ts-expect-error An edge is one of the six named edges.
 align([box,layout.container],'middle');
+// @ts-expect-error a fixed span needs an x or y axis.
+span(box,[box,layout.container],{order:'fixed'});
+// @ts-expect-error a fixed span cannot run on both axes.
+span(box,[box,layout.container],{order:'fixed',axis:'both'});
 // @ts-expect-error span needs an explicit order.
 span(box,[box,layout.container],{});
 // @ts-expect-error A side is one of right, left, above or below.

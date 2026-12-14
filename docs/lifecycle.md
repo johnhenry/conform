@@ -203,7 +203,7 @@ if (model.canUndoWhere({ path: 'duration' })) model.undo({ where: { path: 'durat
 model.redo({ where: step => step.label === 'Resize both' });
 ```
 
-`where` is a predicate over a step, or a matcher with any of `label`, `kind` (exact), `path`, `category` and `rule` (the step must contain it). Every key given must match. A `where` that is neither (or an options object with another key) throws `TypeError`.
+`where` is a predicate over a step, or a matcher with any of `label`, `kind` (exact), `path`, `category` and `rule` (the step must contain it). Every key given must match. A `where` that is neither (or an options object with another key) throws `TypeError`. `undo()`, `undo({})` and `undo({ where: undefined })` are the same plain undo. The predicate may read the model but not change it: an edit, `undo` or any other mutation inside a `where` throws `Cannot mutate during a where predicate` (the guard a notification has) and nothing moves.
 
 These semantics are the same as `undo({ where })` and `redo({ where })` in [Window Algebra](https://github.com/johnhenry/window-algebra/blob/main/docs/api/manager.md#undoing-only-some-steps), applied to step metadata instead of a step's commands (a step matches when any of its recorded paths, rules or categories does):
 
@@ -335,12 +335,14 @@ using watch = model.observe(values => render(values), { schedule: frame });
 - **Coalescing, first and last.** A burst is one delivery with the last value. The second argument is the previously delivered value, so the first value of the burst is the one you already had. A burst that returns to the delivered value delivers nothing.
 - **No work for an unchanged selection.** An edit that does not change the selected value schedules nothing and calls no scheduler.
 - **`flush()`** delivers a pending change now (and makes the scheduled task a no-op); with nothing pending it does nothing. It throws inside `simulate`, `transaction` and a notification, where the model holds uncommitted state.
-- **`cancel()`** drops a pending change. The watcher counts the dropped value as seen: the next delivery is relative to it.
+- **`cancel()`** drops a pending change. The watcher does **not** count the dropped value as seen: the next delivery's second argument is still the value the listener last received.
 - **Disposal.** Calling the unsubscribe function, `dispose()` or leaving a `using` block removes the watcher and drops any pending delivery: a disposed watcher never receives a callback, even one a scheduler already holds. Both are idempotent. `pending` and `closed` report the state.
 - **Reentrant edits.** A scheduled listener runs outside the commit, so it may edit the model. That edit schedules a **later** task; it is never delivered recursively. With a scheduler that runs the task synchronously (`task => task()`) the listener runs inside the commit and editing throws like any listener.
 - **Rollback, simulation, undo and deletion.** A rejected edit, a rolled-back transaction and `simulate` change nothing and schedule nothing. A committed transaction, `undo`, `redo` and `reset` are one delivery each. A target that disappears (a deleted layout object) is delivered as `undefined`; undoing the deletion delivers the value back.
 - **Errors.** A scheduled listener that throws is reported (`reportError`, else `console.error`) and does not stop later deliveries.
 - **Shared schedulers.** `createFrameScheduler` runs every **distinct** queued task once per frame, so several watchers can share one. A scheduler that keeps only the newest task it was given (like Window Algebra's `createFrameScheduler`, which is built for one renderer) drops the other watchers' deliveries when shared: give each watcher its own, or use ours. Whatever the scheduler is, it must run the latest task it received, or the watcher never delivers again. The model never calls a scheduler's own `cancel`, since it may serve other watchers; use the scheduler's `cancel()` and `flush()` for those.
+- **A scheduler that throws.** If the function you pass as `schedule` throws, the commit that triggered it reports the error (like a throwing listener) and the watcher is not left pending: the next change asks the scheduler again. `createFrameScheduler` does the same when its `requestFrame` throws.
+- **`createFrameScheduler(requestFrame, cancelFrame)`.** The default `cancelFrame` (`cancelAnimationFrame`, or `clearTimeout` for the 16 ms fallback) is used only with the default `requestFrame`. A custom `requestFrame` with no `cancelFrame` cannot be cancelled in the host: `cancel()` drops the queued tasks and makes a frame that does arrive a no-op, and it never calls a default canceller on a handle it does not understand.
 
 ```js
 // Browser: one paint per frame, however many pointer events moved the value.

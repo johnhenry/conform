@@ -84,10 +84,10 @@ export const matchSize:(items:ReadonlyArray<{readonly width:Expression;readonly 
  * @example layout.add(adjacent(caption,photo,'right',{gap:24,align:'center'}));
  */
 export const adjacent:(item:Box&{readonly centerX:Expression;readonly centerY:Expression},anchor:Box&{readonly centerX:Expression;readonly centerY:Expression},side:AdjacentSide,options?:Preference&{gap?:Operand;align?:CrossAlign})=>Rule[];
-/** Keep an item within a container, optionally inset on each side. Four rules.
+/** Keep an item within a container, optionally inset on each side. Four rules. It never shrinks the item: a required rule is refused (`infeasible`) when the container leaves less room than the item's current size, unless `shrink` is `true`.
  * @example layout.add(inside(photo,layout.container,{inset:{top:8,right:8,bottom:8,left:8}}));
  */
-export const inside:(item:Box,container:Box,options?:Preference&{inset?:Operand|Insets<Operand>})=>Rule[];
+export const inside:(item:Box,container:Box,options?:Preference&{inset?:Operand|Insets<Operand>;shrink?:boolean})=>Rule[];
 /** Center an item in a container on one or both axes. One or two rules.
  * @example layout.add(centerIn(photo,layout.container,{axis:'x'}));
  */
@@ -96,7 +96,7 @@ export const centerIn:(item:{readonly centerX:Expression;readonly centerY:Expres
  * @example layout.add(aspectRatio(photo,16/9));
  */
 export const aspectRatio:(item:{readonly width:Expression;readonly height:Expression},ratio:number,options?:Preference)=>Rule;
-/** Size an item to span a group of members, with optional padding. `order` is required: `fixed` keeps the members in the listed order so the first and last are the extremes (affine, adds ordering rules); `extrema` uses min and max and needs a scalar model with the nonlinear solver. Never assumes extrema are affine.
- * @example layout.add(span(group,[first,middle,last],{order:'fixed',inset:8}));
+/** Size an item to span a group of members, with optional padding. `order` is required. `fixed` needs `axis` `'x'` or `'y'`, keeps the members in the listed order so the first and last are the extremes (affine, adds ordering rules) and refuses members that are not already in that order; `extrema` uses min and max and needs a scalar model with the nonlinear solver. Never assumes extrema are affine.
+ * @example layout.add(span(group,[first,middle,last],{order:'fixed',axis:'x',inset:8}));
  */
-export const span:(item:Box,members:ReadonlyArray<Box>,options:Preference&{order:SpanOrder;axis?:RecipeAxis;inset?:Operand|Insets<Operand>})=>Rule[];
+export const span:(item:Box,members:ReadonlyArray<Box>,options:Preference&{inset?:Operand|Insets<Operand>}&({order:'fixed';axis:'x'|'y'}|{order:'extrema';axis?:RecipeAxis}))=>Rule[];

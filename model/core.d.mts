@@ -34,12 +34,12 @@ export interface ReduceOptions {solver?:NonlinearSolver;context?:boolean;diagnos
 /** An accepted command. `state` is the next state, or the very same object when the outcome is `unchanged`. `ids` lists the IDs of rules the command created. */
 export interface Updated {ok:true;outcome:'applied'|'adjusted'|'unchanged';values:StateValues;edits:EditEffect[];ids?:string[];change?:Change;state:State}
 /** A refused command, or a state that cannot be read. `state` is the state you passed in, untouched. `values` repeats its accepted values when it could be read. */
-export interface Refused {ok:false;outcome:'rejected';reason:FailureCode|SnapshotFailureReason;category:FailureCategory;message:string;detail?:Record<string,unknown>;path?:string;values?:StateValues;draft?:unknown;conflict?:ConflictExplanation|null;state:State}
+export interface Refused {ok:false;outcome:'rejected';reason:FailureCode|SnapshotFailureReason;category:FailureCategory;message:string;detail?:Record<string,unknown>;values?:StateValues;draft?:unknown;conflict?:ConflictExplanation|null;state:State}
 export type UpdateResult=Updated|Refused;
 /** A new state, or the reason one could not be made. */
-export type StateResult={ok:true;state:State}|SnapshotFailure|{ok:false;reason:FailureCode;category:FailureCategory;message:string;path?:string};
+export type StateResult={ok:true;state:State}|{ok:false;outcome:'rejected';reason:FailureCode|SnapshotFailureReason;category:FailureCategory;message:string;detail?:Record<string,unknown>};
 /** Portable rules, or the reason they could not be made. */
-export type PortableRulesResult={ok:true;rules:PortableRule[]}|Refused|SnapshotFailure|{ok:false;reason:FailureCode;category:FailureCategory;message:string};
+export type PortableRulesResult={ok:true;rules:PortableRule[]}|{ok:false;outcome:'rejected';reason:FailureCode|SnapshotFailureReason;category:FailureCategory;message:string;detail?:Record<string,unknown>};
 /** The live model a rule builder receives: a scratch copy of the state that is discarded afterwards. */
 export type ScratchModel=Layout|ScalarModel<NumericValues>|ScalarModel<NumericValues,NonlinearExpression>|Palette;
 
