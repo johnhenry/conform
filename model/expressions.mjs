@@ -97,6 +97,21 @@ export const distribute=fixed((values,options)=>{
  if(strength==='required')throw new TypeError('Distribution ratio strength must be a preference');
  return descriptor({type:'distribute',expressions:entries,total:totalExpr,min:minimum,max:maximum,ratio:[...ratio],...preference({name,strength,weight})});
 });
+/** Attach add-time checks to a rule: each `{low, high, message}` asks that `low <= high` holds for the model's current values
+ * when a required rule is added or replaced, and rejects it with a conflict (reason `infeasible`) when it does not.
+ * The checks are not part of the stored rule. They let a recipe refuse what the solver would otherwise settle by moving or shrinking things.
+ */
+export const checked=(rule,checks)=>{const data=readDescriptor(rule);return descriptor({...data,checks:[...(data.checks??[]),...checks]});};
+export const enforceChecks=(rules,valueOf)=>{
+ for(const rule of rules){
+  const {checks,strength}=readDescriptor(rule);
+  if(!checks||strength!=='required')continue;
+  for(const {low,high,message} of checks){
+   const small=valueOf(low),large=valueOf(high);
+   if(small>large+1e-6)throw problem('infeasible',message(small,large));
+  }
+ }
+};
 export const readDescriptor=value=>descriptors.get(value)??(()=>{throw new TypeError('Expected a constraint, share, or distribute descriptor');})();
 
 /** Sum affine values. @example sum([a.width,b.width,24]) */

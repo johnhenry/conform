@@ -1,8 +1,10 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
+import {historySettings,flatPaths} from './history.mjs';
+import {PORTABLE} from './internal.mjs';
 import {codeOf,categoryOf,problem,edgeTerms,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
-import {read,expression,finite,property,boxReference,facadeInfo,flattenRules,readDescriptor,equal,atLeast,atMost,share,distribute} from './expressions.mjs';
+import {enforceChecks,read,expression,finite,property,boxReference,facadeInfo,flattenRules,readDescriptor,equal,atLeast,atMost,share,distribute} from './expressions.mjs';
 const fields=['x','y','width','height'],clone=value=>structuredClone(value);
 const validName=name=>typeof name==='string'&&/^[a-z][a-zA-Z0-9_]{0,31}$/.test(name)&&!['container','constructor','prototype'].includes(name);
 const requireValue=(condition,message,code)=>{if(!condition)throw code?problem(code,message):new TypeError(message);};
@@ -41,8 +43,8 @@ const solve=(state,edit,lock=false)=>{
  * @example const layout=createLayout({bounds:{width:600,height:400},objects:{photo:{x:16,y:16,width:100,height:80}}});
  */
 export const createLayout=options=>makeLayout(options);
-const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
- const trace={},owner={},rootToken={},refs=new WeakMap(),past=[],future=[];let sequence=0,gesture;
+const makeLayout=({bounds,objects,inset=16,minSize=48,history:historyOption},saved,exact=false,floor=0)=>{
+ const history=historySettings(historyOption),trace={},owner={},rootToken={},refs=new WeakMap(),past=[],future=[];let sequence=0,gesture;
  requireValue(objects&&typeof objects==='object'&&!Array.isArray(objects),'Provide named objects');
  let bindings=new Map(Object.entries(objects)),tokens=new Map(Object.keys(objects).map(id=>[id,{}]));
  requireValue(new Set(bindings.values()).size===bindings.size,'Register each original object only once');
@@ -51,7 +53,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
  const result=extra=>({ok:true,values:values(),...extra});
  const capture=()=>({state:clone(state),bindings:new Map(bindings),tokens:new Map(tokens)});
  const restore=entry=>{state=entry.state;bindings=new Map(entry.bindings);tokens=new Map(entry.tokens);};
- const remember=before=>{if(!sameState(before.state,state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
+ const remember=before=>{if(history.on&&!sameState(before.state,state)){past.push(before);if(past.length>history.limit)past.shift();future.length=0;}};
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
  const resolve=target=>{
   const info=facadeInfo(target);if(info){requireValue(info.owner===owner&&tokens.get(info.id)===info.token,'Stale or foreign object reference','foreign-reference');return info.id;}
@@ -60,7 +62,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
  };
  const object=target=>{const id=resolve(target),token=tokens.get(id);if(!refs.has(token))refs.set(token,boxReference(owner,token,id));return refs.get(token);};
  const check=data=>{requireValue(!data.owner||data.owner===owner,'References belong to another layout','foreign-reference');for(const ref of data.refs)requireValue(ref.id==='$root'?ref.token===rootToken:tokens.get(ref.id)===ref.token,'Stale or foreign property reference','foreign-reference');return {constant:data.constant,terms:{...data.terms}};};
- const serialize=descriptor=>{const {expressions,total,...rest}=readDescriptor(descriptor);return {...clone(rest),expressions:expressions.map(check),...(total?{total:check(total)}:{})};};
+ const serialize=descriptor=>{const {expressions,total,checks,...rest}=readDescriptor(descriptor);void checks;return {...clone(rest),expressions:expressions.map(check),...(total?{total:check(total)}:{})};};
  const failure=error=>({ok:false,outcome:'rejected',reason:codeOf(error),category:categoryOf(codeOf(error)),message:error.message,values:values()});
  const attempt=(change,edits,record=true)=>{const before=capture(),draft=clone(state);trace.conflict=undefined;try{change(draft);state=solve(draft,edits);if(edits)trace.last={draft,edits};if(record)remember(before);return result();}catch(error){restore(before);if(error.code==='conflict')trace.conflict={draft:clone(draft),edits};return {...failure(error),...(error.code==='conflict'?{draft:clone(draft)}:{})};}};
  const ANCHORS=['left','right','top','bottom','centerX','centerY','width','height'];
@@ -123,9 +125,9 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
   get refs(){return Object.freeze(Object.fromEntries([...bindings.keys()].map(id=>[id,object(id)])));},
   object,container:boxReference(owner,rootToken,'$root'),
   get values(){return values();},get snapshot(){return clone(state);},get canUndo(){return !!past.length;},get canRedo(){return !!future.length;},
-  add:(...descriptors)=>{idle();try{requireValue(descriptors.length>0,'Provide at least one rule');const added=flattenRules(descriptors).map(d=>({...serialize(d),id:`r${++sequence}`})),answer=attempt(draft=>draft.rules.push(...added));return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
+  add:(...descriptors)=>{idle();try{requireValue(descriptors.length>0,'Provide at least one rule');const flat=flattenRules(descriptors);enforceChecks(flat,api.value);let next=sequence;const added=flat.map(d=>({...serialize(d),id:`r${++next}`})),answer=attempt(draft=>draft.rules.push(...added));if(!answer.ok)return answer;sequence=next;return {...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})};}catch(e){return failure(e);}},
   remove:handle=>{idle();const ids=typeof handle==='string'?[handle]:handle?.ids;return attempt(d=>{requireValue(Array.isArray(ids)&&ids.length&&ids.every(id=>d.rules.some(r=>r.id===id)),'Unknown rule handle','unknown-rule');d.rules=d.rules.filter(r=>!ids.includes(r.id));});},
-  replace:(handle,...descriptors)=>{idle();try{const ids=typeof handle==='string'?[handle]:handle?.ids;requireValue(descriptors.length>0,'Provide replacement rules');const added=flattenRules(descriptors).map(d=>({...serialize(d),id:`r${++sequence}`}));const answer=attempt(d=>{requireValue(Array.isArray(ids)&&ids.length&&ids.every(id=>d.rules.some(r=>r.id===id)),'Unknown rule handle','unknown-rule');d.rules=[...d.rules.filter(r=>!ids.includes(r.id)),...added];});return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
+  replace:(handle,...descriptors)=>{idle();try{const ids=typeof handle==='string'?[handle]:handle?.ids;requireValue(descriptors.length>0,'Provide replacement rules');const flat=flattenRules(descriptors);enforceChecks(flat,api.value);let next=sequence;const added=flat.map(d=>({...serialize(d),id:`r${++next}`}));const answer=attempt(d=>{requireValue(Array.isArray(ids)&&ids.length&&ids.every(id=>d.rules.some(r=>r.id===id)),'Unknown rule handle','unknown-rule');d.rules=[...d.rules.filter(r=>!ids.includes(r.id)),...added];});if(!answer.ok)return answer;sequence=next;return {...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})};}catch(e){return failure(e);}},
   edit:(target,patch,options)=>{idle();return modify(target,patch,true,options);},
   resize:bounds=>{idle();return attempt(d=>{requireValue(bounds&&Object.keys(bounds).length&&Object.keys(bounds).every(k=>['width','height'].includes(k)),'Provide canvas width and/or height');Object.assign(d,bounds);});},
   addObject:(id,box)=>{idle();return attempt(d=>{requireValue(validName(id)&&!bindings.has(id)&&box&&typeof box==='object'&&![...bindings.values()].includes(box),'Use a new name and object reference');bindings.set(id,box);tokens.set(id,{});d.nodes.push({...clone(box),id});});},
@@ -134,9 +136,10 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
   redo:()=>{idle();if(future.length){past.push(capture());restore(future.pop());}return result();},
   beginEdit:(target,options)=>{idle();intentOf(options);if(typeof target==='string'&&target.includes('.'))target=api.variable(target);const info=facadeInfo(target);let resolved=target;try{check(read(target));}catch{resolved=object(info?target:resolve(target));}const before=capture(),token={},base=before.state;gesture=token;const active=()=>requireValue(gesture===token,'Gesture is closed');return {update:(patch,override)=>{active();return modify(resolved,patch,false,override===undefined?options:override,base);},commit:()=>{active();gesture=undefined;remember(before);return result();},cancel:()=>{active();gesture=undefined;restore(before);return result();}};},
  };
+ Object.defineProperty(api,PORTABLE,{value:groups=>flattenRules(groups).map(serialize)});
  if(saved){
   const rules=importRules(api,saved.rules,serialize,descriptorFromRule);
-  sequence=Math.max(0,...rules.map(r=>Number(r.id.slice(1))));
+  sequence=Math.max(floor,...rules.map(r=>Number(r.id.slice(1))));
   state=solve({...state,rules,...(exact?{nodes:clone(saved.nodes)}:{})},null,exact);
  }
  const relax=(draft,key)=>({...draft,...(key==='container'?{width:10000,height:10000}:key==='inset'?{inset:0}:{minSize:1e-6})});
@@ -163,15 +166,15 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
   {key:'minSize',info:{kind:'minSize',value:draft.minSize}}
  ];
  const feasible=(draft,skip)=>{try{solve(skip?relax(draft,skip):draft);return true;}catch(error){return error.code!=='conflict';}};
- return lifecycle(api,{capture,restore,past,future,remember,idle,attempt,result,trace,replay,label,builtins,feasible,evaluate:e=>api.value(expression({...e,refs:[]})),from:createLayout.from});
+ return lifecycle(api,{capture,restore,past,future,remember,idle,attempt,result,trace,replay,label,builtins,feasible,evaluate:e=>api.value(expression({...e,refs:[]})),from:snapshot=>createLayout.from(snapshot,{history:historyOption}),history,flat:()=>({...flatPaths(values()),'container.width':state.width,'container.height':state.height})});
 };
 /** Restore the wire format used by the workspace worker; public code uses createLayout.
  * @example const layout=fromSnapshot(snapshot);
  */
-export const fromSnapshot=(snapshot,exact=false)=>{
+export const fromSnapshot=(snapshot,exact=false,{history,sequence}={})=>{
  requireValue(snapshot?.version===2&&Array.isArray(snapshot.nodes)&&Array.isArray(snapshot.rules),'Invalid model snapshot');
  const objects={};for(const {id,...box}of snapshot.nodes){requireValue(validName(id)&&!Object.hasOwn(objects,id),'Invalid object ID');objects[id]=box;}
- return makeLayout({bounds:{width:snapshot.width,height:snapshot.height},objects,inset:snapshot.inset,minSize:snapshot.minSize},snapshot,exact);
+ return makeLayout({bounds:{width:snapshot.width,height:snapshot.height},objects,inset:snapshot.inset,minSize:snapshot.minSize,history},snapshot,exact,sequence);
 };
-createLayout.from=snapshot=>fromSnapshot(snapshot,true);
+createLayout.from=(snapshot,options)=>fromSnapshot(snapshot,true,options);
 export {descriptorFromRule};

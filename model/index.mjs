@@ -6,3 +6,4 @@ export * from './relations.mjs';
 export {checkSnapshot,migrateSnapshot} from './snapshots.mjs';
 export {restoreSnapshot} from './restore.mjs';
 export {diffSnapshots} from './diff.mjs';
+export {createFrameScheduler} from './schedule.mjs';

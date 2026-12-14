@@ -2,6 +2,7 @@ import {inspection} from './inspection.mjs';
 import {fixed,read} from './expressions.mjs';
 import {sameState,TOLERANCE,problem} from './outcome.mjs';
 import {diffValid} from './diff.mjs';
+import {movedPaths,categoryFor,makeStep,stepFilter} from './history.mjs';
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 // Accepted states within solver noise are the same state, for history and for notifications alike.
@@ -19,6 +20,7 @@ const finalEdits=edits=>{const last=new Map();edits.forEach((edit,i)=>last.set(e
 const anyAdjusted=edits=>finalEdits(edits).some(adjustedEffect);
 const touches=(rule,watch)=>[...rule.expressions,...(rule.total?[rule.total]:[])].some(e=>Object.keys(e.terms).some(key=>watch.has(fieldKey(key))));
 const OPTIONS=['name','context','diagnose'];
+const UNKNOWN=makeStep({kind:'unknown'});
 export const importRules=(api,rules,serialize,descriptor)=>{
  const seen=new Set();
  if(!Array.isArray(rules)||rules.length>64)throw new TypeError('Invalid rules');
@@ -33,8 +35,11 @@ export const importRules=(api,rules,serialize,descriptor)=>{
 /** Share history, notification and diagnostic semantics across model domains.
  * @example model.transaction(m=>{m.edit('a',10);m.edit('b',20);});
  */
-export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,result,from,trace,replay,evaluate,label=plainLabel,builtins=()=>[],feasible})=>{
- const initial=capture(),listeners=new Set(),labels=new WeakMap();
+export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,result,from,trace,replay,evaluate,label=plainLabel,builtins=()=>[],feasible,history={on:true},flat=()=>({})})=>{
+ const initial=capture(),listeners=new Set(),steps=new WeakMap();
+ let saved=initial;
+ const stepOf=entry=>steps.get(entry);
+ const labelOf=entry=>stepOf(entry)?.label??null;
  const entryState=entry=>entry.state??entry;
  const idsOf=handle=>typeof handle==='string'?[handle]:handle?.ids;
  const has=handle=>{
@@ -45,30 +50,76 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
  Object.defineProperties(api,{
   rules:{get:()=>api.snapshot.rules},
   canReset:{get:()=>!close(entryState(initial),entryState(capture()))},
-  undoLabel:{get:()=>labels.get(past.at(-1))??null},
-  redoLabel:{get:()=>labels.get(future.at(-1))??null}
+  undoLabel:{get:()=>labelOf(past.at(-1))},
+  redoLabel:{get:()=>labelOf(future.at(-1))},
+  dirty:{get:()=>!close(entryState(saved),entryState(capture()))},
+  history:{get:()=>({
+   undo:past.map(entry=>stepOf(entry)??UNKNOWN).reverse(),
+   redo:future.map(entry=>stepOf(entry)??UNKNOWN).reverse()
+  })}
  });
- let batch,notifying=false;
- const guard=()=>{if(notifying)throw new Error('Cannot mutate during notification');idle();};
- const subscribe=(target,listener)=>{
-  const whole=listener===undefined;
-  if(whole)listener=target;
+ let batch,notifying=false,filtering=false;
+ const guard=()=>{if(notifying||filtering)throw new Error('Cannot mutate during '+(filtering?'a where predicate':'notification'));idle();};
+ const report=error=>{if(globalThis.reportError)globalThis.reportError(error);else console.error(error);};
+ const watchOptions=options=>{
+  if(options===undefined)return {};
+  if(options===null||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(key=>key!=='schedule'))throw new TypeError('Expected options with only schedule');
+  if(options.schedule!==undefined&&typeof options.schedule!=='function')throw new TypeError('schedule must be a function that accepts a task');
+  return options;
+ };
+ // subscribe(listener, options?) watches every value; subscribe(target, listener, options?) watches one.
+ // Without a schedule a listener runs inside the commit that changed it. With one, the commit only asks the
+ // scheduler for a task; the task reads the latest accepted value when it runs, so a burst is one delivery.
+ const subscribe=(...args)=>{
+  const whole=typeof args[0]==='function',target=whole?undefined:args[0],listener=whole?args[0]:args[1];
   if(typeof listener!=='function')throw new TypeError('Provide a listener');
+  const {schedule}=watchOptions(whole?args[1]:args[2]);
   const get=()=>whole?api.values:api.value(target);
-  let previous=get();
-  const send=()=>{
-   let next;
-   try{next=get();}catch{next=undefined;}
-   if(close(previous,next))return;
-   previous=next;listener(whole?api.values:next);
+  const read=()=>{try{return get();}catch{return undefined;}};
+  let delivered=get(),closed=false,pending=false,generation=0;
+  const deliver=()=>{
+   const next=read();
+   if(close(delivered,next))return;
+   const previous=delivered;delivered=next;
+   listener(whole?api.values:next,previous);
+  };
+  const task=token=>()=>{
+   if(token!==generation||closed)return;
+   pending=false;
+   try{deliver();}catch(error){report(error);}
+  };
+  const send=!schedule?deliver:()=>{
+   if(pending||closed)return;
+   if(close(delivered,read()))return;
+   pending=true;
+   const mine=++generation;
+   // A scheduler that throws must not leave the watcher waiting for a task that will never run: the error is
+   // reported by the commit that triggered it, and the next change asks the scheduler again.
+   try{schedule(task(mine));}catch(error){if(generation===mine){pending=false;generation++;}throw error;}
   };
   listeners.add(send);
-  return ()=>{listeners.delete(send);};
+  const stop=()=>{closed=true;pending=false;generation++;listeners.delete(send);};
+  const flush=()=>{
+   if(!pending||closed)return;
+   if(batch||notifying)throw new Error('Cannot flush during a transaction, simulation or notification');
+   pending=false;generation++;
+   try{deliver();}catch(error){report(error);}
+  };
+  const cancel=()=>{
+   if(!pending)return;
+   pending=false;generation++;
+  };
+  Object.defineProperties(stop,{flush:{value:flush},cancel:{value:cancel},pending:{get:()=>pending},closed:{get:()=>closed}});
+  return stop;
+ };
+ const observe=(...args)=>{
+  const stop=subscribe(...args);
+  return {dispose:stop,[Symbol.dispose]:stop,flush:stop.flush,cancel:stop.cancel,get pending(){return stop.pending;},get closed(){return stop.closed;}};
  };
  const notify=()=>{
   notifying=true;
   try{for(const send of [...listeners])if(listeners.has(send)){
-   try{send();}catch(error){if(globalThis.reportError)globalThis.reportError(error);else console.error(error);}
+   try{send();}catch(error){report(error);}
   }}finally{notifying=false;}
  };
  const effects=()=>(trace.last?.edits??[]).filter(([,,tier])=>tier!=='intent').map(([e,target])=>({path:label(e),requested:target,accepted:evaluate(e)}));
@@ -126,7 +177,8 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   if(typeof context!=='boolean'||typeof diagnose!=='boolean')throw new TypeError('context and diagnose must be booleans');
   if(batch||typeof fn!=='function'||fn.constructor?.name==='AsyncFunction')throw new TypeError('Use a synchronous, non-nested callback');
   const before=capture(),undo=past.slice(),redo=future.slice(),last=trace.last,lastConflict=trace.conflict,beforeSnapshot=context?api.snapshot:undefined;
-  batch={original:api.values,edits:[],fields:new Set(),replacements:[]};let commit=false,rejection;
+  const startFlat=history.on?flat():undefined;
+  const staged=batch={original:api.values,edits:[],fields:new Set(),replacements:[],rules:new Set(),categories:new Set()};let commit=false,rejection;
   // The callback gets a view that stops working when this call ends, so a
   // deferred edit from an async callback cannot reach the live model.
   let open=true;
@@ -149,7 +201,11 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    commit=!simulating;return done;
   }finally{
    open=false;batch=undefined;past.splice(0,past.length,...undo);future.splice(0,future.length,...redo);
-   if(commit){remember(before);if(name&&past.at(-1)===before)labels.set(before,name);notify();}
+   if(commit){
+    remember(before);
+    if(history.on&&past.at(-1)===before)steps.set(before,makeStep({kind:'transaction',label:name??null,paths:[...movedPaths(startFlat,flat()),...staged.edits.map(e=>e.path).filter(Boolean)],rules:[...staged.rules],categories:[...staged.categories]}));
+    notify();
+   }
    else{
     restore(before);trace.last=last;
     // A rejected transaction supersedes the earlier rejection, so the stale one must not be reported: it explains nothing now (pass diagnose to the transaction to explain it). A simulation changes no diagnostics and a throw is not a rejection.
@@ -168,7 +224,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   }
  });
  Object.assign(api,{
-  subscribe,observe:(...args)=>({[Symbol.dispose]:subscribe(...args)}),
+  subscribe,observe,markSaved:()=>{saved=capture();},
   clone:()=>from(api.snapshot),
   inspect,has,rulesFor:target=>inspect(target).constraints,
   variables:fixed(paths=>{
@@ -206,33 +262,83 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    return {requested,accepted,limitedBy,limits};
   }
  });
+const ruleIdsOf=(key,args,answer,cleared)=>{
+  if(key==='add')return answer.handle?.ids??[];
+  if(key==='replace')return [...(idsOf(args[0])??[]),...(answer.handle?.ids??[])];
+  if(['remove','enable','disable','toggle'].includes(key))return idsOf(args[0])??[];
+  return key==='clear'?cleared:[];
+ };
+ // The predicate may read the model but not change it: it runs under the same guard as a notification.
+ const stepMatching=(stack,where)=>{
+  filtering=true;
+  try{for(let i=stack.length-1;i>=0;i--)if(where(stepOf(stack[i])??UNKNOWN))return stack.length-i;}finally{filtering=false;}
+  return 0;
+ };
+ // Undo and redo take whole steps. With a filter they go back through the nearest matching step and take every step on the way.
+ const travel=(key,mutate,args)=>{
+  if(args.length>1)throw new TypeError('Expected at most one options argument');
+  let where;
+  if(args.length&&args[0]!==undefined){
+   const options=args[0];
+   if(options===null||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(name=>name!=='where'))throw new TypeError('Expected options with only where');
+   if(options.where!==undefined)where=stepFilter(options.where);
+  }
+  const stack=key==='undo'?past:future,other=key==='undo'?future:past;
+  const count=where?stepMatching(stack,where):1;
+  if(where&&!count)return {...result(),outcome:'unchanged',edits:[]};
+  const before=capture();
+  let answer;
+  for(let n=0;n<count;n++){
+   const moving=stepOf(stack.at(-1));
+   answer=mutate();
+   if(moving&&other.length)steps.set(other.at(-1),moving);
+  }
+  trace.conflict=undefined;trace.last=undefined;
+  const done=conclude(answer,before);
+  notify();
+  return done;
+ };
  for(const key of ['edit','add','remove','replace','resize','addObject','deleteObject','enable','disable','toggle','clear','undo','redo','reset']){
   const mutate=api[key];if(!mutate)continue;
   api[key]=(...args)=>{
    guard();
    if(batch&&['undo','redo'].includes(key))throw new Error('History is unavailable in a transaction');
-   const label=key==='undo'?api.undoLabel:key==='redo'?api.redoLabel:null;
-   const before=capture(),answer=mutate(...args);
-   if(label)labels.set((key==='undo'?future:past).at(-1),label);
+   if(key==='undo'||key==='redo')return travel(key,mutate,args);
+   const before=capture(),top=past.at(-1),startFlat=history.on&&!batch?flat():undefined,cleared=key==='clear'?api.rules.map(r=>r.id):[];
+   const answer=mutate(...args);
    if(!answer.ok){if(batch&&!batch.failure){batch.failure=answer;batch.conflict=trace.conflict;}return answer;}
    trace.conflict=undefined;
    if(key!=='edit')trace.last=undefined;
    if(key==='replace'&&batch)batch.replacements.push({removed:idsOf(args[0]),added:answer.handle.ids});
    const done=conclude(answer,before,{edit:key==='edit',key});
-   if(!batch)notify();
+   if(batch){
+    batch.categories.add(categoryFor(key));
+    for(const id of ruleIdsOf(key,args,answer,cleared))batch.rules.add(id);
+   }else{
+    if(history.on&&past.at(-1)!==top)steps.set(past.at(-1),makeStep({kind:key,paths:[...movedPaths(startFlat,flat()),...done.edits.map(e=>e.path).filter(Boolean)],rules:ruleIdsOf(key,args,answer,cleared),categories:[categoryFor(key)]}));
+    notify();
+   }
    return done;
   };
  }
+ api.canUndoWhere=where=>{const test=stepFilter(where);return stepMatching(past,test)>0;};
+ api.canRedoWhere=where=>{const test=stepFilter(where);return stepMatching(future,test)>0;};
  const begin=api.beginEdit;
  api.beginEdit=(target,options)=>{
   guard();if(batch)throw new Error('Gestures require a separate commit');
   const last=trace.last,lastConflict=trace.conflict,g=begin(target,options);
   let open=true;
-  const start=capture();
+  const start=capture(),startFlat=history.on?flat():undefined,requested=new Set();
   const cancel=()=>{const answer=g.cancel();open=false;trace.last=last;trace.conflict=lastConflict;return {...answer,outcome:'unchanged',edits:[]};};
-  const update=(...args)=>{const before=capture(),answer=g.update(...args);return conclude(answer,before,{edit:true});};
+  const update=(...args)=>{
+   const before=capture(),answer=g.update(...args),done=conclude(answer,before,{edit:true});
+   for(const edit of done.edits??[])if(edit.path)requested.add(edit.path);
+   return done;
+  };
   const commit=()=>{
-   const answer=g.commit();open=false;notify();
+   const top=past.at(-1),answer=g.commit();open=false;
+   if(history.on&&past.at(-1)!==top)steps.set(past.at(-1),makeStep({kind:'gesture',paths:[...movedPaths(startFlat,flat()),...requested],categories:['edit']}));
+   notify();
    return {...answer,outcome:sameState(entryState(start),entryState(capture()))?'unchanged':'applied',edits:[]};
   };
   return {update,cancel,commit,[Symbol.dispose]:()=>{if(open)cancel();}};

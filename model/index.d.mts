@@ -92,6 +92,32 @@ export type Result<Name extends string=string>=(Succeeded<Record<Name,Rect>>&{in
 export type AddResult<Name extends string=string>=Extract<Result<Name>,{ok:true}>&{handle:Handle}|Extract<Result<Name>,{ok:false}>;
 export interface Gesture<P=Partial<Rect>,R=Result,O=never> {[Symbol.dispose]():void;update(patch:P,options?:O):R;commit():R;cancel():R}
 export type PathGesture<S extends string,P,R,O=never>=string extends S?Gesture<number,R>|Gesture<P,R,O>:S extends `${string}.${string}`?Gesture<number,R,O>:Gesture<P,R,O>;
+/** How much undo history a model keeps. Omit or `true` keeps 100 steps, `false` keeps none (no undo, redo or step list), `{limit}` keeps up to that many (1 to 1000), dropping the oldest. */
+export type HistorySetting=boolean|{limit:number};
+/** What kind of change a history step was: the mutation's name, or `transaction` or `gesture` for grouped steps. */
+export type StepKind='edit'|'add'|'remove'|'replace'|'enable'|'disable'|'toggle'|'clear'|'resize'|'addObject'|'deleteObject'|'reset'|'transaction'|'gesture'|'unknown';
+/** Coarse class of what a step changed. A step can have several: `edit` values, `rule` set, `object` set or canvas, `reset`. */
+export type StepCategory='edit'|'rule'|'object'|'reset';
+/** Immutable description of one undo or redo step, recorded when the step is committed. `paths` are the values that moved plus the edit targets; `rules` are the IDs it added, removed, replaced, enabled or disabled. */
+export interface HistoryStep {readonly kind:StepKind;readonly label:string|null;readonly paths:readonly string[];readonly rules:readonly string[];readonly categories:readonly StepCategory[]}
+/** A declarative step filter. Every key given must match: `label` and `kind` exactly; `path`, `category` and `rule` must be among the step's. */
+export interface StepMatch {label?:string;kind?:StepKind;path?:string;category?:StepCategory;rule?:string}
+/** Choose steps by predicate or by StepMatch. Undo goes back through the nearest matching step and takes every step on the way; redo goes forward through the next match the same way. */
+export type StepFilter=((step:HistoryStep)=>boolean)|StepMatch;
+/** Options for undo and redo. Without `where` they move one step. */
+export interface TravelOptions {where?:StepFilter}
+/** The undo and redo steps, each in the order undo or redo would reach them (next first). */
+export interface HistoryView {readonly undo:readonly HistoryStep[];readonly redo:readonly HistoryStep[]}
+/** Decide when a watcher runs: call the task you are given now or later. A scheduler may call it synchronously, on a frame or after a timer; it must eventually run the latest task it received. */
+export type ScheduleTask=(task:()=>void)=>unknown;
+/** Opt in to deferred delivery for subscribe and observe. */
+export interface WatchOptions {schedule?:ScheduleTask}
+/** What subscribe returns: call it to stop watching. With a schedule it also exposes `flush` and `cancel`. */
+export interface Unsubscribe {():void;flush():void;cancel():void;readonly pending:boolean;readonly closed:boolean}
+/** What observe returns: a disposable watcher. `dispose` and `[Symbol.dispose]` stop it; `flush` delivers a pending change now; `cancel` drops it. */
+export interface Watch extends Disposable {dispose():void;flush():void;cancel():void;readonly pending:boolean;readonly closed:boolean}
+/** A scheduler that runs every distinct queued task once on the next animation frame (a 16 ms timer outside browsers). */
+export interface FrameScheduler {(task:()=>void):void;cancel():void;flush():void}
 export interface InspectedRule extends StoredRule {residual:number|null;active:boolean;satisfied:boolean|null}
 export interface Lifecycle<V,R,M,Path extends string=string,E extends Expression=Expression> {
  /** Detached rule descriptors, including disabled rules. */
@@ -106,12 +132,22 @@ export interface Lifecycle<V,R,M,Path extends string=string,E extends Expression
  /** Resolve numeric leaf paths in the given order. */
  variables(paths:readonly Path[]):E[];
  has(handle:Handle|string):boolean;toggle(handle:Handle|string):R;clear():R;clearHistory():void;
- /** Watch accepted changes. Call the returned function to unsubscribe. */
- subscribe(listener:(values:V)=>void):()=>void;
- subscribe(target:Path|E,listener:(value:number|undefined)=>void):()=>void;
+ /** True when the accepted state or rules differ from the last save point (construction, or the last markSaved). Needs no history. */
+ readonly dirty:boolean;
+ /** Make the current accepted state the save point that `dirty` compares against. */
+ markSaved():void;
+ /** The recorded steps as immutable metadata, next-to-undo and next-to-redo first. Reading it never changes anything. */
+ readonly history:HistoryView;
+ /** Whether an undo step matching the filter exists. */
+ canUndoWhere(where:StepFilter):boolean;
+ /** Whether a redo step matching the filter exists. */
+ canRedoWhere(where:StepFilter):boolean;
+ /** Watch accepted changes. Call the returned function to unsubscribe. With `schedule` a burst becomes one delivery of the latest value, with the previously delivered value second. */
+ subscribe(listener:(values:V,previous:V)=>void,options?:WatchOptions):Unsubscribe;
+ subscribe(target:Path|E,listener:(value:number|undefined,previous:number|undefined)=>void,options?:WatchOptions):Unsubscribe;
  /** Subscribe until the disposable leaves scope. @example using watch = model.observe(render) */
- observe(listener:(values:V)=>void):Disposable;
- observe(target:Path|E,listener:(value:number|undefined)=>void):Disposable;
+ observe(listener:(values:V,previous:V)=>void,options?:WatchOptions):Watch;
+ observe(target:Path|E,listener:(value:number|undefined,previous:number|undefined)=>void,options?:WatchOptions):Watch;
  /** Group mutations into one undo step. Failed changes roll back the group. Pass context to attach a change summary, or diagnose to explain an infeasible failure (the same cost as explainConflict). When a callback edits one path more than once, only the last edit of that path decides `adjusted`. */
  transaction(fn:(model:M)=>unknown,options:ContextOptions):WithChange<R>;
  transaction(fn:(model:M)=>unknown,options?:TransactionOptions):R;
@@ -151,13 +187,13 @@ export interface Layout<Name extends string=string> extends Lifecycle<Record<Nam
  beginEdit(target:Expression,intent?:EditIntent):Gesture<number,Result<Name>,EditIntent>;
  beginEdit<S extends Name|LayoutPath<Name>>(target:S,intent?:EditIntent):PathGesture<S,Partial<Rect>,Result<Name>,EditIntent>;
  beginEdit(target:Rect|ObjectReference,intent?:EditIntent):Gesture<Partial<Rect>,Result<Name>,EditIntent>;
- undo():Result<Name>;
- redo():Result<Name>;
+ undo(options?:TravelOptions):Result<Name>;
+ redo(options?:TravelOptions):Result<Name>;
 }
 /** Create bounded rectangles. Use createLayout<string> for dynamic membership.
  * @example createLayout({bounds:{width:400,height:300},objects:{photo}})
  */
-export const createLayout:(<Name extends string>(options:{bounds:Size;objects:Record<Name,Rect>;inset?:number;minSize?:number})=>Layout<Name>) & {from:<N extends string>(snapshot:Snapshot<N>)=>Layout<N>};
+export const createLayout:(<Name extends string>(options:{bounds:Size;objects:Record<Name,Rect>;inset?:number;minSize?:number;history?:HistorySetting})=>Layout<Name>) & {from:<N extends string>(snapshot:Snapshot<N>,options?:{history?:HistorySetting})=>Layout<N>};
 /** Make every expression in the array equal. This covers equal dimensions, aligned edges/centers, and cross-axis equality.
  * @example layout.add(share([photo.right, caption.right]));
  */
@@ -207,17 +243,18 @@ export interface ScalarModel<T=NumericValues,E extends Expression=Expression> ex
  edit(target:NumericPath<T>|E,value:number):ScalarResult<T>;
  /** Start a gesture. Commit once or cancel to restore the initial values. */
  beginEdit(target:NumericPath<T>|E):ScalarGesture<T>;
- undo():ScalarResult<T>;
- redo():ScalarResult<T>;
+ undo(options?:TravelOptions):ScalarResult<T>;
+ redo(options?:TravelOptions):ScalarResult<T>;
 }
 export interface ModelOptions<T=NumericValues> {
  solver?:NonlinearSolver;
  bounds?:Partial<Record<NumericPath<T>,Limits>>;
+ history?:HistorySetting;
 }
 /** Restore saved scalar values and rules with the same solver as the snapshot. */
 type Restore={
- <T extends NumericValues>(snapshot:ScalarSnapshot<T>,options?:{solver?:undefined}):ScalarModel<T>;
- <T extends NumericValues>(snapshot:ScalarSnapshot<T,NonlinearExpression>,options:{solver:NonlinearSolver}):ScalarModel<T,NonlinearExpression>;
+ <T extends NumericValues>(snapshot:ScalarSnapshot<T>,options?:{solver?:undefined;history?:HistorySetting}):ScalarModel<T>;
+ <T extends NumericValues>(snapshot:ScalarSnapshot<T,NonlinearExpression>,options:{solver:NonlinearSolver;history?:HistorySetting}):ScalarModel<T,NonlinearExpression>;
 };
 /** Construct a scalar model with explicit values and settings. */
 export const createModel:{
@@ -233,6 +270,10 @@ export const constrain:{
  <T extends NumericValues>(values:T,options?:ModelOptions<NoInfer<T>>):ScalarModel<Editable<T>>;
  from:Restore;
 };
+/** Run each distinct queued task once on the next animation frame, or after 16 ms outside a browser. Pass it as `schedule` to subscribe or observe. It reads no DOM. Pass `requestFrame` and `cancelFrame` to drive it yourself.
+ * @example model.subscribe(render,{schedule:createFrameScheduler()});
+ */
+export const createFrameScheduler:<H=unknown>(requestFrame?:(run:()=>void)=>H,cancelFrame?:(handle:H)=>void)=>FrameScheduler;
 /** Sum a collection without losing the solver capability. */
 export const sum:Aggregate;
 export interface OKLCH {lightness:number;chroma:number;hue:number;alpha?:number}
@@ -259,8 +300,8 @@ export interface Palette<N extends string=string> extends Omit<ScalarModel<Palet
 }
 /** Create named OKLCH colors. Missing alpha defaults to 1. */
 export const createPalette:{
- <N extends string>(options:{colors:Record<N,OKLCH>;gamut?:'srgb'|'css'}):Palette<N>;
- from:<N extends string>(snapshot:PaletteSnapshot<N>)=>Palette<N>;
+ <N extends string>(options:{colors:Record<N,OKLCH>;gamut?:'srgb'|'css';history?:HistorySetting}):Palette<N>;
+ from:<N extends string>(snapshot:PaletteSnapshot<N>,options?:{history?:HistorySetting})=>Palette<N>;
 };
 
 export type SnapshotKind='layout'|'scalars'|'palette';
@@ -284,7 +325,7 @@ export const checkSnapshot:(input:unknown,options?:{solver?:NonlinearSolver})=>S
 /** Upgrade a saved model to the current format. The input is never mutated and the result is a detached copy. */
 export const migrateSnapshot:(input:unknown)=>MigratedSnapshot|SnapshotFailure<MigrateFailureReason>;
 /** Validate, migrate and restore without throwing on bad data. Failure leaves any live model untouched. */
-export const restoreSnapshot:(input:unknown,options?:{solver?:NonlinearSolver})=>RestoredSnapshot|SnapshotFailure<RestoreFailureReason>;
+export const restoreSnapshot:(input:unknown,options?:{solver?:NonlinearSolver;history?:HistorySetting})=>RestoredSnapshot|SnapshotFailure<RestoreFailureReason>;
 export interface ValueChange {path:string;change:'added'|'removed'|'changed';before:number|null;after:number|null}
 export interface BoundChange {path:string;before:Limits|null;after:Limits|null}
 export interface SettingChange {key:string;before:string|number|null;after:string|number|null}

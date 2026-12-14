@@ -15,7 +15,7 @@ const linearRGB=({lightness,chroma,hue})=>{
  * palette.add(equal(palette.color('accent').hue,palette.color('brand').hue.plus(180)));
  */
 export const createPalette=options=>makePalette(options);
-const makePalette=({colors,gamut='srgb'},saved)=>{
+const makePalette=({colors,gamut='srgb',history},saved,sequence)=>{
  if(!['srgb','css'].includes(gamut))throw new TypeError('Use gamut: srgb or css');
  if(!colors||Object.getPrototypeOf(colors)!==Object.prototype||!Object.keys(colors).length)throw new TypeError('Provide named OKLCH colors');
  const originals=new Map(Object.entries(colors)),references=new Map(),values={},bounds={};
@@ -26,9 +26,9 @@ const makePalette=({colors,gamut='srgb'},saved)=>{
   if(color.lightness<0||color.lightness>1||color.chroma<0||(color.alpha??1)<0||(color.alpha??1)>1)throw new TypeError('Invalid OKLCH channels');
   bounds[`${name}.lightness`]={min:0,max:1};bounds[`${name}.chroma`]={min:0};bounds[`${name}.alpha`]={min:0,max:1};
  }
- const model=createScalarModel({values,bounds},candidate=>{
+ const model=createScalarModel({values,bounds,history},candidate=>{
   if(gamut==='srgb')for(const [name,color]of Object.entries(candidate))if(linearRGB(color).some(n=>n< -1e-7||n>1+1e-7))throw Object.assign(new Error(`${name} is outside sRGB. The previous palette is retained; reduce chroma or change the relationship.`),{code:'domain'});
- },target=>color(target),{saved,gamut,from:createPalette.from});
+ },target=>color(target),{saved,gamut,sequence,from:createPalette.from});
  const resolve=target=>{if(typeof target==='string'&&originals.has(target))return target;for(const [name,original]of originals)if(target===original||target===references.get(name))return name;throw problem('unknown-target','Unknown color reference');};
  for(const name of originals.keys())references.set(name,model.refs[name]);
  const color=target=>references.get(resolve(target));
@@ -39,7 +39,7 @@ const makePalette=({colors,gamut='srgb'},saved)=>{
  });
  return model;
 };
-createPalette.from=saved=>{
+createPalette.from=(saved,{history,sequence}={})=>{
  if(saved?.version!==1||saved.kind!=='palette'||!saved.gamut)throw new TypeError('Invalid palette snapshot');
- return makePalette({colors:saved.values,gamut:saved.gamut},saved);
+ return makePalette({colors:saved.values,gamut:saved.gamut,history},saved,sequence);
 };

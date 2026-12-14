@@ -7,9 +7,9 @@ export const referenceGroups = [
     "items": [
       {
         "name": "createLayout",
-        "signature": "createLayout({ bounds, objects, inset = 16, minSize = 48 })",
+        "signature": "createLayout({ bounds, objects, inset = 16, minSize = 48, history? })",
         "description": "Create one synchronous affine system for geometry. No DOM binding is implicit. All dimensions and positions are solved together.",
-        "arguments": "1\u201316 named {x,y,width,height} objects; names match [a-z][a-zA-Z0-9_]{0,31}. container, constructor, and prototype are reserved names. Canvas dimensions are positive and \u226410000. inset is nonnegative; minSize is positive. Each original object may be registered only once.",
+        "arguments": "1\u201316 named {x,y,width,height} objects; names match [a-z][a-zA-Z0-9_]{0,31}. container, constructor, and prototype are reserved names. Canvas dimensions are positive and \u226410000. inset is nonnegative; minSize is positive. Each original object may be registered only once. history is true (100 steps), false (no undo or redo) or { limit: 1 to 1000 }.",
         "returns": "Returns Layout. Invalid or infeasible initial models throw. Explicit preferences precede size preservation, then position preservation; ties do not guarantee a particular object moves.",
         "example": "const layout = createLayout({ bounds: {width:760,height:420},\n  objects: {photo:{x:32,y:60,width:140,height:90}} });"
       },
@@ -107,9 +107,9 @@ export const referenceGroups = [
     "items": [
       {
         "name": "constrain",
-        "signature": "constrain(values, { bounds = {}, solver? } = {})",
+        "signature": "constrain(values, { bounds = {}, solver?, history? } = {})",
         "description": "Start a numeric model directly from a plain object. Nested properties become editable references. Equivalent to createModel({ values, bounds, solver }).",
-        "arguments": "One to 128 numeric leaves. Optional bounds use dotted paths. Pass nonlinear() as the solver for variable products.",
+        "arguments": "One to 128 numeric leaves. Optional bounds use dotted paths. Pass nonlinear() as the solver for variable products. history is true (100 steps), false (no undo or redo) or { limit: 1 to 1000 }.",
         "returns": "A scalar model with owned refs, subscriptions and undo history. Invalid settings throw.",
         "example": "const model = constrain({ width: 100, height: 50 });\nconst { width, height } = model.refs;\nmodel.add(equal(width, height.times(2)));"
       },
@@ -123,9 +123,9 @@ export const referenceGroups = [
       },
       {
         "name": "createModel",
-        "signature": "createModel({ values, bounds = {}, solver? })",
+        "signature": "createModel({ values, bounds = {}, solver?, history? })",
         "description": "Create named numeric variables, including nested paths. Mutations solve synchronously. Rejection preserves values and history; invalid descriptors throw before mutation. Required rules precede strong, medium, weak preferences, then stays.",
-        "arguments": "Nonempty plain numeric object; 1\u2013128 leaves, at most eight path segments. Names start lowercase, contain letters, digits or underscores, max 32 characters. Optional path bounds {min,max}. Pass nonlinear() explicitly for variable products and other local operations.",
+        "arguments": "Nonempty plain numeric object; 1\u2013128 leaves, at most eight path segments. Names start lowercase, contain letters, digits or underscores, max 32 characters. Optional path bounds {min,max}. Pass nonlinear() explicitly for variable products and other local operations. history is true (100 steps), false (no undo or redo) or { limit: 1 to 1000 }.",
         "returns": "Returns a ScalarModel; invalid initial state throws. Variable schema is fixed for this model.",
         "example": "const model=createModel({values:{spacing:{small:8,large:24}}});"
       },
@@ -195,7 +195,7 @@ export const referenceGroups = [
       },
       {
         "name": "model.beginEdit / undo / redo",
-        "signature": "model.beginEdit(target); model.undo(); model.redo()",
+        "signature": "model.beginEdit(target); model.undo({ where }?); model.redo({ where }?)",
         "description": "Scalar and palette edits support the same gesture and history lifecycle as layout.",
         "arguments": "Scalar targets accept update(number). Palette color targets accept update(channelPatch). commit records one operation; cancel restores. Concurrent mutations and closed gestures throw.",
         "returns": "Gesture or mutation result. Concurrent mutations and closed gestures throw. Accepted values, snapshot, canUndo and canRedo are read-only getters returning detached data where applicable.",
@@ -326,6 +326,62 @@ export const referenceGroups = [
         "arguments": "Color references from one palette and optional {name,strength,weight}. Lightness, chroma and alpha are unconstrained.",
         "returns": "One Rule. The palette gamut policy applies to candidate values.",
         "example": "palette.add(complementary(accent,brand,{strength:\"weak\"}));"
+      },
+      {
+        "name": "align",
+        "signature": "align(items, edge, options?)",
+        "description": "Share one edge or center across a group. The parameterized form of alignLeft, alignRight, alignTop, alignBottom, alignCenterX and alignCenterY.",
+        "arguments": "An array of 2\u201316 owned object references, an edge of left, right, top, bottom, centerX or centerY, and optional {name,strength,weight}.",
+        "returns": "One Rule that is a share of the chosen edge. Invalid edge or options throw.",
+        "example": "layout.add(align([photo,caption,sidebar],\"top\"));"
+      },
+      {
+        "name": "matchSize",
+        "signature": "matchSize(items, { dimension = \"both\", strength, weight, name } = {})",
+        "description": "Share width, height or both across a group.",
+        "arguments": "An array of 2\u201316 owned object references. dimension is width, height or both.",
+        "returns": "An array of one or two Rules (share of width, share of height), accepted directly by add or replace.",
+        "example": "layout.add(matchSize([photo,caption],{dimension:\"width\"}));"
+      },
+      {
+        "name": "adjacent",
+        "signature": "adjacent(item, anchor, side, { gap = 0, align, strength, weight, name } = {})",
+        "description": "Place an item beside an anchor on one side, with an optional gap and cross-axis alignment.",
+        "arguments": "Two owned object references, a side of right, left, above or below, then options. gap is a finite number or same-model expression; negative gaps overlap. align is start, center or end on the other axis and adds one more rule.",
+        "returns": "An array of one rule (the same one rightOf, leftOf, above or below makes) or two with align. Equalities: either object can move.",
+        "example": "layout.add(adjacent(caption,photo,\"right\",{gap:24,align:\"center\"}));"
+      },
+      {
+        "name": "inside",
+        "signature": "inside(item, container, { inset = 0, shrink = false, strength, weight, name } = {})",
+        "description": "Keep an item within a container, optionally inset from each side. Containment as four inequalities, not a clamp.",
+        "arguments": "Two owned object references (layout.container works). inset is a number or expression for every side, or Insets {top,right,bottom,left} naming all four. A negative inset lets the item bleed outside. shrink: true opts in to shrinking the item to fit.",
+        "returns": "An array of four Rules: item.left \u2265 container.left + inset.left, item.right \u2264 container.right \u2212 inset.right, and likewise top and bottom. An item that does not fit at its current size makes a required add infeasible (reason infeasible, nothing changes); it is never shrunk unless shrink is true, which lets the solver shrink it. The check uses current values when the rule is added or replaced; a later container resize can still shrink the item.",
+        "example": "layout.add(inside(photo,layout.container,{inset:{top:8,right:8,bottom:8,left:8}}));"
+      },
+      {
+        "name": "centerIn",
+        "signature": "centerIn(item, container, { axis = \"both\", strength, weight, name } = {})",
+        "description": "Center an item in a container on one or both axes. The parameterized form of centerOn.",
+        "arguments": "Two owned object references and an axis of x, y or both. Does not constrain size or containment.",
+        "returns": "An array of one or two Rules (share of centerX, share of centerY).",
+        "example": "layout.add(centerIn(photo,layout.container,{axis:\"x\"}));"
+      },
+      {
+        "name": "aspectRatio",
+        "signature": "aspectRatio(item, ratio, options?)",
+        "description": "Tie width to height: width = ratio \u00d7 height. Editing either dimension moves the other.",
+        "arguments": "An owned object reference and a positive finite number, the width-to-height ratio. The ratio is a constant, which keeps the rule affine; an expression ratio would be nonlinear and is not accepted.",
+        "returns": "One Rule (equal). Combine with fixed sizes and it can be infeasible; use a soft strength to let it yield.",
+        "example": "layout.add(aspectRatio(photo,16/9));"
+      },
+      {
+        "name": "span",
+        "signature": "span(item, members, { order, axis, inset = 0, strength, weight, name })",
+        "description": "Size an item to span a group of members. It never assumes which member holds the extreme: order is required, and a fixed order needs an explicit axis.",
+        "arguments": "An owned object reference, 2\u201316 distinct members and options. axis is x or y; fixed needs one of them, extrema defaults to both. order \"fixed\": members are listed along the axis, the item runs from the first member\u2019s start to the last member\u2019s end, and ordering rules keep each member\u2019s start and end at or after the previous one (all affine). Members that are not already in the listed order are refused (reason infeasible, nothing changes). Dragging a member past its neighbor pushes the neighbor. The span equalities and the ordering rules use the strength you pass; the frame (item) and the members are all solved together, so a preference strength lets the span yield to edits while a required one holds. order \"extrema\": uses min and max, which need a scalar model created with solver: nonlinear() and members with left, right, top and bottom values (a layout cannot); the local solver may report unresolved, so start from consistent values. inset pads outward.",
+        "returns": "An array of Rules: per axis two spanning equalities plus, for fixed order, two ordering inequalities per adjacent pair (2 + 2 \u00d7 (members \u2212 1) per axis, so at most 32 for 16 members). Omitting or misspelling order, or omitting axis for a fixed order, throws.",
+        "example": "layout.add(span(group,[first,middle,last],{order:\"fixed\",axis:\"x\",inset:8}));"
       }
     ]
   },
@@ -334,20 +390,44 @@ export const referenceGroups = [
     "scope": "@johnhenry/constrain",
     "items": [
       {
+        "name": "model.history",
+        "signature": "model.history",
+        "description": "Read the undo and redo steps as immutable metadata, newest step first on the undo side and next step first on the redo side. Reading changes nothing.",
+        "arguments": "Getter. Each step is frozen: { kind, label, paths, rules, categories }. kind is the mutation name, or transaction or gesture. label is the transaction name or null. paths are the values that moved plus the edit targets, sorted. rules are rule IDs added, removed, replaced, enabled or disabled. categories are edit, rule, object and reset.",
+        "returns": "{ undo, redo }, two arrays of steps. Empty when history is false or nothing is recorded. Steps survive undo and redo with their metadata.",
+        "example": "const [next] = model.history.undo;\nconsole.log(next.kind, next.paths);"
+      },
+      {
+        "name": "model.canUndoWhere / canRedoWhere",
+        "signature": "model.canUndoWhere(where); model.canRedoWhere(where)",
+        "description": "Ask whether an undo or redo step matching a filter exists, without moving anything.",
+        "arguments": "where is a predicate over a step or a matcher { label, kind, path, category, rule }; every key given must match. Anything else throws TypeError.",
+        "returns": "A boolean. Matches what undo({ where }) and redo({ where }) would take.",
+        "example": "if (model.canUndoWhere({ path: \"duration\" })) model.undo({ where: { path: \"duration\" } });"
+      },
+      {
+        "name": "model.dirty / markSaved",
+        "signature": "model.dirty; model.markSaved()",
+        "description": "Compare the accepted state and rules with a save point instead of counting history steps.",
+        "arguments": "dirty is a getter. markSaved takes no arguments and records the current state as the save point. The model starts with its construction state as the save point. Works with history: false.",
+        "returns": "dirty is true when values or rules differ (within 1e-9) from the save point, so undoing back to it is clean. markSaved returns nothing. Neither affects history.",
+        "example": "model.markSaved();\nmodel.edit(\"duration\", 12);\nmodel.dirty; // true"
+      },
+      {
         "name": "model.subscribe",
-        "signature": "model.subscribe([target,] listener)",
-        "description": "After a committed value change, call the listener synchronously. Render initial state yourself. Deleted targets produce undefined.",
-        "arguments": "Optional expression or path followed by a listener.",
-        "returns": "An unsubscribe function.",
-        "example": "const stop = model.subscribe(model.refs.duration, console.log);"
+        "signature": "model.subscribe([target,] listener, { schedule }?)",
+        "description": "After a committed value change, call the listener synchronously, or with schedule once per task with the latest value. Render initial state yourself. Deleted targets produce undefined.",
+        "arguments": "Optional expression or path, a listener, and an optional trailing { schedule } object. The listener receives the new value and the previously delivered one. schedule is a function that takes a task and runs it now or later. Only schedule is accepted; anything else throws.",
+        "returns": "An unsubscribe function. With a schedule it also has flush(), cancel(), pending and closed. Reentrant edits from a scheduled listener are delivered by a later task. flush throws inside simulate, transaction and notifications.",
+        "example": "const stop = model.subscribe(model.refs.duration, console.log);\nconst paint = model.subscribe(render, { schedule: createFrameScheduler() });"
       },
       {
         "name": "model.observe",
-        "signature": "model.observe([target,] listener)",
-        "description": "Subscribe for a lexical scope. The observer detaches when the scope ends.",
-        "arguments": "Optional expression or path followed by a listener.",
-        "returns": "A synchronous disposable.",
-        "example": "using observer = model.observe(console.log);"
+        "signature": "model.observe([target,] listener, { schedule }?)",
+        "description": "Subscribe for a lexical scope. The observer detaches when the scope ends. Takes the same options as subscribe.",
+        "arguments": "Optional expression or path, a listener, and an optional trailing { schedule } object.",
+        "returns": "A disposable watcher: dispose(), [Symbol.dispose](), flush(), cancel(), pending and closed. A disposed watcher gets no pending callback.",
+        "example": "using observer = model.observe(console.log);\nconst frame = model.observe(render, { schedule: createFrameScheduler() });"
       },
       {
         "name": "model.transaction",
@@ -436,6 +516,14 @@ export const referenceGroups = [
         "arguments": "Matching factory snapshot including version and rules.",
         "returns": "New model with fresh references and empty history.",
         "example": "const copy = createPalette.from(saved);"
+      },
+      {
+        "name": "createFrameScheduler",
+        "signature": "createFrameScheduler(requestFrame?, cancelFrame?)",
+        "description": "A scheduler for subscribe and observe that runs every distinct queued task once on the next animation frame. It reads no DOM; outside a browser it uses a 16 ms timer.",
+        "arguments": "Optional functions that request and cancel a frame, for tests or another loop. Defaults to requestAnimationFrame and cancelAnimationFrame, else setTimeout and clearTimeout.",
+        "returns": "A function that takes a task, with cancel() (drop queued tasks and the frame) and flush() (run them now). The same task queued twice in a frame runs once. Unlike a scheduler that keeps only the newest task, several watchers can share one.",
+        "example": "const frame = createFrameScheduler();\nmodel.subscribe(model.refs.width, draw, { schedule: frame });"
       }
     ]
   },
@@ -523,19 +611,19 @@ export const referenceGroups = [
       },
       {
         "name": "layout.undo",
-        "signature": "layout.undo()",
-        "description": "Restore the previous accepted state and original object identities.",
-        "arguments": "No arguments. Up to 100 changing transactions are retained. Empty history is a successful no-op.",
+        "signature": "layout.undo({ where }?)",
+        "description": "Restore the previous accepted state and original object identities. With where, go back through the nearest step whose metadata matches and take every step on the way.",
+        "arguments": "Optional { where }: a predicate over a step (kind, label, paths, rules, categories) or a matcher with label, kind, path, category and rule. Gestures and transactions are single steps, never split. Up to 100 changing steps are retained unless the model was created with a history setting. No match, empty history or history: false is a successful no-op with outcome unchanged and no notification.",
         "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
-        "example": "if (layout.canUndo) layout.undo();"
+        "example": "if (layout.canUndo) layout.undo();\nlayout.undo({ where: { path: \"photo.width\" } });"
       },
       {
         "name": "layout.redo",
-        "signature": "layout.redo()",
-        "description": "Restore an undone transaction. New changing edits clear redo history.",
-        "arguments": "No arguments. Empty redo history is a successful no-op.",
+        "signature": "layout.redo({ where }?)",
+        "description": "Restore an undone transaction. With where, go forward through the next matching step and redo the steps before it. New changing edits clear redo history.",
+        "arguments": "Optional { where }, as for undo. Empty redo history or no match is a successful no-op.",
         "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
-        "example": "if (layout.canRedo) layout.redo();"
+        "example": "if (layout.canRedo) layout.redo();\nlayout.redo({ where: step => step.label === \"Resize\" });"
       },
       {
         "name": "layout.beginEdit",
@@ -848,6 +936,44 @@ export const referenceGroups = [
         "arguments": "Two snapshots; older supported versions are migrated first. Tolerance is a nonnegative number. Absent values are null, never zero.",
         "returns": "{ok:true,diff} where diff has paths, values, bounds, settings and rules, or {ok:false,reason,message} for malformed, future-version or incompatible-kind input. Reverse the operands to get the inverse diff.",
         "example": "const answer = diffSnapshots(before, layout.snapshot);\nif (answer.ok) console.log(answer.diff.paths);"
+      }
+    ]
+  },
+  {
+    "title": "Pure core",
+    "scope": "@johnhenry/constrain/core",
+    "items": [
+      {
+        "name": "createState",
+        "signature": "createState(init | snapshot, { solver }?)",
+        "description": "Build a plain-JSON state for the pure core from construction options with a kind (layout, scalars or palette) or from any readable snapshot. Never throws on bad data.",
+        "arguments": "init takes the options of createLayout, createModel or createPalette plus kind. A snapshot is checked and migrated like restoreSnapshot. solver is required to restore or build a nonlinear model and is recorded in the state only as the snapshot\u2019s solver name.",
+        "returns": "{ ok: true, state } where state is { format, version, sequence, snapshot }, or a failure with reason and category. sequence keeps rule IDs from being reused.",
+        "example": "const { state } = createState({ kind: \"scalars\", values: { width: 100, height: 50 } });"
+      },
+      {
+        "name": "reduce",
+        "signature": "reduce(state, command, { solver, context, diagnose }?)",
+        "description": "Apply one command or an atomic batch to a state and return the update result of the instance API plus the next state. Pure: inputs are never changed, no listener runs and nothing is kept between calls, so it also serves as a simulation.",
+        "arguments": "Commands are plain data: edit { target, value, options? }, add { rules }, replace { ids, rules }, remove, enable and disable { ids }, and batch { commands, name? }. Rules are portable stored rules without IDs (see portableRules). context and diagnose are the transaction options; a solver for nonlinear states is passed here each call.",
+        "returns": "{ ok, outcome, values, edits, ids?, change?, state } on success: state is the next state, or the same object when the outcome is unchanged. A rejection has reason, category, message, values, detail (index of the failing command in a batch), conflict with diagnose, and the original state. A rejected command burns no rule ID. Unreadable states are rejected as malformed.",
+        "example": "const next = reduce(state, { type: \"edit\", target: \"width\", value: 120 }).state;"
+      },
+      {
+        "name": "portableRules",
+        "signature": "portableRules(state, build, { solver }?)",
+        "description": "Turn rules built from live references, recipes included, into portable rules a command can carry. Nothing is installed.",
+        "arguments": "build runs once against a scratch model restored from the state and returns a rule or nested groups. The scratch model is discarded.",
+        "returns": "{ ok: true, rules } with stored-rule data and no IDs, or a failure.",
+        "example": "const { rules } = portableRules(state, m => alignLeft([m.object(\"a\"), m.object(\"b\")]));"
+      },
+      {
+        "name": "readValues",
+        "signature": "readValues(state)",
+        "description": "Read the accepted values of a state without restoring a model.",
+        "arguments": "A state from createState or reduce. Throws TypeError for anything else.",
+        "returns": "A detached copy: rectangles by object name, nested numbers or OKLCH colors.",
+        "example": "readValues(state).width;"
       }
     ]
   },

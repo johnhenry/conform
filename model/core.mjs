@@ -1,0 +1,221 @@
+// The pure core: state in, command in, update result and next state out.
+// Nothing here is retained between calls. Each call restores a private model from the state,
+// applies the command through the same transaction as the instance API, and reads the next state back.
+import {restoreSnapshot} from './restore.mjs';
+import {copyData,checkNewRules} from './snapshots.mjs';
+import {createLayout} from './layout.mjs';
+import {createModel} from './scalars.mjs';
+import {createPalette} from './colors.mjs';
+import {descriptorFromRule} from './expressions.mjs';
+import {PORTABLE} from './internal.mjs';
+import {categoryOf,codeOf} from './outcome.mjs';
+
+const FORMAT='constrain-state',VERSION=1;
+const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;
+const idNumber=id=>Number(id.slice(1));
+// The solver can return -0. It is the same number, but it does not survive JSON and breaks deep equality, so states and results never contain it.
+const unsigned=value=>{
+ if(typeof value==='number')return value===0?0:value;
+ if(Array.isArray(value))return value.map(unsigned);
+ if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,unsigned(item)]));
+ return value;
+};
+
+// Every failure has the shared shape { ok, outcome, reason, category, message, detail? }. What a failure knows beyond that
+// (path, kind, version, index) goes in `detail`; nothing else sits at the top level except the instance's own fields.
+const LEVEL=['ok','outcome','reason','category','message','detail','values','state','conflict','draft'];
+const shaped=failure=>{
+ const top={},extra={};
+ for(const [key,value] of Object.entries(failure))(LEVEL.includes(key)?top:extra)[key]=value;
+ const {requires,...rest}=extra,detail={...rest,...(requires!==undefined?{requires}:{}),...top.detail};
+ return {ok:false,outcome:'rejected',reason:top.reason,category:top.category??categoryOf(top.reason),message:top.message,...(Object.keys(detail).length?{detail}:{}),...Object.fromEntries(Object.entries(top).filter(([key])=>!['ok','outcome','reason','category','message','detail'].includes(key)))};
+};
+const fail=(reason,message,extra={})=>shaped({reason,message,...extra});
+const reject=fail;
+const valuesOf=snapshot=>unsigned(snapshot.kind==='layout'||Array.isArray(snapshot.nodes)
+ ?Object.fromEntries(snapshot.nodes.map(({id,...box})=>[id,box]))
+ :snapshot.values);
+
+const settingsOf=(options,allowed)=>{
+ if(options===undefined)return {};
+ if(!plain(options)||Object.keys(options).some(key=>!allowed.includes(key)))throw new TypeError('Expected options with only '+allowed.join(', '));
+ const {solver,context,diagnose}=options;
+ if(solver!==undefined&&(solver?.kind!=='nonlinear'||typeof solver.solve!=='function'))throw new TypeError('Invalid solver');
+ if((context!==undefined&&typeof context!=='boolean')||(diagnose!==undefined&&typeof diagnose!=='boolean'))throw new TypeError('context and diagnose must be booleans');
+ return options;
+};
+
+const construct=(data,solver)=>{
+ const {kind,...rest}=data;
+ const allowed={layout:['bounds','objects','inset','minSize'],scalars:['values','bounds'],palette:['colors','gamut']}[kind];
+ if(!allowed)throw Object.assign(new TypeError('Use kind layout, scalars or palette, or pass a snapshot'),{problem:'unknown-kind'});
+ const extra=Object.keys(rest).filter(key=>!allowed.includes(key));
+ if(extra.length)throw new TypeError('Unknown field '+extra[0]);
+ if(kind==='layout')return createLayout({...rest,history:false});
+ if(kind==='palette')return createPalette({...rest,history:false});
+ return createModel({...rest,solver,history:false});
+};
+
+/** Build a state from a snapshot (any readable version) or from construction options with a `kind`.
+ * Bad data is reported, never thrown. A state is plain JSON: `{format,version,sequence,snapshot}`.
+ * @example const {state}=createState({kind:'scalars',values:{width:100,height:50}});
+ */
+export const createState=(input,options)=>{
+ const {solver}=settingsOf(options,['solver']);
+ try{
+  const copied=copyData(input,'input');
+  if(!copied.ok)return fail('malformed',copied.message,{path:copied.path});
+  const data=copied.value;
+  if(!plain(data))return fail('malformed','Expected a snapshot or construction options',{path:'input'});
+  let model;
+  if(data.version!==undefined){
+   const restored=restoreSnapshot(data,{solver,history:false});
+   if(!restored.ok)return shaped(restored);
+   model=restored.model;
+  }else model=construct(data,solver);
+  const rules=model.snapshot.rules;
+  return {ok:true,state:{format:FORMAT,version:VERSION,sequence:Math.max(0,...rules.map(rule=>idNumber(rule.id))),snapshot:unsigned(model.snapshot)}};
+ }catch(error){
+  const reason=codeOf(error);
+  return fail(reason,String(error?.message??error));
+ }
+};
+
+// A state is untrusted data: read it without trusting getters, then let restoreSnapshot do the deep validation.
+const open=(state,solver)=>{
+ let wrapper;
+ try{
+  if(!plain(state))return fail('malformed','Expected a state created by createState',{path:'state'});
+  const keys=Object.keys(state);
+  if(keys.length!==4||['format','version','sequence','snapshot'].some(key=>!keys.includes(key))||state.format!==FORMAT)return fail('malformed','Expected a state created by createState',{path:'state'});
+  const {version,sequence,snapshot}=state;
+  if(!Number.isInteger(version)||version<1)return fail('malformed','Expected a positive integer state version',{path:'state.version'});
+  if(version>VERSION)return fail('future-version',`This state is version ${version}; this library reads state version ${VERSION}. It is never downgraded.`,{path:'state.version',version});
+  if(!Number.isInteger(sequence)||sequence<0||sequence>1e15)return fail('malformed','Expected a nonnegative integer sequence',{path:'state.sequence'});
+  wrapper={sequence,snapshot};
+ }catch{return fail('malformed','The state could not be read as plain data',{path:'state'});}
+ const restored=restoreSnapshot(wrapper.snapshot,{solver,history:false,sequence:wrapper.sequence});
+ if(!restored.ok)return shaped({...restored,path:restored.path?restored.path.replace(/^snapshot/,'state.snapshot'):'state.snapshot'});
+ const highest=Math.max(0,...restored.model.rules.map(rule=>idNumber(rule.id)));
+ if(highest>wrapper.sequence)return fail('malformed','A rule ID is above the state sequence',{path:'state.sequence'});
+ return {ok:true,model:restored.model,sequence:wrapper.sequence};
+};
+
+const COMMANDS={
+ edit:['target','value','options'],add:['rules'],replace:['ids','rules'],remove:['ids'],enable:['ids'],disable:['ids'],batch:['commands','name']
+};
+const bad=(message,path)=>({ok:false,message,path});
+const leaf=(command,path,snapshot,out,depth)=>{
+ if(!plain(command))return bad('Expected a command object',path);
+ const allowed=COMMANDS[command.type];
+ if(!allowed)return {...bad(`Unknown command type ${typeof command.type==='string'?JSON.stringify(command.type):typeof command.type}`,`${path}.type`),reason:'unknown-kind'};
+ const extra=Object.keys(command).find(key=>key!=='type'&&!allowed.includes(key));
+ if(extra)return bad(`Unknown field ${extra} for ${command.type}`,`${path}.${extra}`);
+ switch(command.type){
+  case 'batch':{
+   if(depth>=8)return bad('Batches nest at most 8 deep',path);
+   if(!Array.isArray(command.commands)||!command.commands.length)return bad('A batch needs at least one command',`${path}.commands`);
+   if(command.name!==undefined&&(typeof command.name!=='string'||!command.name.trim()||command.name.length>128))return bad('Invalid batch name',`${path}.name`);
+   for(let i=0;i<command.commands.length;i++){
+    const inner=leaf(command.commands[i],`${path}.commands[${i}]`,snapshot,out,depth+1);
+    if(inner)return inner;
+   }
+   return null;
+  }
+  case 'edit':{
+   if(typeof command.target!=='string'||!command.target||command.target.length>128)return bad('target must be a path string',`${path}.target`);
+   const {value}=command;
+   if(!(typeof value==='number'||plain(value)))return bad('value must be a number or a patch object',`${path}.value`);
+   if(command.options!==undefined&&!plain(command.options))return bad('options must be an object',`${path}.options`);
+   break;
+  }
+  case 'add':case 'replace':{
+   if(command.type==='replace'){const problem=idList(command.ids,path);if(problem)return problem;}
+   if(!Array.isArray(command.rules)||!command.rules.length)return bad('Provide at least one rule',`${path}.rules`);
+   const problem=checkNewRules(snapshot,command.rules,`${path}.rules`);
+   if(problem)return bad(problem.message,problem.path);
+   break;
+  }
+  default:{const problem=idList(command.ids,path);if(problem)return problem;}
+ }
+ out.push(command);
+ if(out.length>256)return bad('Use at most 256 commands per batch',path);
+ return null;
+};
+const idList=(ids,path)=>Array.isArray(ids)&&ids.length&&ids.length<=64&&ids.every(id=>typeof id==='string'&&id.length>0&&id.length<=32)?null:bad('ids must be a nonempty array of rule ID strings',`${path}.ids`);
+
+const apply=(model,command)=>{
+ switch(command.type){
+  case 'edit':return command.options?model.edit(command.target,command.value,command.options):model.edit(command.target,command.value);
+  case 'add':return model.add(...command.rules.map(rule=>descriptorFromRule(model,rule)));
+  case 'replace':return model.replace({ids:command.ids},...command.rules.map(rule=>descriptorFromRule(model,rule)));
+  case 'remove':return model.remove({ids:command.ids});
+  case 'enable':return model.enable({ids:command.ids});
+  default:return model.disable({ids:command.ids});
+ }
+};
+
+/** Apply one command, or an atomic batch, to a state. Returns the update result of the instance API plus `state`:
+ * the next state on success, the very same state object when the outcome is `unchanged` or the command was rejected.
+ * It never mutates its inputs, runs no listeners and keeps nothing between calls, so it doubles as a simulation:
+ * keep the returned `state` to commit, drop it to discard.
+ * @example const next=reduce(state,{type:'edit',target:'width',value:120}).state;
+ */
+export const reduce=(state,command,options)=>{
+ const {solver,context=false,diagnose=false}=settingsOf(options,['solver','context','diagnose']);
+ const opened=open(state,solver);
+ if(!opened.ok)return {...opened,state};
+ const {model,sequence}=opened;
+ const accepted=()=>valuesOf(model.snapshot);
+ const copied=copyData(command,'command');
+ if(!copied.ok)return {...reject('invalid-input',copied.message,{detail:{path:copied.path}}),values:accepted(),state};
+ const commands=[],problem=leaf(copied.value,'command',model.snapshot,commands,0);
+ if(problem)return {...reject(problem.reason??'invalid-input',problem.message,{detail:{path:problem.path}}),values:accepted(),state};
+ const created=[],isBatch=copied.value.type==='batch';
+ let at=0,answer;
+ const before=accepted();
+ try{
+  answer=model.transaction(m=>{
+   for(let i=0;i<commands.length;i++){
+    at=i;
+    const step=apply(m,commands[i]);
+    if(step.handle)created.push(...step.handle.ids);
+    if(!step.ok)return;
+   }
+  },{context,diagnose,...(isBatch&&copied.value.name!==undefined?{name:copied.value.name}:{})});
+ }catch(error){
+  const reason=codeOf(error);
+  return {...reject(reason,String(error?.message??error),isBatch?{detail:{index:at}}:undefined),values:before,state};
+ }
+ if(!answer.ok){
+  const {draft,...rest}=answer;
+  return {...unsigned(rest),...(draft?{draft:unsigned(draft)}:{}),...(isBatch?{detail:{...answer.detail,index:at}}:{}),state};
+ }
+ const last=Math.max(sequence,...created.map(idNumber));
+ const next=answer.outcome==='unchanged'&&last===sequence?state:{format:FORMAT,version:VERSION,sequence:last,snapshot:unsigned(model.snapshot)};
+ return {...unsigned(answer),...(created.length?{ids:created}:{}),state:next};
+};
+
+/** Turn rules built from live references (recipes included) into portable rules a command can carry.
+ * `build` runs once against a scratch model restored from the state, which is discarded; nothing is installed.
+ * @example const {rules}=portableRules(state,m=>alignLeft([m.object('a'),m.object('b')]));
+ */
+export const portableRules=(state,build,options)=>{
+ const {solver}=settingsOf(options,['solver']);
+ if(typeof build!=='function')throw new TypeError('Provide a function that builds rules from the model');
+ const opened=open(state,solver);
+ if(!opened.ok)return opened;
+ try{return {ok:true,rules:unsigned(opened.model[PORTABLE]([build(opened.model)]))};}
+ catch(error){return fail(codeOf(error),String(error?.message??error));}
+};
+
+/** Read the accepted values of a state without restoring it. Returns detached copies.
+ * @example readValues(state).width
+ */
+export const readValues=state=>{
+ const snapshot=state?.snapshot;
+ if(!plain(state)||!plain(snapshot))throw new TypeError('Expected a state created by createState');
+ const layout=snapshot.kind==='layout'||Array.isArray(snapshot.nodes);
+ if(layout?!(Array.isArray(snapshot.nodes)&&snapshot.nodes.every(node=>plain(node)&&typeof node.id==='string')):!plain(snapshot.values))throw new TypeError('Expected a state created by createState: the state has no readable values (a layout needs snapshot.nodes, scalars and palettes need snapshot.values)');
+ return valuesOf(snapshot);
+};

@@ -154,6 +154,9 @@ The experimental scalar solver also supports `x.times(y)`, `x.dividedBy(y)`, `x.
 - `disable(handle)` and `enable(handle)` suspend and restore rules. `explain(ref)` checks individual rules by replaying a limited edit. Built-in bounds and jointly binding rules can leave the list empty.
 - `createModel.from(model.snapshot)` restores a detached model. Layouts and palettes have matching factories. `clone()` branches from current state. `reset()` restores the initial state.
 - `using edit = model.beginEdit(celsius)` cancels an uncommitted gesture on scope exit. Use explicit commit or cancel across UI events.
+- `model.subscribe(celsius, render, { schedule: createFrameScheduler() })` paints once per frame with the latest value; without `schedule` listeners run synchronously as before. See [Deliver once per frame](docs/lifecycle.md#deliver-once-per-frame).
+- `model.undo({ where: { path: 'celsius' } })` goes back through the nearest step that touched a path, label, rule or category and takes the steps after it with it; `canUndoWhere`, `history`, `dirty`, `markSaved()` and `history: false` or `{ limit }` complete it. See [Travel through history](docs/lifecycle.md#travel-through-history).
+- `@johnhenry/constrain/core` holds the same model as plain data for reducers, workers and reproducible edits: `reduce(state, { type: 'edit', target: 'celsius', value: 20 })`. See the [pure core](docs/core.md).
 
 [Lifecycle, persistence and vanilla JS, React, Vue and Svelte integration](docs/lifecycle.md) · [Measured edit costs, bundle size and tradeoffs versus direct Kiwi](docs/benchmarks.md)
 
@@ -221,7 +224,7 @@ layout.remove(replacement.handle);
 layout.undo(); // Restore both relationships together.
 ```
 
-Collection recipes take an array. Directional recipes take the subject, reference, and options. Pass multi-rule recipes such as `centerOn(photo, layout.container)` directly to `add` or `replace`. Nested groups share a handle and one undo step. See the [recipe guide](docs/recipes.md).
+Collection recipes take an array. Directional recipes take the subject, reference, and options. Pass multi-rule recipes such as `centerOn(photo, layout.container)` directly to `add` or `replace`. Nested groups share a handle and one undo step. Parameterized forms (`align`, `matchSize`, `adjacent`, `inside`, `centerIn`, `aspectRatio` and `span`) cover the rest; `span` states whether it needs a fixed order or the nonlinear solver. See the [recipe guide](docs/recipes.md).
 
 Malformed constructors and rule descriptors can throw. A rejected mutation returns `{ ok: false, outcome: 'rejected', reason, category, message, values }` and preserves the accepted model; an accepted one returns `ok: true`, an `outcome` of `applied`, `adjusted` or `unchanged`, the accepted `values` and the requested-versus-accepted `edits` ([result guide](docs/lifecycle.md#read-the-result)). To resize from one edge, pass an edit intent such as `layout.edit(photo, { x: 60 }, { preserve: 'right' })` ([edit intent](docs/model.md#edit-intent-and-resize-anchors)). Validate saved designs with `checkSnapshot`, `migrateSnapshot` and `restoreSnapshot`, and compare them with `diffSnapshots` ([snapshots](docs/lifecycle.md#validate-and-migrate-untrusted-snapshots)). For a drag, call `beginEdit(target)`, preview changes with `update`, then `commit()` once or `cancel()`. Property gestures accept numbers. Object gestures accept patches. Use `canUndo`, `canRedo`, `undo()`, and `redo()` for history.
 

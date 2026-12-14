@@ -280,3 +280,52 @@ const compared=diffSnapshots(layout.snapshot,createLayout.from(layout.snapshot).
 if(compared.ok)compared.diff.values.map(change=>change.after??change.before).concat(compared.diff.rules.enabled.map(Number));else{const why:'malformed'|'unknown-kind'|'unsupported-version'|'future-version'|'incompatible-kind'=compared.reason;}
 // @ts-expect-error Tolerance is a number.
 diffSnapshots(layout.snapshot,layout.snapshot,{tolerance:'1'});
+
+// Parameterized geometry recipes, filtered history, scheduling and the pure core.
+import {align,matchSize,adjacent,inside,centerIn,aspectRatio,span,type Insets} from '../model/recipes.mjs';
+import {createFrameScheduler,type HistoryStep,type Watch,type Unsubscribe,type ScalarModel} from '../model/index.mjs';
+import {createState,reduce,portableRules,readValues,type Command,type State,type UpdateResult} from '../model/core.mjs';
+const box=layout.object('photo');
+layout.add(align([box,layout.container],'centerX'),matchSize([box,layout.container],{dimension:'width'}),adjacent(box,layout.container,'right',{gap:8,align:'center'}),centerIn(box,layout.container,{axis:'x'}),aspectRatio(box,16/9));
+const pad:Insets<number>={top:1,right:2,bottom:3,left:4};
+layout.add(inside(box,layout.container,{inset:pad}),span(box,[box,layout.container],{order:'fixed',axis:'x',inset:4}));
+// @ts-expect-error An edge is one of the six named edges.
+align([box,layout.container],'middle');
+// @ts-expect-error a fixed span needs an x or y axis.
+span(box,[box,layout.container],{order:'fixed'});
+// @ts-expect-error a fixed span cannot run on both axes.
+span(box,[box,layout.container],{order:'fixed',axis:'both'});
+// @ts-expect-error span needs an explicit order.
+span(box,[box,layout.container],{});
+// @ts-expect-error A side is one of right, left, above or below.
+adjacent(box,layout.container,'beside');
+// @ts-expect-error An inset names all four sides.
+inside(box,layout.container,{inset:{top:1}});
+// @ts-expect-error The ratio is a constant, not an expression.
+aspectRatio(box,box.width);
+const history=createModel({values:{a:1},history:{limit:10}});
+const steps:readonly HistoryStep[]=history.history.undo;void steps;
+history.undo({where:{path:'a',category:'edit'}});history.redo({where:step=>step.paths.includes('a')});
+const can:boolean=history.canUndoWhere({label:'x'})&&history.canRedoWhere(step=>step.kind==='edit');void can;
+// @ts-expect-error A step filter key must be one of label, kind, path, category and rule.
+history.canUndoWhere({color:'red'});
+// @ts-expect-error History is a boolean or { limit }.
+createModel({values:{a:1},history:'yes'});
+const frame=createFrameScheduler();
+const stop:Unsubscribe=history.subscribe('a',(value,previous)=>{void value;void previous;},{schedule:frame});stop.flush();stop.cancel();stop();
+const watcher:Watch=history.observe(values=>void values.a,{schedule:frame});watcher.dispose();
+// @ts-expect-error A scheduler is a function.
+history.subscribe('a',()=>{},{schedule:5});
+const made=createState({kind:'scalars',values:{width:100}});
+if(made.ok){
+ const state:State=made.state;
+ const command:Command={type:'batch',commands:[{type:'edit',target:'width',value:120},{type:'disable',ids:['r1']}]};
+ const answer:UpdateResult=reduce(state,command,{context:true});
+ if(answer.ok){const next:State=answer.state;void next;}else{const same:State=answer.state;void same;void answer.reason;}
+ const rules=portableRules(state,(m:ScalarModel<{width:number}>)=>equal(m.variable('width'),100));if(rules.ok)reduce(state,{type:'add',rules:rules.rules});
+ void readValues(state);
+}
+// @ts-expect-error A command has a known type.
+reduce(made.ok?made.state:undefined as never,{type:'launch'});
+// @ts-expect-error A rule command carries rules, not live references.
+reduce(made.ok?made.state:undefined as never,{type:'add',rules:[equal(1,2)]});

@@ -39,6 +39,10 @@
       "types": "./model/index.d.mts",
       "import": "./model/index.mjs"
     },
+    "./core": {
+      "types": "./model/core.d.mts",
+      "import": "./model/core.mjs"
+    },
     "./recipes": {
       "types": "./model/recipes.d.mts",
       "import": "./model/recipes.mjs"
@@ -46,6 +50,7 @@
   },
   "scripts": {
     "bench:model": "node tooling/bench-model.mjs",
+    "bench:core": "node tooling/bench-core.mjs",
     "pack:solvers": "node tooling/pack-solvers.mjs",
     "build": "npm run build:example",
     "dev": "vite --config tooling/site.config.mjs",
