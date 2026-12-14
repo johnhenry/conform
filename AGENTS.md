@@ -10,7 +10,7 @@
 2. `npm run build` (the Vite demo), `npm run check:branding`.
 3. `npm run check`: `tsc --strict` over `tests/signatures.types.mts` (its `@ts-expect-error` lines must fail to compile), then every `tests/*.test.mjs` with `node --test`. Nothing in it skips.
 4. `npm run test:package` (packs a real tarball, installs it into an isolated consumer, runs the types and a production browser check) and `npm run test:package:extensions`. Then `npm pack --dry-run`: only `model/`, `extensions/*.mjs|*.d.mts`, `dist/geometry/constrain_geometry*` and `metrics.json`, `docs/*.md`, `docs/migration/*.md`, `LICENSE`, `README.md`, `THIRD_PARTY_NOTICES.md` and `tooling/package-check.mjs` should ship. `prepack` fails when the WASM build is missing.
-5. Browser suites (`npm run test:browser`, `test:guides`, `test:css`, `test:affine:browser`) run Chromium, Firefox and WebKit. On a shared machine run only the affected script, one at a time, for example `node tests/relationships-browser.mjs`. CI runs the full matrix, including a second pass with `CONSTRAIN_TEST_PRODUCTION=1`.
+5. Browser suites (`npm run test:browser`, `test:guides`, `test:css`, `test:affine:browser`) run Chromium, Firefox and WebKit. On a shared machine run only the affected script, one at a time, for example `node tests/relationships-browser.mjs` (`tests/sync-browser.mjs` runs the sync host and followers over a real BroadcastChannel in two pages). CI runs the full matrix, including a second pass with `CONSTRAIN_TEST_PRODUCTION=1`.
 6. Rust changes: `cargo fmt --manifest-path extensions/rust/Cargo.toml --check` and `cargo clippy --manifest-path extensions/rust/Cargo.toml --all-targets -- -D warnings`.
 7. Commit, push, open or update the PR, then poll `gh pr checks` until the checks exist and finish. An empty list right after a push is not success.
 
@@ -54,7 +54,7 @@ npm trusts one repository and one workflow filename per package. Never rename `p
 
 ### JSR (not prepared)
 
-window-algebra ships a `jsr.json` with `@ts-self-types` headers. Constrain does not, on purpose: `npx jsr publish --dry-run` rejects `model/index.d.mts` (`banned-triple-slash-directives`) because of the `/// <reference lib="esnext.disposable" />` line above, and the extension entries depend on generated WASM and optional peer dependencies that JSR cannot see from a clean checkout. To revisit: replace the directive with documented `lib` guidance for consumers, then add a `jsr.json` for the five core entries (`.`, `./model`, `./nonlinear`, `./recipes`, `./core`) with `"imports": { "@lume/kiwi": "npm:@lume/kiwi@0.4.4" }` and a `@ts-self-types` header in each of those `.mjs` files.
+window-algebra ships a `jsr.json` with `@ts-self-types` headers. Constrain does not, on purpose: `npx jsr publish --dry-run` rejects `model/index.d.mts` (`banned-triple-slash-directives`) because of the `/// <reference lib="esnext.disposable" />` line above, and the extension entries depend on generated WASM and optional peer dependencies that JSR cannot see from a clean checkout. To revisit: replace the directive with documented `lib` guidance for consumers, then add a `jsr.json` for the core entries (`.`, `./model`, `./nonlinear`, `./recipes`, `./core`, `./recording`, `./commands`, `./sync`) with `"imports": { "@lume/kiwi": "npm:@lume/kiwi@0.4.4" }` and a `@ts-self-types` header in each of those `.mjs` files.
 
 ### First release checklist (nothing is published yet; the first release is `0.1.0`)
 
