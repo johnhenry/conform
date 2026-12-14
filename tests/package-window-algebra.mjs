@@ -30,7 +30,7 @@ try{
  import assert from 'node:assert/strict';
  import {createLayout,equal} from '@johnhenry/constrain';
  import * as adapter from '@johnhenry/constrain/window-algebra';
- assert.deepEqual(Object.keys(adapter).sort(),['INTEGRITY_NAME','LINK_VERSION','POLICY_NAME','checkLinkDocument','createStage','describeRejection','exportLinks','floatingWindows','readLinks']);
+ assert.deepEqual(Object.keys(adapter).sort(),['INTEGRITY_NAME','LINK_VERSION','MAX_COMPONENT','NAMESPACE','POLICY_NAME','checkLinkDocument','createStage','describeRejection','exportLinks','floatingWindows','readLinks']);
  await assert.rejects(()=>import('@johnhenry/window-algebra'),{code:'ERR_MODULE_NOT_FOUND'});
  const layout=createLayout({bounds:{width:300,height:200},objects:{a:{x:20,y:20,width:100,height:80},b:{x:160,y:20,width:100,height:80}}});
  assert.ok(layout.add(equal(layout.refs.a.width,layout.refs.b.width)).ok);
@@ -59,7 +59,7 @@ try{
  import {createWindowManager} from '@johnhenry/window-algebra';
  import {floatingWindows} from '@johnhenry/constrain/window-algebra';
  const floating=floatingWindows({stage:{width:1000,height:600}});
- const wm=createWindowManager({policies:floating.policies,history:true});
+ const wm=createWindowManager({policies:floating.policies,extensionData:floating.extensionData,history:true});
  wm.create({id:'earth',mode:'floating',placement:{x:20,y:40,width:300,height:200}});
  wm.create({id:'mars',mode:'floating',placement:{x:400,y:70,width:300,height:200}});
  const connection=floating.connect(wm);
@@ -68,7 +68,7 @@ try{
  const [e,m]=['earth','mars'].map(id=>wm.getState().windows[id].placement);
  assert.deepEqual([m.x,m.y,m.width],[e.x+e.width+24,e.y,e.width]);
  const saved=JSON.stringify(wm.snapshot());
- const other=createWindowManager({policies:floating.policies,history:true});
+ const other=createWindowManager({policies:floating.policies,extensionData:floating.extensionData,history:true});
  assert.equal(floating.connect(other).restore(saved).ok,true);
  assert.deepEqual(other.snapshot(),wm.snapshot());
  `);
@@ -79,7 +79,7 @@ try{
  import {floatingWindows,type Connection,type FloatingWindowPolicies,type LinkResult} from '@johnhenry/constrain/window-algebra';
  const floating=floatingWindows({stage:{width:800,height:600}});
  const policies:FloatingWindowPolicies=floating.policies;
- const wm:WindowManager=createWindowManager({policies});
+ const wm:WindowManager=createWindowManager({policies,extensionData:floating.extensionData});
  const connection:Connection=floating.connect(wm);
  const result:LinkResult=connection.add({id:'a',members:['x','y'],gap:8});
  // @ts-expect-error a gap is a number
@@ -95,7 +95,7 @@ try{
  import {createWindowManager} from '@johnhenry/window-algebra';
  import {floatingWindows} from '@johnhenry/constrain/window-algebra';
  const floating=floatingWindows({stage:{width:1000,height:600}});
- const wm=createWindowManager({policies:floating.policies,history:true});
+ const wm=createWindowManager({policies:floating.policies,extensionData:floating.extensionData,history:true});
  wm.create({id:'a',mode:'floating',placement:{x:20,y:40,width:300,height:200}});
  wm.create({id:'b',mode:'floating',placement:{x:400,y:70,width:300,height:200}});
  const connection=floating.connect(wm);

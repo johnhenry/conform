@@ -22,7 +22,7 @@ For typed projects, follow the [TypeScript guide](typescript.md) for inference, 
 - [Colors](colors.md) for OKLCH channels, complementary hues and gamut handling.
 - [Workspace](editor.md) for an editor with persistent relationships and conflict recovery.
 - [Measured 2D compositions](ecmanim.md) for the optional ecmanim adapter: scene conversion, anchors, collision-free placement, crowded labels, reversible repairs, variants across aspect ratios, bindings for animation, stable label motion and baked placements.
-- [Linked floating windows](window-algebra.md) for the optional Window Algebra adapter: links through geometry policies, groups, bypass, reflow on desktop resize, history and saved workspaces.
+- [Linked floating windows](window-algebra.md) for the optional Window Algebra adapter: links through geometry policies and Window Algebra's extension-data slot, groups, bypass, reflow on desktop resize, history and saved workspaces.
 - [Runners](runners.md) for workers, cancellation, deadlines, cleanup and custom adapters.
 - [Specialized solvers](specialized-solvers.md) for five runnable examples with schemas and numerical limits.
 - [Solver lab](solver-lab.md) for live editing, rendering and playback.

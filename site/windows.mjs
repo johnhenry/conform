@@ -12,7 +12,7 @@ surfaces.set('earth',pane('./earthrise.jpg','Earth rising above the Moon'));
 surfaces.set('mars',pane('./mars.jpg','Viking view of Mars'));
 const renderer=createDomRenderer({root,surfaceFor:surfaces,chrome:true});
 let refusal='none';
-const wm=createWindowManager({policies:floating.policies,renderer,schedule:createFrameScheduler(),history:{ignore:['window/focus','window/raise','window/blur','window/lower']},
+const wm=createWindowManager({policies:floating.policies,extensionData:floating.extensionData,renderer,schedule:createFrameScheduler(),history:{ignore:['window/focus','window/raise','window/blur','window/lower']},
  onRejected:(event,command)=>{const info=describeRejection(event,command);if(info.links.length){refusal=info.message;paint();}}});
 wm.create({id:'earth',title:'Earth',mode:'floating',placement:{x:24,y:40,width:300,height:300},constraints:{minWidth:160,minHeight:120}});
 wm.create({id:'mars',title:'Mars',mode:'floating',placement:{x:420,y:70,width:300,height:300},constraints:{minWidth:160,minHeight:120}});

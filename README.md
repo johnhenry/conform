@@ -303,14 +303,14 @@ Keep the `await` inside the scope so disposal happens after the run completes. U
 
 ## Linked floating windows
 
-If you use [Window Algebra](https://github.com/johnhenry/window-algebra) 0.2 or later, `@johnhenry/constrain/window-algebra` links floating windows through its geometry policies: equal widths, aligned tops and a fixed gap, bidirectional, with native size limits respected and impossible placements refused whole. It is optional (Window Algebra is an optional peer dependency, and Node 26 or later is required, as everywhere in this package).
+If you use [Window Algebra](https://github.com/johnhenry/window-algebra) 0.3 or later, `@johnhenry/constrain/window-algebra` links floating windows through its geometry policies: equal widths, aligned tops and a fixed gap, bidirectional, with native size limits respected and impossible placements refused whole, in groups of up to 6 windows. The links live in Window Algebra's own state (its extension-data slot), so they are saved, undone and replayed with the workspace. It is optional (Window Algebra is an optional peer dependency, and Node 26 or later is required, as everywhere in this package).
 
 ```js
 import { createWindowManager } from '@johnhenry/window-algebra';
 import { floatingWindows } from '@johnhenry/constrain/window-algebra';
 
 const floating = floatingWindows({ stage: { width: 1280, height: 720 } });
-const wm = createWindowManager({ policies: floating.policies, history: true });
+const wm = createWindowManager({ policies: floating.policies, extensionData: floating.extensionData, history: true });
 const connection = floating.connect(wm);
 
 connection.add({ id: 'planets', members: ['earth', 'mars'], gap: 24 }); // one undo step, Mars moves into place
