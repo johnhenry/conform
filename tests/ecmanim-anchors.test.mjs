@@ -128,3 +128,18 @@ test('direct recipes compose with measured anchors in one atomic group',()=>{
  assert.equal(clash.ok,false);
  assert.deepEqual(scene.rects,out.rects);assert.notDeepEqual(before,out.rects);
 });
+
+test('numerical counters re-measured at a new width keep their right edge; inline icons use rectangle and sampled anchors',()=>{
+ const counter=(text,width)=>({id:'Counter#7',rect:{x:3-width,y:2,width,height:.6},text:{lines:[{baseline:2.15,layout:ok({x:3-width,y:2,width,height:.6}),ink:ok({x:3-width+.05,y:2.1,width:width-.1,height:.4})}],capHeight:.4,xHeight:.3,quality:{baselines:'measured',capHeight:'measured',verticalMetrics:'measured',layout:'measured',ink:'measured'}}});
+ const icon={id:'Icon#8',rect:{x:-1,y:2,width:.6,height:.6},anchors:{center:{x:-.7,y:2.3}}};
+ const scene=createScene({frame:FRAME,items:[counter('9',.5),icon]});
+ const bind=(s)=>s.add(s.align([['Counter#7','right'],['Icon#8','right']]).rules,s.align([['Counter#7','firstBaseline'],['Icon#8','bottom']]).rules);
+ assert.ok(bind(scene).ok);
+ const fresh=createScene({frame:FRAME,items:[counter('10',1.1),icon]});
+ const out=bind(fresh);
+ assert.ok(out.ok,out.message);
+ near(out.rects['Counter#7'].x+out.rects['Counter#7'].width,out.rects['Icon#8'].x+out.rects['Icon#8'].width);
+ near(out.rects['Counter#7'].width,1.1);
+ assert.equal(fresh.anchor('Icon#8','firstBaseline').reason,'metric-unavailable','an icon has no baseline');
+ assert.equal(fresh.anchor('Icon#8','center').kind,'sampled');
+});

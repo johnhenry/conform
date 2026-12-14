@@ -185,3 +185,14 @@ test('the label solver plugs into ecmanim placement problems and its plan applie
  const done=applyPlan(scene.plan(),{measure:id=>world.get(id),write:(id,rect)=>world.set(id,rect)});
  assert.ok(done.ok);for(const [id,r] of Object.entries(rects)){near(world.get(id).x,r.x);near(world.get(id).y,r.y);}
 });
+
+test('visible text versus a rendered line: a leader that has to cross another label is reported with both ids',()=>{
+ const placer=createLabelPlacer({frame:fixture.frame,gap:.1,order:'flexible',labels:[
+  {id:'big',rect:R(0,0,3,1),anchor:{x:5,y:3}},
+  {id:'small',rect:R(1.2,.3,1,.3),anchor:{x:1.5,y:.5}}]});
+ assert.ok(placer.pin('big',{x:0,y:0}).ok);
+ const r=placer.place();
+ assert.ok(r.ok,r.message);
+ assert.ok(r.crossings.some(c=>c.kind==='leader-label'&&c.ids[0]==='small'&&c.ids[1]==='big'),JSON.stringify(r.crossings));
+ assert.ok(r.unavoidable.length>=1);
+});

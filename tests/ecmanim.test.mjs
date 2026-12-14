@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createScene,applyPlan,toContainerRect,fromContainerRect,equalGaps,distributeCenters} from '../extensions/ecmanim.mjs';
 import {above,below,rightOf,alignLeft,centerOn} from '../model/recipes.mjs';
-import {createLayout,equal,atLeast} from '../model/index.mjs';
+import {atLeast} from '../model/index.mjs';
 
 const FRAME={x:-7.111,y:-4,width:14.222,height:8};
 const item=(id,x,y,width,height,extra={})=>({id,rect:{x,y,width,height},...extra});
