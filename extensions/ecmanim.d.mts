@@ -181,7 +181,9 @@ export interface LabelOptions {
  /** Allowed sides in order of preference. Labels may name their own. Default `['right']`. */
  sides?:readonly Side[];
  /** `anchor` sorts each side by its anchors, `fixed` follows the list, `flexible` drops the order rule and searches. */
- order?:'anchor'|'fixed'|'flexible';
+ order?:'anchor'|'fixed'|'flexible'|{mode?:'anchor'|'fixed'|'flexible';axis?:'x'|'y'};
+ /** The axis labels are ordered along: `'y'` stacks them in a column, `'x'` in a row. Default: by side (left and right stack in a column). Ordering rules only join labels whose ranges on the other axis overlap. */
+ stackingAxis?:'x'|'y';
  obstacles?:readonly PlaceObstacle[];
  /** False removes leaders. `minLength` hides leaders shorter than it. */
  leaders?:boolean|{minLength?:number};

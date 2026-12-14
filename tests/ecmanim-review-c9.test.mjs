@@ -299,3 +299,26 @@ test('nit toJSON keeps dropped items so a reloaded composition restores',()=>{
  assert.deepEqual(back.inspect().rects,comp.inspect().rects);
  assert.equal(back.restore().ok,false,'nothing to restore in a fresh composition');
 });
+
+// ---- ecmanim#216: ordering only between labels that overlap on the other axis -----------------------------------------------------------------------
+import {createTopLeftSolver,createLabelPlacer} from '../extensions/ecmanim.mjs';
+const tiles=(xs,y=1)=>xs.map((x,i)=>({id:`T${i}`,rect:R(x,y,2,1)}));
+const anchorsOf=items=>Object.fromEntries(items.map(i=>[i.id,{x:i.rect.x,y:i.rect.y+.5}]));
+test('a row of tiles anchored at one y stays a row (no staircase)',()=>{
+ const items=tiles([1,3.5,6,8.5]);
+ const out=createTopLeftSolver()({container:{width:14,height:8},items,rules:{gap:.1,anchors:anchorsOf(items)}});
+ assert.equal(out.ok,true,out.message);
+ for(const p of out.placements){const t=items.find(i=>i.id===p.id);near(p.rect.x,t.rect.x,1e-6);near(p.rect.y,t.rect.y,1e-6);}
+});
+test('a column of overlapping labels is still stacked in anchor order, and tied anchors only order when they overlap',()=>{
+ const items=[{id:'A',rect:R(1,1,3,1)},{id:'B',rect:R(1,1.2,3,1)},{id:'C',rect:R(1,1.4,3,1)}];
+ const out=createTopLeftSolver()({container:{width:14,height:8},items,rules:{gap:.1,anchors:anchorsOf(items)}});
+ assert.equal(out.ok,true);
+ const ys=['A','B','C'].map(id=>out.placements.find(p=>p.id===id).rect.y);
+ assert.ok(ys[1]>=ys[0]+1.1-1e-6&&ys[2]>=ys[1]+1.1-1e-6,JSON.stringify(ys));
+ // an explicit axis is honoured: a row ordered along x
+ const placer=createLabelPlacer({frame:FRAME,order:{axis:'x'},sides:['above'],labels:[{id:'a',rect:R(0,0,2,1),anchor:{x:0,y:0}},{id:'b',rect:R(0,0,2,1),anchor:{x:.5,y:0}}]});
+ const r=placer.place();assert.equal(r.ok,true);
+ assert.ok(r.rects.b.x>=r.rects.a.x+2.1-1e-6,'b follows a along x');
+ assert.throws(()=>createLabelPlacer({frame:FRAME,stackingAxis:'z'}),e=>e.reason==='invalid-input');
+});

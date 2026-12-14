@@ -94,9 +94,13 @@ const crossingsOf=(leaders,rects,order,obstacles=[])=>{
  * @example const placer=createLabelPlacer({frame,gap:.12,labels}); const result=placer.place();
  */
 export const createLabelPlacer=(options={})=>{
- const {frame,safe=frame,space=DEFAULT_SPACE,gap=0.1,offset=gap,sides=['right'],order:orderMode='anchor',obstacles=[],leaders=true,strategy='optimal',
+ const {frame,safe=frame,space=DEFAULT_SPACE,gap=0.1,offset=gap,sides=['right'],order:orderOption='anchor',stackingAxis,obstacles=[],leaders=true,strategy='optimal',
   maxCandidates=64,limits={},stability=0}=options;
+ // `order` is a mode string, or `{ mode?, axis? }`; `axis` (or `stackingAxis`) fixes the axis labels are ordered along: 'y' stacks them in a column, 'x' in a row.
+ const orderMode=typeof orderOption==='object'&&orderOption?(orderOption.mode??'anchor'):orderOption,axisOption=typeof orderOption==='object'&&orderOption?orderOption.axis:stackingAxis;
  if(!['anchor','fixed','flexible'].includes(orderMode))bad('invalid-input','order accepts anchor, fixed or flexible');
+ if(axisOption!==undefined&&!['x','y'].includes(axisOption))bad('invalid-input','the ordering axis accepts x or y');
+ const isColumn=side=>axisOption?axisOption==='y':side==='left'||side==='right';
  if(!['optimal','greedy','native'].includes(strategy))bad('invalid-input','strategy accepts optimal, greedy or native');
  if(!Array.isArray(sides)||!sides.length||sides.some(s=>!SIDES.includes(s)))bad('invalid-input','sides is a non-empty list of left, right, above, below');
  if(!finite(gap)||gap<0||!finite(offset)||offset<0)bad('invalid-input','gap and offset are finite and not negative');
@@ -116,7 +120,7 @@ export const createLabelPlacer=(options={})=>{
   for(const id of order){const g=assignment[id];(groups.get(g)??groups.set(g,[]).get(g)).push(id);}
   for(const [side,ids] of groups){
    if(orderMode==='anchor'){
-    const col=side==='left'||side==='right';
+    const col=isColumn(side);
     ids.sort((a,b)=>{const la=labels.get(a).anchor,lb=labels.get(b).anchor;return (col?lb.y-la.y:la.x-lb.x)||order.indexOf(a)-order.indexOf(b);});
    }
   }
@@ -133,9 +137,13 @@ export const createLabelPlacer=(options={})=>{
   const rules=orderMode==='flexible'?undefined:s=>{
    const out=[];
    for(const list of groups.values()){
-    for(let i=1;i<list.length;i++){
-     const a=s.ref(list[i-1]),b=s.ref(list[i]),name=`order:${list[i-1]} before ${list[i]}`.slice(0,128);
-     const col=assignment[list[i]]==='left'||assignment[list[i]]==='right';
+    // Order only labels that can collide along the ordering axis: two labels whose ranges on the other axis do not overlap (tiles in a row, when stacking in a column) need no order.
+    for(let j=1;j<list.length;j++)for(let i=0;i<j;i++){
+     const col=isColumn(assignment[list[j]]),la=labels.get(list[i]),lb=labels.get(list[j]);
+     const ca=centerFor(la,assignment[list[i]],off(list[i])),cb=centerFor(lb,assignment[list[j]],off(list[j]));
+     const [loA,hiA,loB,hiB]=col?[ca.x-la.rect.width/2,ca.x+la.rect.width/2,cb.x-lb.rect.width/2,cb.x+lb.rect.width/2]:[ca.y-la.rect.height/2,ca.y+la.rect.height/2,cb.y-lb.rect.height/2,cb.y+lb.rect.height/2];
+     if(Math.min(hiA,hiB)-Math.max(loA,loB)<=1e-9)continue;
+     const a=s.ref(list[i]),b=s.ref(list[j]),name=`order:${list[i]} before ${list[j]}`.slice(0,128);
      out.push(col?atLeast(b.top,a.bottom.plus(gap),{name}):atLeast(b.left,a.right.plus(gap),{name}));
     }
    }
@@ -161,7 +169,7 @@ export const createLabelPlacer=(options={})=>{
    placed[id]=r;
   }
   for(const list of groups.values()){
-   const col=['left','right'].includes(assignment[list[0]]);
+   const col=isColumn(assignment[list[0]]);
    const done=list.filter(id=>pins.has(id));
    for(const id of list){
     if(pins.has(id))continue;
