@@ -44,7 +44,7 @@ test('replay: random access, reverse, pause, frame stepping and clamping, with n
  const forward=order.map(t=>track.at(t));
  assert.deepEqual(order.map(t=>track.at(t)),forward,'pure');
  assert.deepEqual([...order].reverse().map(t=>track.at(t)),[...forward].reverse());
- near(track.at(.6).rects.L.x,-3+1.2);assert.equal(track.at(5).clamped,true);near(track.at(5).rects.L.x,1);
+ near(track.at(.6).rects.L.x,-3+1.2);assert.equal(track.at(5).rects.L,undefined,'an object does not exist after its last sample');assert.deepEqual(track.at(5).absent,['L','M']);near(track.at(track.end).rects.L.x,1);
  assert.deepEqual(Object.keys(track.at(1,['M']).rects),['M']);
  assert.equal(track.frame(3).time,.75);near(track.position,.75);
  assert.equal(track.step(1).time,1);assert.equal(track.step(-2).time,.5);assert.equal(track.step(-99).time,0);

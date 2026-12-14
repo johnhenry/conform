@@ -4,6 +4,10 @@
 // source fingerprint, fonts, camera, solver settings). Replaying one needs no solver: lookups are random access, reversible and idempotent (absolute
 // writes, never deltas). The original authoring is stored in its own field and only that field can restore a procedural binding: an inverse is never
 // guessed from samples, and when there is no authoring the answer is `inverse-impossible`.
+//
+// Existence: a track exists from its first to its last sample. An object missing from a sample between two samples that have it is GONE in between (a `gaps` entry on
+// the track: the key at that index starts a new run), and a sample marked `cut` is a jump (a `cuts` entry: the previous rectangle holds until that time, then the new one
+// applies). Nothing is interpolated across a gap or a cut, and an object that does not exist at a time is omitted from that time's rectangles (`absent` lists it).
 import {failure,caught,categoryOf,DEFAULT_SPACE} from './ecmanim-scene.mjs';
 
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
@@ -17,7 +21,7 @@ const EPS=1e-9;
 const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(key=>[key,x[key]])):x);
 const lerp=(a,b,s)=>a+(b-a)*s;
 
-const reduce=(times,rects,tolerance)=>{
+const reduceRun=(times,rects,tolerance)=>{
  // greedy Douglas-Peucker on (x, y, width, height) against linear interpolation in time
  const keep=new Set([0,times.length-1]);
  const walk=(lo,hi)=>{
@@ -33,8 +37,31 @@ const reduce=(times,rects,tolerance)=>{
  return [...keep].sort((a,b)=>a-b);
 };
 
+// Assemble a track from per-sample values and the kind of break (null, 'gap' or 'cut') before each one. In keyframe mode each run between breaks is reduced on its own, so a
+// break is never smoothed away and linear interpolation never spans one.
+const buildTrack=(times,rects,breaks,tolerance)=>{
+ const keep=[];
+ if(tolerance===null)times.forEach((_,i)=>keep.push(i));
+ else{
+  let from=0;
+  for(let i=1;i<=times.length;i++){
+   if(i===times.length||breaks[i]){
+    const run=times.slice(from,i),rr=rects.slice(from,i);
+    for(const k of reduceRun(run,rr,tolerance))keep.push(from+k);
+    from=i;
+   }
+  }
+ }
+ const track={times:keep.map(i=>times[i]),rects:keep.map(i=>rects[i])};
+ const gaps=[],cuts=[];
+ keep.forEach((src,k)=>{if(breaks[src]==='gap')gaps.push(k);else if(breaks[src]==='cut')cuts.push(k);});
+ if(gaps.length)track.gaps=gaps;
+ if(cuts.length)track.cuts=cuts;
+ return track;
+};
+
 /** Bake placements into versioned data.
- * Options: `samples` (`[{ time, rects: { id: Rect } }]`) or `times` with `solveAt(t)` (returning `{ id: Rect }` or `{ ok, rects }`), `space`,
+ * Options: `samples` (`[{ time, rects: { id: Rect }, cut? }]`) or `times` with `solveAt(t)` (returning `{ id: Rect }` or `{ ok, rects }`) and optional `cuts` (times that are cuts), `space`,
  * `source: { fingerprint, fonts?, camera? }`, `solver: { fingerprint, settings? }`, `mode` (`'frames'` keeps every sample, `'keyframes'` keeps the ones linear
  * interpolation needs, within `tolerance`), `authoring` (plain JSON kept apart for restore), `previous` (the last good bake: returned as `retained` on failure) and `signal`.
  * A failed or cancelled bake returns a rejection and never a partial bake.
@@ -43,7 +70,8 @@ const reduce=(times,rects,tolerance)=>{
 export const bakePlacements=(options={})=>{
  const retained=options.previous?{retained:options.previous}:{};
  try{
-  const {source,solver,mode='frames',tolerance=1e-6,space=DEFAULT_SPACE,authoring,signal}=options;
+  const {source,solver,mode='frames',tolerance=1e-6,space=DEFAULT_SPACE,authoring,signal,cuts=[]}=options;
+  if(!Array.isArray(cuts)||cuts.some(t=>!finite(t)))bad('invalid-input','cuts is a list of finite times');
   if(!source||typeof source.fingerprint!=='string'||!source.fingerprint)bad('invalid-input','source.fingerprint is required: it is how a bake notices its inputs changed');
   if(!solver||typeof solver.fingerprint!=='string'||!solver.fingerprint)bad('invalid-input','solver.fingerprint is required');
   if(!['frames','keyframes'].includes(mode))bad('invalid-input','mode accepts frames or keyframes');
@@ -56,7 +84,7 @@ export const bakePlacements=(options={})=>{
     if(signal?.aborted)return {...failure('cancelled','Baking was cancelled; the last good bake is kept',{done:samples.length}),...retained};
     let r;try{r=options.solveAt(t);}catch(error){return {...failure('bake-failed',`solveAt threw at t=${t}: ${error?.message??error}`,{time:t,done:samples.length}),...retained};}
     if(r&&r.ok===false)return {...failure('bake-failed',`The solver failed at t=${t}: ${r.message??r.reason}`,{time:t,cause:{reason:r.reason,category:r.category},done:samples.length}),...retained};
-    samples.push({time:t,rects:r?.rects??r});
+    samples.push({time:t,rects:r?.rects??r,...(r?.cut===true?{cut:true}:{})});
    }
   }
   if(!Array.isArray(samples)||!samples.length)bad('invalid-input','A bake needs at least one sample');
@@ -70,12 +98,19 @@ export const bakePlacements=(options={})=>{
    if(!s.rects||typeof s.rects!=='object')bad('invalid-input',`samples[${i}].rects must be an object`);
    for(const [id,r] of Object.entries(s.rects)){if(!isRect(r))bad('invalid-input',`samples[${i}].rects.${id} is not a finite rectangle`,{ids:[id]});if(!ids.includes(id))ids.push(id);}
   }
+  const cutAt=new Set(cuts);
   const tracks={};
   for(const id of ids.sort()){
-   const times=[],rects=[];
-   samples.forEach(s=>{if(s.rects[id]&&(!times.length||s.time>times.at(-1))){times.push(s.time);rects.push([s.rects[id].x,s.rects[id].y,s.rects[id].width,s.rects[id].height]);}});
-   const keep=mode==='keyframes'?reduce(times,rects,tolerance):times.map((_,i)=>i);
-   tracks[id]={times:keep.map(i=>times[i]),rects:keep.map(i=>rects[i])};
+   const times=[],rects=[],breaks=[];let lastJ;
+   samples.forEach((s,j)=>{
+    if(!s.rects[id])return;
+    if(!times.length||s.time>times.at(-1)){
+     times.push(s.time);rects.push([s.rects[id].x,s.rects[id].y,s.rects[id].width,s.rects[id].height]);
+     breaks.push(lastJ===undefined?null:lastJ!==j-1?'gap':s.cut===true||cutAt.has(s.time)?'cut':null);
+    }
+    lastJ=j;
+   });
+   tracks[id]=buildTrack(times,rects,breaks,mode==='keyframes'?tolerance:null);
   }
   return {ok:true,bake:{kind:BAKE_KIND,version:BAKE_VERSION,space:clone(space),source:{fingerprint:source.fingerprint,...(source.fonts!==undefined?{fonts:clone(source.fonts)}:{}),...(source.camera!==undefined?{camera:clone(source.camera)}:{})},
    solver:{fingerprint:solver.fingerprint,...(solver.settings!==undefined?{settings:clone(solver.settings)}:{})},mode,interpolation:options.interpolation==='step'?'step':'linear',
@@ -105,6 +140,12 @@ export const checkBake=input=>{
     if(!finite(t.times[i])||(i&&t.times[i]<=t.times[i-1]))return no('malformed',`bake.tracks.${id}.times[${i}]`,'times are finite and strictly increasing');
     if(!Array.isArray(t.rects[i])||t.rects[i].length!==4||!t.rects[i].every(finite))return no('malformed',`bake.tracks.${id}.rects[${i}]`);
    }
+   for(const key of ['gaps','cuts']){
+    const list=t[key];
+    if(list===undefined)continue;
+    if(!Array.isArray(list)||list.some((v,i)=>!Number.isInteger(v)||v<1||v>=t.times.length||(i&&v<=list[i-1])))return no('malformed',`bake.tracks.${id}.${key}`,`${key} are increasing indexes of keys after the first`);
+   }
+   if((t.gaps??[]).some(v=>(t.cuts??[]).includes(v)))return no('malformed',`bake.tracks.${id}.cuts`,'a key is a gap or a cut, not both');
   }
   return {ok:true,bake:input};
  }catch(error){return caught(error);}
@@ -113,16 +154,18 @@ export const checkBake=input=>{
 export const migrateBake=input=>checkBake(input);
 
 const rectOf=a=>({x:a[0],y:a[1],width:a[2],height:a[3]});
+// The rectangle of a prepared track at `t`, or null where the object does not exist: before its first or after its last sample, or in a gap.
 const at=(track,t,interpolation)=>{
  const {times,rects}=track,n=times.length;
- if(t<=times[0])return {rect:rectOf(rects[0]),clamped:t<times[0]};
- if(t>=times[n-1])return {rect:rectOf(rects[n-1]),clamped:t>times[n-1]};
+ if(t<times[0]||t>times[n-1])return null;
  let lo=0,hi=n-1;
  while(hi-lo>1){const mid=(lo+hi)>>1;if(times[mid]<=t)lo=mid;else hi=mid;}
- if(times[lo]===t)return {rect:rectOf(rects[lo])};
- if(interpolation==='step')return {rect:rectOf(rects[lo])};
+ if(times[hi]===t)return rectOf(rects[hi]);
+ if(times[lo]===t)return rectOf(rects[lo]);
+ if(track.gaps.has(hi))return null;
+ if(track.cuts.has(hi)||interpolation==='step')return rectOf(rects[lo]);
  const s=(t-times[lo])/(times[hi]-times[lo]);
- return {rect:{x:lerp(rects[lo][0],rects[hi][0],s),y:lerp(rects[lo][1],rects[hi][1],s),width:lerp(rects[lo][2],rects[hi][2],s),height:lerp(rects[lo][3],rects[hi][3],s)}};
+ return {x:lerp(rects[lo][0],rects[hi][0],s),y:lerp(rects[lo][1],rects[hi][1],s),width:lerp(rects[lo][2],rects[hi][2],s),height:lerp(rects[lo][3],rects[hi][3],s)};
 };
 
 /** Replay a bake without a solver: random access in any order, reverse, pause and frame stepping.
@@ -136,6 +179,7 @@ export const createBakedTrack=(bakeInput,{inputs}={})=>{
  const bake=checked.bake;
  let invalid=null,position=0,paused=false,lastApplied=new Map();
  const frames=[...new Set(bake.ids.flatMap(id=>bake.tracks[id].times))].sort((a,b)=>a-b);
+ const prepared=Object.fromEntries(bake.ids.map(id=>{const t=bake.tracks[id];return [id,{times:t.times,rects:t.rects,gaps:new Set(t.gaps??[]),cuts:new Set(t.cuts??[])}];}));
  const changed=cur=>{
   const out=[];
   if(cur.source?.fingerprint!==undefined&&cur.source.fingerprint!==bake.source.fingerprint)out.push('source');
@@ -152,9 +196,9 @@ export const createBakedTrack=(bakeInput,{inputs}={})=>{
   return c.length?failure('stale-bake',`The bake no longer matches its inputs: ${c.join(', ')} changed`,{changed:c}):null;
  };
  const rectsAt=(t,ids)=>{
-  const out={};let clamped=false;
-  for(const id of ids??bake.ids){const track=bake.tracks[id];if(!track)continue;const r=at(track,t,bake.interpolation);out[id]=r.rect;if(r.clamped)clamped=true;}
-  return {ok:true,time:t,rects:out,...(clamped?{clamped:true}:{})};
+  const out={},absent=[];
+  for(const id of ids??bake.ids){const track=prepared[id];if(!track)continue;const r=at(track,t,bake.interpolation);if(r)out[id]=r;else absent.push(id);}
+  return {ok:true,time:t,rects:out,...(absent.length?{absent}:{})};
  };
  const api={
   bake,frames,
@@ -167,7 +211,7 @@ export const createBakedTrack=(bakeInput,{inputs}={})=>{
   /** Mark the bake stale by hand (an input you cannot fingerprint changed). Reads fail until `revalidate`. */
   invalidate:reason=>{invalid=String(reason??'invalidated');return {ok:true};},
   revalidate:()=>{invalid=null;return {ok:true};},
-  /** Rectangles at any time, in any order. Linear (or step) between kept samples; outside the range the end values hold (`clamped`). */
+  /** Rectangles at any time, in any order. Linear (or step) between kept samples, never across a gap or a cut (a cut holds the previous rectangle until its time). An object that does not exist at `t` (before its first sample, after its last, or in a gap) is left out of `rects` and named in `absent`. */
   at:(t,ids)=>{const s=stale();if(s)return s;if(!finite(t))return failure('invalid-input','t must be finite');return rectsAt(t,ids);},
   /** The i-th distinct sample time across all tracks. */
   frame:i=>{const s=stale();if(s)return s;if(!Number.isInteger(i)||i<0||i>=frames.length)return failure('unknown-target',`No frame ${i}; there are ${frames.length}`,{index:i});position=frames[i];return rectsAt(frames[i]);},
@@ -175,8 +219,13 @@ export const createBakedTrack=(bakeInput,{inputs}={})=>{
   step:(n=1)=>{
    const s=stale();if(s)return s;
    if(paused)return {ok:true,outcome:'unchanged',...rectsAt(position)};
-   let i=frames.findIndex(f=>f>=position-EPS);if(i<0)i=frames.length-1;
-   i=Math.min(frames.length-1,Math.max(0,i+n));position=frames[i];return rectsAt(position);
+   if(!Number.isInteger(n))return failure('invalid-input','n must be a whole number of frames');
+   // on a frame, move n frames; between frames, the first step in either direction lands on the neighbouring frame in that direction
+   const on=frames.findIndex(f=>Math.abs(f-position)<=EPS);
+   let i;
+   if(on>=0)i=on+n;
+   else{const above=frames.findIndex(f=>f>position);const upper=above<0?frames.length:above;i=n>0?upper+n-1:upper-1+n+1;}
+   i=Math.min(frames.length-1,Math.max(0,i));position=frames[i];return rectsAt(position);
   },
   seek:t=>{const r=api.at(t);if(r.ok)position=t;return r;},
   pause:()=>{paused=true;return {ok:true};},resume:()=>{paused=false;return {ok:true};},
@@ -194,7 +243,7 @@ export const createBakedTrack=(bakeInput,{inputs}={})=>{
     if(io.measure?same(now):same(last))continue;
     io.write(id,copy(rect));lastApplied.set(id,copy(rect));done.push(id);
    }
-   return {ok:true,outcome:done.length?'applied':'unchanged',applied:done,rects:r.rects};
+   return {ok:true,outcome:done.length?'applied':'unchanged',applied:done,rects:r.rects,...(r.absent?{absent:r.absent}:{})};
   },
   forget:()=>{lastApplied=new Map();}
  };
@@ -213,17 +262,23 @@ export const mergeBakes=bakes=>{
   const tracks={};
   for(const b of checked)for(const id of b.ids){
    const t=b.tracks[id];
-   if(!tracks[id]){tracks[id]={times:[...t.times],rects:t.rects.map(r=>[...r])};continue;}
+   if(!tracks[id]){tracks[id]={times:[...t.times],rects:t.rects.map(r=>[...r]),...(t.gaps?{gaps:[...t.gaps]}:{}),...(t.cuts?{cuts:[...t.cuts]}:{})};continue;}
    const prev=tracks[id];
    if(t.times[0]<=prev.times.at(-1))bad('duplicate-id',`${id} is driven by two bakes at overlapping times`,{ids:[id]});
+   // one run after another: the object does not exist between them, so the join is a gap
+   const offset=prev.times.length;
    prev.times.push(...t.times);prev.rects.push(...t.rects.map(r=>[...r]));
+   prev.gaps=[...(prev.gaps??[]),offset,...(t.gaps??[]).map(i=>i+offset)];
+   if(t.cuts?.length)prev.cuts=[...(prev.cuts??[]),...t.cuts.map(i=>i+offset)];
   }
+  const edits=checked.flatMap(b=>clone(b.edits??[]));
   const distinct=key=>[...new Set(checked.map(b=>stable(key(b))))];
   const fp=checked.map(b=>b.source.fingerprint).join('+');
-  return {ok:true,bake:{...first,source:{fingerprint:distinct(b=>b.source).length===1?first.source.fingerprint:fp,...(distinct(b=>b.source).length===1?{...first.source}:{merged:checked.map(b=>b.source)})},
+  const {authoring:_a,edits:_e,...base}=first;void _a;void _e;
+  return {ok:true,bake:{...base,source:{fingerprint:distinct(b=>b.source).length===1?first.source.fingerprint:fp,...(distinct(b=>b.source).length===1?{...first.source}:{merged:checked.map(b=>b.source)})},
    solver:distinct(b=>b.solver).length===1?first.solver:{fingerprint:checked.map(b=>b.solver.fingerprint).join('+'),merged:checked.map(b=>b.solver)},
    ids:Object.keys(tracks).sort(),tracks,mode:'frames',interpolation:first.interpolation,request:{times:[...new Set(Object.values(tracks).flatMap(t=>t.times))].sort((a,b)=>a-b)},
-   authoring:undefined,merged:checked.length}};
+   merged:checked.length,...(edits.length?{edits}:{})}};
  }catch(error){return caught(error);}
 };
 
@@ -239,7 +294,13 @@ export const editBake=(bake,{id,time,rect})=>{
   const next=clone(c.bake),t=next.tracks[id];
   const i=t.times.findIndex(x=>Math.abs(x-time)<=EPS);
   if(i>=0)t.rects[i]=[rect.x,rect.y,rect.width,rect.height];
-  else{let k=t.times.findIndex(x=>x>time);if(k<0)k=t.times.length;t.times.splice(k,0,time);t.rects.splice(k,0,[rect.x,rect.y,rect.width,rect.height]);}
+  else{
+   let k=t.times.findIndex(x=>x>time);
+   // a new sample may only refine motion that exists and is interpolated: not outside the object's life, not in a gap, not inside a cut
+   if(k<=0||(t.gaps??[]).includes(k)||(t.cuts??[]).includes(k))return failure('invalid-input',`${id} does not move smoothly at t=${time} (before its first sample, after its last, in a gap or across a cut): edit an existing sample time instead`,{ids:[id],time});
+   t.times.splice(k,0,time);t.rects.splice(k,0,[rect.x,rect.y,rect.width,rect.height]);
+   for(const key of ['gaps','cuts'])if(t[key])t[key]=t[key].map(v=>v>=k?v+1:v);
+  }
   next.edits=[...(next.edits??[]),{id,time,rect:copy(rect)}];
   return {ok:true,bake:next};
  }catch(error){return caught(error);}
@@ -257,13 +318,19 @@ export const unbake=bake=>{
 };
 
 /** Bake again with the same times and mode (what `request` recorded), keeping the authoring. Use it after an input changed. On failure the old bake is returned as `retained`.
+ * Hand edits belong to the old samples: the result lists them as `discarded` (like `unbake`), or with `keepEdits: true` they are applied again on top of the new bake (an edit that no longer fits is listed as `discarded`).
  * @example const next=rebake(bake,{solveAt,source:{fingerprint:'scene-v4'},solver:{fingerprint:'labels'}});
  */
 export const rebake=(bake,options={})=>{
  const c=checkBake(bake);if(!c.ok)return c;
- const b=c.bake;
- return bakePlacements({times:b.request?.times??[],space:b.space,source:options.source??b.source,solver:options.solver??b.solver,mode:b.mode,tolerance:b.tolerance,interpolation:b.interpolation,
-  authoring:options.authoring??b.authoring,previous:b,...options});
+ const b=c.bake,{keepEdits=false,...rest}=options,edits=b.edits??[];
+ const r=bakePlacements({times:b.request?.times??[],space:b.space,source:options.source??b.source,solver:options.solver??b.solver,mode:b.mode,tolerance:b.tolerance,interpolation:b.interpolation,
+  authoring:options.authoring??b.authoring,previous:b,...rest});
+ if(!r.ok)return r;
+ if(!keepEdits||!edits.length)return {...r,discarded:clone(edits)};
+ let next=r.bake;const discarded=[];
+ for(const e of edits){const applied=editBake(next,e);if(applied.ok)next=applied.bake;else discarded.push(clone(e));}
+ return {ok:true,bake:next,discarded};
 };
 
 /** Compare baked geometry with procedural geometry at every kept sample time and at the midpoints between them (where interpolation is tested), within a tolerance.
@@ -282,7 +349,8 @@ export const compareBake=(bake,procedural,{tolerance=1e-6,baked,times}={})=>{
    const a=read(procedural(p.t)),b=read(get(p.t));
    if(a&&a.ok===false)return failure('bake-failed',`The procedural side failed at t=${p.t}`,{time:p.t});
    for(const id of Object.keys(a??{})){
-    if(!b?.[id]){violations.push({id,time:p.t,kind:p.kind,reason:'missing'});continue;}
+    // between two samples the bake cannot know when an object appears or leaves, so only a keyframe time can call a missing object a deviation
+    if(!b?.[id]){if(p.kind==='keyframe')violations.push({id,time:p.t,kind:p.kind,reason:'missing'});continue;}
     let d=0;for(const k of ['x','y','width','height'])d=Math.max(d,Math.abs(a[id][k]-b[id][k]));
     perId[id]=Math.max(perId[id]??0,d);max=Math.max(max,d);
     if(d>tolerance)violations.push({id,time:p.t,kind:p.kind,deviation:d});
