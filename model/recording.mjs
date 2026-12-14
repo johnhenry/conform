@@ -12,7 +12,7 @@ const OPTIONS=['limit','attempts','source','timestamps','now','solver','gestures
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;
 
 /** Turn one lifecycle event into what a log keeps: an entry, a rejected attempt, or a boundary the commands cannot express.
- * `now` is the model's snapshot after the event. Shared by the recorder and by sync. */
+ * `now` reads the model's snapshot after the event. Shared by the recorder and by sync. */
 export const entryFromEvent=(event,{solver,now,gestures='final'}={})=>{
  const stepped=event.historyOn&&event.stepped===false?{stepped:false}:{};
  const unchanged=event.stepped===false&&event.historyOn;
@@ -45,7 +45,7 @@ export const entryFromEvent=(event,{solver,now,gestures='final'}={})=>{
      const start=createState(event.start,{solver});
      if(start.ok){
       const result=reduce(start.state,last,{solver});
-      const diff=result.ok?diffSnapshots(result.state.snapshot,now,{tolerance:1e-6}):null;
+      const diff=result.ok?diffSnapshots(result.state.snapshot,now(),{tolerance:1e-6}):null;
       verified=!!(diff?.ok&&diff.diff.empty);
      }
     }catch{verified=false;}
@@ -119,7 +119,7 @@ export const recordEdits=(model,options)=>{
  };
  const handle=event=>{
   if(!active||paused)return;
-  const made=entryFromEvent(event,{solver,now:model.snapshot,gestures});
+  const made=entryFromEvent(event,{solver,now:()=>model.snapshot,gestures});
   if(made.skip)return;
   if(made.boundary)return rebase(`${made.boundary} cannot be expressed as a command`);
   if(made.attempt){

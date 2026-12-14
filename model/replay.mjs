@@ -26,15 +26,16 @@ const text=(value,path)=>typeof value==='string'&&value.length>0&&value.length<=
 const count=(value,path,min=0,max=1e9)=>Number.isInteger(value)&&value>=min&&value<=max?null:fail('malformed',`Expected an integer from ${min} to ${max}`,{path});
 
 /** The origin is a state; it is read through createState so every snapshot version it can hold is migrated and checked. Returns the usable state. */
-const originOf=(origin,solver)=>{
- if(!plain(origin)||origin.format!=='constrain-state')return fail('malformed','Expected a state as the recording origin',{path:'recording.origin'});
+export const originOf=(origin,solver,label='recording.origin')=>{
+ if(!plain(origin)||origin.format!=='constrain-state')return fail('malformed','Expected a state',{path:label});
+ if(Object.keys(origin).length!==4)return fail('malformed','Expected { format, version, sequence, snapshot }',{path:label});
  const {version,sequence,snapshot}=origin;
- if(!Number.isInteger(version)||version<1)return fail('malformed','Expected a positive integer state version',{path:'recording.origin.version'});
- if(version>1)return fail('future-version',`This recording starts from a state of version ${version}; this library reads state version 1. It is never downgraded.`,{path:'recording.origin.version',version});
- if(!Number.isInteger(sequence)||sequence<0||sequence>1e15)return fail('malformed','Expected a nonnegative integer sequence',{path:'recording.origin.sequence'});
+ if(!Number.isInteger(version)||version<1)return fail('malformed','Expected a positive integer state version',{path:`${label}.version`});
+ if(version>1)return fail('future-version',`This state is version ${version}; this library reads state version 1. It is never downgraded.`,{path:`${label}.version`,version});
+ if(!Number.isInteger(sequence)||sequence<0||sequence>1e15)return fail('malformed','Expected a nonnegative integer sequence',{path:`${label}.sequence`});
  const made=createState(snapshot,{solver});
- if(!made.ok)return {...made,detail:{...made.detail,path:(made.detail?.path??'snapshot').replace(/^(snapshot|input)/,'recording.origin.snapshot')}};
- if(sequence<made.state.sequence)return fail('malformed','A rule ID is above the origin sequence',{path:'recording.origin.sequence'});
+ if(!made.ok)return {...made,detail:{...made.detail,path:(made.detail?.path??'snapshot').replace(/^(snapshot|input)/,`${label}.snapshot`)}};
+ if(sequence<made.state.sequence)return fail('malformed','A rule ID is above the origin sequence',{path:`${label}.sequence`});
  return {ok:true,state:{...made.state,sequence}};
 };
 
