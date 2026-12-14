@@ -62,7 +62,15 @@ export const createInspector=({root,wm,connection,view,groups,onChange})=>{
   get selected(){return selected;},
   select:choose,
   /** Remember the last edit (a command and its result) so the inspector can explain it. */
-  record(command,result){if(result&&Array.isArray(result.edits)&&result.edits.length){last={command,result:{...result,state:wm.getState()}};sync();}},
+  record(command,result){
+   if(!(result&&Array.isArray(result.edits)&&result.edits.length))return;
+   // The updates of one gesture are one edit: keep every window it moved, with the latest value of each field.
+   const gesture=command.gesture??command.intent?.id,again=gesture!==undefined&&last?.gesture===gesture&&last.command.id===command.id;
+   const merged=new Map(again?last.result.edits.map(e=>[e.path,e]):[]);
+   for(const e of result.edits)merged.set(e.path,e);
+   last={gesture,command:again?{...last.command,...command}:command,result:{...result,edits:[...merged.values()],state:wm.getState()}};
+   sync();
+  },
   refuse(failure){refusal=failure;sync();},
   clearRefusal(){refusal=null;sync();},
   refresh:sync,
