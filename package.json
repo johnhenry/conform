@@ -1,6 +1,6 @@
 {
   "name": "@johnhenry/constrain",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "homepage": "https://opensource.johnhenry.me/constrain/",
   "repository": {"type": "git", "url": "git+https://github.com/johnhenry/constrain.git"},
   "bugs": {"url": "https://github.com/johnhenry/constrain/issues"},

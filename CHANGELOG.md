@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — shared result contract, pure core, recording, sync, and the Window Algebra and ecmanim adapters (2026-12-14)
 
-`0.1.0` is on npm; the entries below ship with the next release.
+Breaking release; see [the 0.2.0 migration notes](docs/migration/0.2.0.md).
 
 ### Changed
 
