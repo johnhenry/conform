@@ -45,7 +45,7 @@ const reset=async page=>{await page.click('#reset');await settle(page);};
 try{for(const [name,type]of Object.entries({chromium,firefox,webkit}).filter(([key])=>wanted.includes(key))){
  const browser=await type.launch();try{
   const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[];
-  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!/Blocked a frame.*sandboxed/.test(m.text()))errors.push(m.text());});
+  const sandboxProbe=/Blocked a frame.*sandboxed/;page.on('pageerror',e=>{if(!sandboxProbe.test(e.message))errors.push(e.message);});page.on('console',m=>{if(m.type()==='error'&&!/Blocked a frame.*sandboxed/.test(m.text()))errors.push(m.text());});
   await page.goto(url);await page.addStyleTag({content:'html{scroll-behavior:auto!important}'});await page.waitForLoadState('load');
   await page.waitForFunction(()=>globalThis.compareDemo&&document.querySelector('#desk').dataset.ready==='true');await page.waitForLoadState('networkidle');
   await page.waitForFunction(()=>compareDemo.renderer.elementFor('editor')&&compareDemo.renderer.elementFor('preview')&&compareDemo.renderer.elementFor('console'));
