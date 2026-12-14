@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "frame": { "x": -7, "y": -4, "width": 14, "height": 8 },
+ "items": [
+  { "id": "Title", "rect": { "x": -3, "y": 2.5, "width": 6, "height": 1 } },
+  { "id": "Chart", "rect": { "x": -3, "y": -3.5, "width": 6, "height": 5.2 } },
+  { "id": "Note", "rect": { "x": 4, "y": -3.5, "width": 2, "height": 0.6 } }
+ ],
+ "entries": [
+  { "name": "title-pin", "role": "pin", "spec": { "kind": "pin", "id": "Title", "at": { "x": -3, "y": 2.5 } },
+    "relax": [{ "id": "unlock-y", "label": "Let the title move vertically", "spec": { "kind": "pin", "id": "Title", "at": { "x": -3 } }, "cost": 2 }] },
+  { "name": "chart-below-title", "role": "gap", "spec": { "kind": "below", "item": "Chart", "anchor": "Title", "gap": 1.4 }, "minGap": 0.2 }
+ ],
+ "repairs": {
+  "widen": [{ "name": "full-bleed", "safe": { "x": -7, "y": -4, "width": 14, "height": 8 } }],
+  "wrap": [{ "id": "Title", "name": "wrapped", "rect": { "x": -3, "y": 2, "width": 3, "height": 2 }, "policy": "reflow" }],
+  "drop": ["Note"]
+ }
+}

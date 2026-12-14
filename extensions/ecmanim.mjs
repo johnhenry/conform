@@ -4,3 +4,7 @@ export {createScene,applyPlan,toContainerRect,fromContainerRect} from './ecmanim
 export {equalGaps,distributeCenters} from './ecmanim-rules.mjs';
 export {placeAround,checkPlacements,createPlacementSolver} from './ecmanim-placement.mjs';
 export {createLabelPlacer,createLabelSolver,createTopLeftSolver} from './ecmanim-labels.mjs';
+export {createComposition} from './ecmanim-repairs.mjs';
+export {createVariantSelector,createVariantScene,readMetrics} from './ecmanim-variants.mjs';
+export {createBinding} from './ecmanim-binding.mjs';
+export {createTrack,createTimeline,easings} from './ecmanim-timeline.mjs';
