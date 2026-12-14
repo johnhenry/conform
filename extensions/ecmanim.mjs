@@ -2,3 +2,4 @@
 // Structural only: nothing here imports ecmanim, and the core never imports this file.
 export {createScene,applyPlan,toContainerRect,fromContainerRect} from './ecmanim-scene.mjs';
 export {equalGaps,distributeCenters} from './ecmanim-rules.mjs';
+export {placeAround,checkPlacements,createPlacementSolver} from './ecmanim-placement.mjs';

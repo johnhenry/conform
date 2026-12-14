@@ -108,9 +108,9 @@ export const createScene=(options={})=>{
  const idPath=path=>typeof path==='string'?path.replace(/\bo\d+\b/g,n=>ids.get(n)??n):path;
  const mapConflict=c=>c&&{...c,edits:c.edits.map(e=>({...e,path:idPath(e.path)}))};
  const nameOf=id=>{if(!names.has(id))raise(stored.has(id)?'invalid-input':'unknown-id',stored.has(id)?`${id} is fixed; it has no solvable reference. Use scene.fixed(id)`:`Unknown id ${id}`,{ids:[id]});return names.get(id);};
- const wrap=(answer,extra)=>{
+ const wrap=(answer,extra,explain=true)=>{
   if(!answer.ok){
-   const conflict=answer.conflict?mapConflict(answer.conflict):answer.reason==='infeasible'?mapConflict(layout.explainConflict()):undefined;
+   const conflict=answer.conflict?mapConflict(answer.conflict):explain&&answer.reason==='infeasible'?mapConflict(layout.explainConflict()):undefined;
    const {values,draft,edits,...rest}=answer;
    return {...rest,outcome:'rejected',rects:rectsOf(values),...(conflict?{conflict}:{}),...extra};
   }
@@ -156,11 +156,11 @@ export const createScene=(options={})=>{
    const adjusted=Object.keys(requested).some(k=>!near(requested[k],accepted[k]));
    return {...wrapped,outcome:adjusted?'adjusted':answer.outcome,requested,accepted};
   }),
-  /** Require edges or centers at scene coordinates. Keys: x/left, right, centerX, y/bottom, top, centerY. */
-  pin:(id,at,{name}={})=>guard(()=>{
+  /** Rules (not applied) requiring edges or centers at scene coordinates. Keys: x/left, right, centerX, y/bottom, top, centerY. */
+  pinRules:(id,at,{name}={})=>{
    const ref=scene.ref(id);
    if(!at||typeof at!=='object'||!Object.keys(at).length)raise('invalid-input','pin needs at least one of x, y, left, right, centerX, bottom, top, centerY');
-   const rules=[],used=new Set(),label=name??`pin:${id}`;
+   const rules=[],used=new Set(),label=(name??`pin:${id}`).slice(0,128);
    const table={x:['left',v=>v-origin.x],left:['left',v=>v-origin.x],right:['right',v=>v-origin.x],centerX:['centerX',v=>v-origin.x],
     y:['bottom',v=>origin.y+origin.height-v],bottom:['bottom',v=>origin.y+origin.height-v],top:['top',v=>origin.y+origin.height-v],centerY:['centerY',v=>origin.y+origin.height-v]};
    for(const [key,value] of Object.entries(at)){
@@ -169,8 +169,10 @@ export const createScene=(options={})=>{
     if(used.has(edge))raise('invalid-input',`pin names ${edge} twice`,{key});
     used.add(edge);rules.push(equal(ref[edge],convert(value),{name:label}));
    }
-   return wrap(current.add(rules));
-  }),
+   return rules;
+  },
+  /** Require edges or centers at scene coordinates and keep the result. Release it with `remove(handle)`. */
+  pin:(id,at,options)=>guard(()=>wrap(current.add(scene.pinRules(id,at,options)))),
   /** Rules (not applied) keeping an item inside a Y-up region. */
   contain:(id,region,options)=>{
    const ref=scene.ref(id),r=toL(region);
@@ -224,8 +226,8 @@ export const createScene=(options={})=>{
    if(x.axis===y.axis&&x.axis!=='point')return {ok:true,rules:equal(x.expression,y.expression.plus(x.axis==='x'?dx:dy),{name:label,...pref}),sampled:false};
    return failure('invalid-input','attach needs two points or two anchors on the same axis',{anchors:[a,b]});
   },
-  transaction:(fn,options)=>guard(()=>{const answer=layout.transaction(m=>{const before=current;current=m;try{return fn(scene);}finally{current=before;}},{diagnose:true,...options});return wrap(answer);}),
-  simulate:(fn,options)=>guard(()=>{const answer=layout.simulate(m=>{const before=current;current=m;try{return fn(scene);}finally{current=before;}},{diagnose:true,...options});return wrap(answer);}),
+  transaction:(fn,options)=>guard(()=>{const answer=layout.transaction(m=>{const before=current;current=m;try{return fn(scene);}finally{current=before;}},{diagnose:true,...options});return wrap(answer,undefined,options?.diagnose!==false);}),
+  simulate:(fn,options)=>guard(()=>{const answer=layout.simulate(m=>{const before=current;current=m;try{return fn(scene);}finally{current=before;}},{diagnose:true,...options});return wrap(answer,undefined,options?.diagnose!==false);}),
   explainConflict:()=>mapConflict(layout.explainConflict()),
   undo:()=>wrap(layout.undo()),redo:()=>wrap(layout.redo()),
   /** Add a measurement. All-or-nothing: a failure leaves the scene as it was. */
