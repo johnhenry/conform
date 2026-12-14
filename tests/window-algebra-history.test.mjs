@@ -167,7 +167,7 @@ test('a state saved by Window Algebra 0.2.0 (links as carrier rules) is read, an
 
 test('links documents are versioned plain data: stale and future versions and malformed documents are refused',()=>{
  const doc=desk({link:true}).connection.export();
- assert.equal(doc.version,LINK_VERSION);assert.equal(doc.kind,'constrain/window-algebra/links');
+ assert.equal(doc.version,2,'a document with no span stays readable by the previous release');assert.equal(LINK_VERSION,3);assert.equal(doc.kind,'constrain/window-algebra/links');
  assert.equal(checkLinkDocument(doc).ok,true);
  assert.deepEqual([checkLinkDocument({...doc,version:0}).reason,checkLinkDocument({...doc,version:7}).reason,checkLinkDocument({...doc,version:'1'}).reason,checkLinkDocument({}).reason,checkLinkDocument(null).reason],['unsupported-version','future-version','malformed','malformed','malformed']);
  assert.equal(checkLinkDocument({...doc,links:[doc.links[0],doc.links[0]]}).reason,'malformed');

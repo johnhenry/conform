@@ -1306,11 +1306,123 @@ export const referenceGroups = [
         "example": "createWindowManager({ policies, onRejected: (event, command) => toast(describeRejection(event, command).message) });"
       },
       {
+        "name": "snapCandidates",
+        "signature": "snapCandidates(window, others, { threshold?, gap?, size?, axes?, links? })",
+        "description": "List the links a dropped window could become, nearest first: edge alignment when the windows are flush, a fixed gap otherwise, with the other axis aligned at start, center or end. Pure and deterministic: the same drop always gives the same list, whatever the input order.",
+        "arguments": "window is { id, rect } and others a list of { id, rect } in placement coordinates. threshold (default 24) bounds both the facing distance and the cross-axis misalignment. gap is 'measured' (the dropped distance, rounded) or a number to snap to. size is the equal sizes the link keeps. links are existing link records: a pair already linked is reported under skipped, never offered again.",
+        "returns": "Returns { candidates, skipped }. Each candidate has key, target, axis, side, kind (edge or gap), gap, align, distance, cross, score, rect (where the window lands) and link (the options for connection.add). Throws TypeError for malformed input.",
+        "example": "const { candidates } = snapCandidates({ id: 'mars', rect: dropped }, [{ id: 'earth', rect: earth }], { threshold: 24 });\nconst best = candidates[0]; // same drop, same answer"
+      },
+      {
+        "name": "createSnap",
+        "signature": "createSnap(wm, connection, { threshold?, modifier?, gap?, size?, axes?, name?, onResult?, onRejected? })",
+        "description": "Turn a deliberate, modified release into a persistent link. While the modifier is held (or armed, or held by a call) each drag update previews the link the drop would make, and the release commits the drop and the link as one undo step. Ordinary snapping is untouched without the modifier; a cancelled gesture, or one started with the links bypassed, leaves no link. The link is checked against the state the drop left (a dry run) and made as one step with it, or not at all: when a host requirement refuses the placement, or the group would not hold, the drop stands as it was, no link is made and the refusal is reported.",
+        "arguments": "wm is a Window Algebra manager and connection the one from floatingWindows(...).connect(wm). modifier (default Shift) is the key attach() listens for. attach(target) tracks it; arm() is the touch alternative (the next release only); link(id, { target, key, index, dryRun }) and unlink(id, { target }) are the keyboard alternatives. select(1), select({ index }) or select({ key }) chooses another candidate while previewing. edit(id, options) is wm.beginEdit labelled with the snap's name while the snap is active. onResult and onRejected (options or subscriptions, each returning a release) and lastResult say what a release came to.",
+        "returns": "Returns a controller: { active, armed, state, lastResult, arm, disarm, hold, attach, propose, select, edit, link, unlink, subscribe, onResult, onRejected, cancel, dispose }. state.preview says whether the windows can take the candidate, where each would go, or why not. unlink, disabling a link, bypass.next and removal are different operations, and each is undoable.",
+        "example": "const snap = createSnap(wm, connection);\nsnap.attach(document);          // hold Shift while releasing\nsnap.link('mars', { target: 'earth' }); // or from the keyboard: one undo step"
+      },
+      {
+        "name": "linkRules",
+        "signature": "linkRules(link)",
+        "description": "Name the rules a link stands for: a gap rule per neighbouring pair, equal sizes, the alignment and an optional span, each with the windows it relates, the fields of each it can set and a sentence.",
+        "arguments": "link is a link record (id, members, axis, gap, size, align, span?).",
+        "returns": "Returns a list of { id, kind, link, windows, fields, text }. Pure.",
+        "example": "linkRules({ id: 'row', members: ['a', 'b'], axis: 'x', gap: 10, size: 'width', align: 'start' }).map(rule => rule.text);"
+      },
+      {
+        "name": "traceField",
+        "signature": "traceField(stateOrLinks, window, field)",
+        "description": "Trace a field of a window back to the rules that can set it: where a value came from. Only enabled links explain anything.",
+        "arguments": "stateOrLinks is a manager state or a list of link records. window is an id and field x, y, width or height.",
+        "returns": "Returns the matching link rules (empty when no link touches that field).",
+        "example": "traceField(wm.getState(), 'mars', 'x').map(rule => rule.text);"
+      },
+      {
+        "name": "affectedBy",
+        "signature": "affectedBy(rule)",
+        "description": "List every window a rule involves: the ones to highlight when someone asks what a rule affects.",
+        "arguments": "rule is one entry of linkRules.",
+        "returns": "Returns a list of window ids without repeats.",
+        "example": "affectedBy(rules[0]); // ['earth', 'mars']"
+      },
+      {
+        "name": "explainEdit",
+        "signature": "explainEdit({ command, result, state?, settled? })",
+        "description": "Say which fields an edit requested, adjusted or moved indirectly, and what stands behind each: the rules that changed it in this command (not every rule that merely can set it), the other rules that could set it, the native limits at work (the value sits on the limit or was rounded to an increment) and the window's other limits. Uses the result's own edits, so it works for a committed result and for a preview.",
+        "arguments": "command is the command that was dispatched and result the manager's result for it (or a preview). state defaults to result.state and supplies the links and limits. result.policies (Window Algebra 0.3) says whether the links ran and which windows they moved; settled (the policy context's ctx.settled) names who moved a value away from what was asked.",
+        "returns": "Returns { ok, window, fields, requested, adjusted, indirect, rules }. A field (window, field, requested, accepted, status, because, couldSet, limits, otherLimits) is requested (accepted as asked), adjusted (not what was asked, or a field that was not named) or indirect (another window a rule moved). Throws TypeError without a result.",
+        "example": "const result = wm.dispatch(command);\nconst why = explainEdit({ command, result });\nwhy.fields.filter(field => field.status === 'indirect');"
+      },
+      {
+        "name": "recoveryFor",
+        "signature": "recoveryFor(refusal)",
+        "description": "Offer the ways out of a refusal the links caused: cancel, undo, ignore the links for the next gesture, and for each link involved close its gap, turn it off or remove it.",
+        "arguments": "refusal is a link failure (detail.links, detail.blockedBy) or a describeRejection result. Anything else yields only cancel and undo.",
+        "returns": "Returns frozen actions { id, action, label, link?, patch? }.",
+        "example": "const actions = recoveryFor(result);\nshowButtons(actions.map(action => action.label));"
+      },
+      {
+        "name": "applyRecovery",
+        "signature": "applyRecovery({ wm, connection }, action)",
+        "description": "Run one recovery action. Undo, turn off, remove and close the gap are each one undo step; cancel and bypass change nothing.",
+        "arguments": "action is one of recoveryFor's actions.",
+        "returns": "Returns the shared result: ok, or a refusal (invalid-input for an unknown action, nothing-to-undo).",
+        "example": "applyRecovery({ wm, connection }, actions.find(action => action.action === 'disable-link'));"
+      },
+      {
+        "name": "describeLinks",
+        "signature": "describeLinks(wm, connection)",
+        "description": "Describe what to draw for every link: the rectangles, the distances between neighbours (the actual one next to the expected one), the alignment guide, each link's rules and the outline of every group of linked windows.",
+        "arguments": "wm is the manager, connection supplies each link's live status. Coordinates are placement (logical) coordinates.",
+        "returns": "Returns { links, groups, direction }. Pure: it reads the state and changes nothing.",
+        "example": "const scene = describeLinks(wm, connection);\nscene.links[0].distances[0].label; // '24 px'"
+      },
+      {
+        "name": "linkAnnotations",
+        "signature": "linkAnnotations(scene, { selected? })",
+        "description": "Turn a scene into Window Algebra overlay annotations with stable ids: group outlines and distances for every active link, plus the alignment guide of the selected one. A disabled link draws only its outline, labelled off.",
+        "arguments": "scene comes from describeLinks.",
+        "returns": "Returns a list of plain annotations ({ id, kind, logical: true, ... }).",
+        "example": "for (const mark of linkAnnotations(describeLinks(wm, connection), { selected: 'planets' })) overlay.show(mark);"
+      },
+      {
+        "name": "createLinkOverlay",
+        "signature": "createLinkOverlay(overlay, { wm, connection, snap?, gapHandle? })",
+        "description": "Draw links on Window Algebra's overlay: outlines, distances, guides, the candidate of a persistent snap before release, invalid proposals hatched with the reason as text, and a keyboard-operable gap handle on the selected link. It follows the manager and never touches history; the marks are decoration with no pointer events.",
+        "arguments": "overlay is createOverlay({ root, wm }). snap (from createSnap) adds the preview of a modified release. select(id) picks a link; trace(ruleId) or trace({ window, field }) outlines the windows a rule affects; propose(dryRunResult) draws a proposal; cancel and dispose remove everything.",
+        "returns": "Returns { select, trace, untrace, propose, cancel, refresh, clear, dispose }. dispose is idempotent and removes every mark.",
+        "example": "const view = createLinkOverlay(createOverlay({ root, wm }), { wm, connection, snap });\nview.select('planets');\nview.trace({ window: 'mars', field: 'x' });"
+      },
+      {
+        "name": "checkPredicate",
+        "signature": "checkPredicate(predicate)",
+        "description": "Validate a serializable predicate without evaluating it.",
+        "arguments": "A predicate is all, any, not, or a test: { field, op, value } on a window, { input, op, value } on an external input, { window, field, op, value } on another window. ops are equals, notEquals, in, startsWith, endsWith, includes, gt, gte, lt, lte and exists; thresholds may add hysteresis.",
+        "returns": "Returns { ok: true } or an invalid-input refusal whose detail.path points at the fault.",
+        "example": "checkPredicate({ any: [{ field: 'title', op: 'startsWith', value: 'Terminal' }] }).ok;"
+      },
+      {
+        "name": "evaluatePredicate",
+        "signature": "evaluatePredicate(predicate, { window?, state?, inputs?, memory? })",
+        "description": "Evaluate a predicate. A test on a missing value is false (notEquals excepted) and the missing names are reported. A threshold with hysteresis enters at its value and leaves only past the band; memory carries that between calls.",
+        "arguments": "Throws TypeError (reason invalid-input) for a malformed predicate. The same scope always gives the same answer.",
+        "returns": "Returns { value, missing }.",
+        "example": "evaluatePredicate({ input: 'stageWidth', op: 'gte', value: 900, hysteresis: 40 }, { inputs: { stageWidth: 880 }, memory });"
+      },
+      {
+        "name": "createGroups",
+        "signature": "createGroups(wm, connection, { schedule?, inputs? })",
+        "description": "Keep the links of automatic groups in step with the windows, and switch them with external conditions. A group says who belongs (a serializable predicate or a list), how they are bucketed (workspace, parent), ordered and linked; when says when it acts and otherwise gives the layout for when it does not (a breakpoint: beside at 900 px and wider, below otherwise). It reconciles only the links it owns, one atomic edit per group, riding with the step that caused it, and never loops on its own output.",
+        "arguments": "define(definition), undefine(id, { links }), suspend, resume, exclude, include, dismiss, setInputs(patch), reconcile, flush, retry, status, export, import, subscribe, dispose. define, import, resume, exclude and reconcile return the real result: ok: false with reason, category, group and failures when a group could not be applied. Only a group that will really hold a link claims its windows (an inactive group without otherwise, a singleton bucket and a dismissed one claim nothing). A condition that reads a window's placement the group itself places is refused at define and import (self-referential-condition). A reconcile waits for an open gesture to end. More than six windows in a bucket keep the first six (overflow truncate) or none (skip) and name who was left out. A refused change leaves the group as it was; status says which member and rule blocked it. release is keep (the windows stay where the link put them) or restore (they go back to where they were before it acted). A function for match or when works but is not portable: export lists it under nonportable.",
+        "returns": "Returns a controller. Status: active, inactive, suspended or failed, the condition with its missing inputs, and each bucket's members, left-out windows and state (linked, singleton, empty, limited, blocked, idle or dismissed).",
+        "example": "const groups = createGroups(wm, connection);\ngroups.define({ id: 'terminals', match: { field: 'title', op: 'startsWith', value: 'Terminal' },\n  link: { axis: 'x', gap: 8, size: 'width' }, otherwise: { axis: 'y', gap: 8, size: 'width' },\n  when: { input: 'stageWidth', op: 'gte', value: 900, hysteresis: 40 } });\ngroups.setInputs({ stageWidth: window.innerWidth });"
+      },
+      {
         "name": "LINK_VERSION",
         "signature": "LINK_VERSION",
-        "description": "The version of the link data this release writes: the slot's schema version, and a links document's.",
+        "description": "The version of the link data this release writes: the slot's schema version (3 added span). A links document is written as version 2 when no link spans, so the previous release can read it.",
         "arguments": "A constant. Data from a newer version is refused as future-version; older data is migrated by the registration.",
-        "returns": "Returns the number 2.",
+        "returns": "Returns the number 3.",
         "example": "if (document.version > LINK_VERSION) console.warn('saved by a newer release');"
       },
       {

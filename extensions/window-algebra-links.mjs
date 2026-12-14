@@ -6,7 +6,10 @@
 // touches them. The manager validates and migrates them through `registration`. A state saved by Window Algebra 0.2.0 kept
 // each link as an inert carrier rule in `config.rules` (payload version 1): those are still read, and converted on first write.
 // Nothing here imports Window Algebra; it reads the plain state objects.
-export const LINK_VERSION=2;
+/** The version of the link payload in the slot. 3 added `span`; a version 2 payload reads unchanged (no link had a span). */
+export const LINK_VERSION=3;
+/** The version of a links document that holds no `span`: a reader of the previous release can still read it. */
+export const BASE_DOCUMENT_VERSION=2;
 /** The extension-data namespace the links are kept under. */
 export const NAMESPACE='@johnhenry/constrain/window-algebra';
 /** The version of the legacy carrier payload (Window Algebra 0.2.0 states). */
@@ -23,23 +26,32 @@ export const MAX_ID_LENGTH=96;
 export const MIN_SIZE=1e-3;
 const AXES=['x','y'],ORDERS=['logical','physical'],SIZES=['width','height','both','none'],ALIGNS=['start','center','end'];
 const KEYS=['v','members','axis','order','gap','size','align'];
-const CATEGORY={'invalid-input':'invalid','malformed':'invalid','unsupported-version':'invalid','future-version':'invalid',
- 'unknown-target':'missing','foreign-reference':'missing','unknown-link':'missing',
- 'duplicate-link':'conflict','infeasible':'conflict','limit-exceeded':'conflict','disposed':'conflict','stage-unavailable':'conflict',
+const CATEGORY={'invalid-input':'invalid','self-referential-condition':'invalid','malformed':'invalid','unsupported-version':'invalid','future-version':'invalid',
+ 'unknown-target':'missing','foreign-reference':'missing','unknown-link':'missing','unknown-group':'missing','no-candidate':'missing',
+ 'duplicate-link':'conflict','nonportable':'conflict','nothing-to-undo':'conflict','infeasible':'conflict','limit-exceeded':'conflict','disposed':'conflict','stage-unavailable':'conflict',
  'restore-failed':'failed','solver-threw':'failed'};
 export const categoryOf=reason=>CATEGORY[reason]??'failed';
 /** A rejected result in the shared contract: `ok`, `outcome`, `reason`, `category`, optional `detail` and `message`. */
 export const failure=(reason,message,detail,extra)=>({ok:false,outcome:'rejected',reason,category:categoryOf(reason),message,...(detail===undefined?{}:{detail}),...extra});
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+/** Turn a rejected manager result into the adapter's contract. What else the manager said (and that it was the manager) is under `detail`; the manager's category is kept. */
+export const fromManager=(result,fallback)=>{
+ const failed=result.failed;
+ const reason=failed?.reason??result.reason??fallback;
+ const detail=result.detail??failed?.detail;
+ return {ok:false,outcome:'rejected',reason,category:result.category??failed?.category??categoryOf(reason),message:`The manager refused: ${reason}`,detail:{...(detail===undefined?{}:isObject(detail)?detail:{value:detail}),source:'window-algebra'}};
+};
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 const validId=id=>typeof id==='string'&&id.length>0&&id.length<=MAX_ID_LENGTH&&!(id in Object.prototype)&&![...id].some(ch=>ch.charCodeAt(0)<32);
 export const validLinkId=validId;
-const freeze=link=>Object.freeze({...link,members:Object.freeze([...link.members])});
+const freeze=link=>Object.freeze({...link,members:Object.freeze([...link.members]),...(link.span?{span:Object.freeze([...link.span])}:{})});
+/** Every window a link involves: its members, then the windows its last member spans (they act in the same solve). */
+export const involved=link=>link.span?.length?[...link.members,...link.span.filter(id=>!link.members.includes(id))]:link.members;
 /** Validate plain link data (window IDs, not references). Unknown keys are rejected, never dropped. */
 export const checkLink=(raw,{enabled=true}={})=>{
  const bad=(message,detail)=>failure('invalid-input',message,detail);
  if(!isObject(raw))return bad('A link is an object');
- for(const key of Object.keys(raw))if(!['id','members','axis','order','gap','size','align','enabled'].includes(key))return bad(`Unknown link option ${JSON.stringify(key)}`,{option:key});
+ for(const key of Object.keys(raw))if(!['id','members','axis','order','gap','size','align','enabled','span'].includes(key))return bad(`Unknown link option ${JSON.stringify(key)}`,{option:key});
  if(!validId(raw.id))return bad(`A link needs a string id of 1 to ${MAX_ID_LENGTH} characters`,{option:'id'});
  const {members}=raw;
  if(!Array.isArray(members)||members.length<MIN_MEMBERS||members.length>MAX_MEMBERS)return bad(`A link joins ${MIN_MEMBERS} to ${MAX_MEMBERS} windows`,{option:'members'});
@@ -51,9 +63,17 @@ export const checkLink=(raw,{enabled=true}={})=>{
  if(!finite(gap)||gap<0)return bad('gap is a finite number of at least 0 (never a CSS length)',{option:'gap'});
  if(!SIZES.includes(size))return bad('size is "width", "height", "both" or "none"',{option:'size'});
  if(!ALIGNS.includes(align))return bad('align is "start", "center" or "end"',{option:'align'});
+ let span;
+ if(raw.span!==undefined){
+  if(!Array.isArray(raw.span)||raw.span.length<1||raw.span.length>MAX_MEMBERS||!raw.span.every(validId))return bad('span is a list of window IDs',{option:'span'});
+  if(new Set(raw.span).size!==raw.span.length)return bad('span names a window once',{option:'span'});
+  if(raw.span.includes(members.at(-1)))return bad('The last member cannot span itself',{option:'span'});
+  if(new Set([...members,...raw.span]).size>MAX_MEMBERS)return bad(`A link involves at most ${MAX_MEMBERS} windows`,{option:'span'});
+  span=raw.span;
+ }
  const flag=raw.enabled===undefined?enabled:raw.enabled;
  if(typeof flag!=='boolean')return bad('enabled is a boolean',{option:'enabled'});
- return {ok:true,link:freeze({id:raw.id,members,axis,order,gap,size,align,enabled:flag})};
+ return {ok:true,link:freeze({id:raw.id,members,axis,order,gap,size,align,enabled:flag,...(span?{span}:{})})};
 };
 const payload=link=>JSON.stringify({v:CARRIER_VERSION,members:link.members,axis:link.axis,order:link.order,gap:link.gap,size:link.size,align:link.align});
 /** The rule that carries a link in `config.rules`. It acts on nothing: its `match` is no window's `app`, and it sets nothing. */
@@ -77,7 +97,7 @@ export const decode=rule=>{
 };
 const cache=new WeakMap();
 /** The link record kept in the slot (a plain object of JSON values). */
-export const plain=link=>({id:link.id,members:[...link.members],axis:link.axis,order:link.order,gap:link.gap,size:link.size,align:link.align,enabled:link.enabled});
+export const plain=link=>({id:link.id,members:[...link.members],axis:link.axis,order:link.order,gap:link.gap,size:link.size,align:link.align,enabled:link.enabled,...(link.span?.length?{span:[...link.span]}:{})});
 const SLOT_KEYS=['links'];
 /** Read the slot's payload: the links, and a problem for each entry that is not one. `null` when `value` is not a payload at all. */
 export const decodeValue=value=>{
@@ -146,8 +166,8 @@ export const registration=Object.freeze({
   }
   return verdict;
  },
- // Data from before the first release of the slot form: links without an `enabled` flag are on.
- migrate:(from,value)=>from>=LINK_VERSION||!isObject(value)||!Array.isArray(value.links)?value:{links:value.links.map(link=>isObject(link)?{enabled:true,...link}:link)},
+ // Data from before the first release of the slot form: links without an `enabled` flag are on. Version 2 to 3 changes nothing (3 only adds `span`).
+ migrate:(from,value)=>from>=2||!isObject(value)||!Array.isArray(value.links)?value:{links:value.links.map(link=>isObject(link)?{enabled:true,...link}:link)},
 });
 const tiledBase=(state,win)=>win.workspace!==null&&win.sticky!==true&&state.workspaces?.[win.workspace]?.layout?.type!=='floating'&&win.role==='window'&&win.mode==='tiled'&&win.status!=='maximized';
 /** Why a window cannot take part in a link right now, or `null`. Linking is suspended, never an error, for these. */
@@ -168,10 +188,11 @@ export const ineligibleReason=(state,id)=>{
 /** The reasons a link is suspended: one per ineligible window, and one when the members are on different workspaces. Empty when it can act. */
 export const suspensions=(state,link)=>{
  const out=[];
- for(const id of link.members){const reason=ineligibleReason(state,id);if(reason)out.push({window:id,reason});}
+ const all=involved(link);
+ for(const id of all){const reason=ineligibleReason(state,id);if(reason)out.push({window:id,reason});}
  if(!out.length){
   const first=state.windows[link.members[0]].workspace;
-  for(const id of link.members)if(state.windows[id].workspace!==first)out.push({window:id,reason:'different-workspaces'});
+  for(const id of all)if(state.windows[id].workspace!==first)out.push({window:id,reason:'different-workspaces'});
  }
  return out;
 };
@@ -182,15 +203,15 @@ export const componentOf=(links,id)=>{
  const members=[id],chosen=new Set();
  for(let grew=true;grew;){
   grew=false;
-  for(const link of links)if(!chosen.has(link)&&link.members.some(m=>members.includes(m))){
+  for(const link of links)if(!chosen.has(link)&&involved(link).some(m=>members.includes(m))){
    chosen.add(link);grew=true;
-   for(const m of link.members)if(!members.includes(m))members.push(m);
+   for(const m of involved(link))if(!members.includes(m))members.push(m);
   }
  }
  if(!chosen.size)return null;
  const ordered=links.filter(link=>chosen.has(link));
  const seen=[];
- for(const link of ordered)for(const m of link.members)if(!seen.includes(m))seen.push(m);
+ for(const link of ordered)for(const m of involved(link))if(!seen.includes(m))seen.push(m);
  return {links:ordered,members:seen};
 };
 /** The link IDs a command's `bypass` skips: `'all'` when it names the preference (`constrain/links`), else the set named as `link:<id>`.

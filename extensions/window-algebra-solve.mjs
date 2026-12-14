@@ -50,6 +50,7 @@ const describe=(table,name)=>{
   case 'gap':return {kind:'link-gap',link:table.links[index].id,between:table.links[index].members.slice(Number(b),Number(b)+2)};
   case 'size':return {kind:'link-size',link:table.links[index].id,match:table.links[index].size};
   case 'align':return {kind:'link-align',link:table.links[index].id,align:table.links[index].align};
+  case 'span':return {kind:'link-span',link:table.links[index].id,window:table.links[index].members.at(-1),across:table.links[index].span};
   case 'limit':return {kind:'native-limit',window:table.ids[index],limit:b,value:table.limit(index,b)};
   case 'aspect':return {kind:'native-limit',window:table.ids[index],limit:'aspectRatio',value:table.limit(index,'aspectRatio')};
   case 'step':return {kind:'native-limit',window:table.ids[index],limit:b==='w'?'widthIncrement':'heightIncrement'};
@@ -60,6 +61,7 @@ const describe=(table,name)=>{
 const SENTENCE={
  'link-gap':b=>`the ${b.link} link keeps ${b.between[0]} and ${b.between[1]} a fixed gap apart`,
  'link-size':b=>`the ${b.link} link keeps equal ${b.match==='both'?'sizes':b.match+'s'}`,
+ 'link-span':b=>`the ${b.link} link stretches ${b.window} across ${b.across.join(' and ')}`,
  'link-align':b=>`the ${b.link} link aligns ${b.align==='start'?'their start edges':b.align==='end'?'their end edges':'their centers'}`,
  'native-limit':b=>`${b.window} has a ${b.limit} limit${b.value===undefined?'':` of ${b.value}`}`,
  'pinned':b=>`${b.window} was asked to keep ${b.fields.join(' and ')}`,
@@ -83,6 +85,11 @@ const rules=(component,refs,ids,limits,pins,extra)=>{
   if(link.size==='height'||link.size==='both')list.push(equalHeight(items,{name:`size|${li}|h`}));
   const edge=link.axis==='x'?{start:alignTop,center:alignCenterY,end:alignBottom}[link.align]:{start:alignLeft,center:alignCenterX,end:alignRight}[link.align];
   list.push(edge(items,{name:`align|${li}`}));
+  if(link.span?.length){
+   const last=at(link.members.at(-1)),first=at(link.span[0]),end=at(link.span.at(-1));
+   const [lo,hi]=link.axis==='x'?[alignTop,alignBottom]:[alignLeft,alignRight];
+   list.push(lo([last,first],{name:`span|${li}`}),hi([last,end],{name:`span|${li}`}));
+  }
  });
  ids.forEach((id,index)=>{
   const ref=refs[index],lim=limits[index];
@@ -120,6 +127,11 @@ const rawRules=(component,names,ids,limits,pins,extra)=>{
   if(link.size==='height'||link.size==='both')put('share',items.map(i=>term(names,i,'height')),`size|${li}|h`);
   const edge=link.axis==='x'?{start:'top',center:'centerY',end:'bottom'}[link.align]:{start:'left',center:'centerX',end:'right'}[link.align];
   put('share',items.map(i=>term(names,i,edge)),`align|${li}`);
+  if(link.span?.length){
+   const last=at(link.members.at(-1)),first=at(link.span[0]),end=at(link.span.at(-1));
+   const [lo,hi]=link.axis==='x'?['top','bottom']:['left','right'];
+   put('share',[term(names,last,lo),term(names,first,lo)],`span|${li}`);put('share',[term(names,last,hi),term(names,end,hi)],`span|${li}`);
+  }
  });
  ids.forEach((id,index)=>{
   const lim=limits[index];
@@ -244,7 +256,7 @@ const refuse=(out,component,frame,ids,region)=>{
 let solves=0;
 const memo=new Map();
 const LIMIT=96;
-const keyOf=(component,state,region,request)=>JSON.stringify([component.links.map(l=>[l.id,l.members,l.axis,l.order,l.gap,l.size,l.align]),component.direction,region,component.members.map(id=>{const w=state.windows[id];return [id,w.placement.x,w.placement.y,w.placement.width,w.placement.height,w.constraints??null];}),request.edit??null,request.pin??null,request.start??null,request.slow===true]);
+const keyOf=(component,state,region,request)=>JSON.stringify([component.links.map(l=>[l.id,l.members,l.axis,l.order,l.gap,l.size,l.align,l.span]),component.direction,region,component.members.map(id=>{const w=state.windows[id];return [id,w.placement.x,w.placement.y,w.placement.width,w.placement.height,w.constraints??null];}),request.edit??null,request.pin??null,request.start??null,request.slow===true]);
 /** Solve one component. `request` is `{ edit?: { id, patch, preserve }, pin?: { [id]: partialRect }, start?: { [id]: rect } }`.
  * Returns `{ ok: true, rects }` (every member's accepted rectangle) or `{ ok: false, failure, blockedBy }`. Memoized: a pointer move asks the same question many times. */
 export const solve=(component,state,region,request={})=>{

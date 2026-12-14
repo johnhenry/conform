@@ -1,0 +1,47 @@
+name: Compatibility
+# Constrain and Window Algebra do not import each other, so drift between them only shows up when real builds of both are installed
+# together. This is opt-in: run it by hand with the Window Algebra ref to test, or set the repository variable COMPAT_MATRIX to
+# 'true' for a weekly run and runs on pushes that touch the adapter. It needs no token (both repositories are public) and is not
+# part of Verify. How to run it locally: docs/compatibility.md.
+on:
+  workflow_dispatch:
+    inputs:
+      window-algebra:
+        description: 'Window Algebra builds to test (comma separated): published, a version, none, or a git ref'
+        default: 'published,main,none'
+      composition:
+        description: 'Also run the composition matrix'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 6 * * 1'
+  push:
+    paths:
+      - 'extensions/window-algebra*'
+      - 'tooling/compat*'
+      - '.github/workflows/compat.yml'
+permissions:
+  contents: read
+jobs:
+  matrix:
+    if: github.event_name == 'workflow_dispatch' || vars.COMPAT_MATRIX == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm ci --ignore-scripts
+      # Inputs reach the shell as environment variables, never spliced into the script text.
+      - name: Matrix
+        env:
+          WINDOW_ALGEBRA_BUILDS: ${{ github.event.inputs.window-algebra || 'published,main,none' }}
+        run: node tooling/compat-matrix.mjs --constrain dev,0.1.0 --window-algebra "$WINDOW_ALGEBRA_BUILDS" --json compat-report.json
+      - name: Composition matrix
+        if: github.event.inputs.composition == 'true'
+        run: node tooling/compat-matrix.mjs --composition --json compat-composition.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compat-report
+          path: compat-*.json

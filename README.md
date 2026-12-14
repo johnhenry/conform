@@ -317,7 +317,7 @@ connection.add({ id: 'planets', members: ['earth', 'mars'], gap: 24 }); // one u
 wm.resize('earth', { width: 500 });                                     // Mars becomes 500 wide
 ```
 
-Groups, one-gesture bypass, reflow when the desktop resizes, history and saved workspaces are in [the guide](docs/window-algebra.md); the [Windows page](https://johnhenry.github.io/constrain/windows.html) is the live comparison with Earth and Mars.
+Groups, one-gesture bypass, reflow when the desktop resizes, history and saved workspaces are in [the guide](docs/window-algebra.md); the [Windows page](https://johnhenry.github.io/constrain/windows.html) is the live comparison with Earth and Mars. Persistent snapping (`createSnap`), the overlay and inspector (`createLinkOverlay`, `explainEdit`), automatic groups and conditional activation (`createGroups`) are in the same guide, and the [Compare page](https://johnhenry.github.io/constrain/compare.html) puts an editor, a live preview and a console on a desktop with and without relationships. Compatibility with Window Algebra is checked by `npm run compat` ([how](docs/compatibility.md)).
 
 ## Build the demo
 
