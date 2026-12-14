@@ -8,11 +8,22 @@ const server=process.env.CONSTRAIN_TEST_PRODUCTION?await preview({configFile,pre
 const base=`http://127.0.0.1:${server.httpServer.address().port}`;
 const pages=[['/','Start'],['/workspace.html','Workspace'],['/extensions.html','Solver lab'],['/api.html','API']];
 await mkdir(new URL('../test-results/',import.meta.url),{recursive:true});
+// A page is ready when its whole module graph has run, not when the first element appears.
+// The Workspace entry module renders its cards and then awaits a worker round trip (top-level await) before it assigns
+// globalThis.workflow; Start and Solver lab assign apiDemo and solverLabs the same way. The element appears first, so a test
+// that navigated away on the element left a module worker and module script mid-load, which WebKit reports as the page error
+// "Importing a module script failed". Wait for the page's own final signal, then for the network to go quiet.
+const signals={Start:()=>Boolean(globalThis.apiDemo),'Solver lab':()=>Boolean(globalThis.solverLabs),Workspace:()=>Boolean(globalThis.workflow)};
+const ready=async(page,label)=>{
+ await page.waitForLoadState('load');
+ if(signals[label])await page.waitForFunction(signals[label]);
+ await page.waitForLoadState('networkidle');
+};
 try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  const browser=await type.launch();try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',error=>errors.push(page.url()+' '+error.message));let baseline;
   for(const [route,label]of pages){
-   await page.goto(base+route);assert.equal(await page.locator('.demo-header').count(),1);assert.match(await page.title(),/Constrain/);assert.equal(await page.locator('.demo-brand').textContent(),'constrain');assert.equal(await page.locator('.demo-footer-shell').count(),1);
+   await page.goto(base+route);await ready(page,label);assert.equal(await page.locator('.demo-header').count(),1);assert.match(await page.title(),/Constrain/);assert.equal(await page.locator('.demo-brand').textContent(),'constrain');assert.equal(await page.locator('.demo-footer-shell').count(),1);
    assert.doesNotMatch(await page.locator('body').innerText(),/\b(?:Rust|Wasm)\b|two implementations|switch engines/i);
    assert.equal(await page.locator('.demo-header [aria-current="page"]').textContent(),label);
    assert.deepEqual(await page.locator('.demo-header nav a').allTextContents(),pages.map(p=>p[1]));
@@ -71,12 +82,9 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
    }
    await page.screenshot({path:`test-results/unified-${name}-${label.replaceAll(' ','-')}-mobile.png`});await page.setViewportSize({width:1440,height:1000});
   }
-  for(const [route,label]of pages){await page.locator('.demo-header nav a').filter({hasText:label}).click();await page.waitForURL(base+route);
-   if(label==='Start')await page.waitForFunction(()=>Boolean(globalThis.apiDemo));
-   if(label==='Solver lab')await page.waitForFunction(()=>Boolean(globalThis.solverLabs));
-   if(label==='Workspace')await page.waitForSelector('#canvas [data-id]');
+  for(const [route,label]of pages){await page.locator('.demo-header nav a').filter({hasText:label}).click();await page.waitForURL(base+route);await ready(page,label);
    assert.equal(await page.locator('.demo-header [aria-current="page"]').textContent(),label);}
-  await page.goto(base+'/');
+  await page.goto(base+'/');await ready(page,'Start');
   await page.locator('#fahrenheit').fill('212');
   await page.locator('#fahrenheit').press('Tab');
   assert.equal(await page.locator('#celsius').inputValue(),'100');
@@ -121,10 +129,9 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   await page.locator('#method-expression-times a[href^="./#example-"]').click();
   await page.locator('#example-expression-times pre').waitFor({state:'visible'});
   await page.goto(base+'/api.html#colors');
-  await page.waitForURL(base+'/#colors');
+  await page.waitForURL(base+'/#colors');await ready(page,'Start');
   assert.ok(await page.locator('#color-hue').isVisible());
-  await page.waitForFunction(()=>Boolean(globalThis.apiDemo));
-  for(const legacy of ['/editor.html','/studio.html']){await page.goto(base+legacy);await page.waitForURL(base+'/workspace.html');await page.waitForSelector('#canvas [data-id]');assert.equal(await page.locator('#canvas').count(),1);}
+  for(const legacy of ['/editor.html','/studio.html']){await page.goto(base+legacy);await page.waitForURL(base+'/workspace.html');await ready(page,'Workspace');await page.waitForSelector('#canvas [data-id]');assert.equal(await page.locator('#canvas').count(),1);}
   assert.deepEqual(errors,[]);
   const native=await browser.newPage({javaScriptEnabled:false});await native.goto(base+'/api.html');assert.ok(await native.locator('[data-api-method]').count()>=40);assert.equal(await native.locator('.demo-header nav a').count(),4);await native.locator('.demo-header a[href="./"]').first().click();await native.waitForURL(base+'/');assert.equal(await native.locator('.demo-header [aria-current="page"]').textContent(),'Start');await native.close();
   console.log(`${name}: shared theme, navigation, anchors, keyboard skip, mobile and no-JS shell passed`);
