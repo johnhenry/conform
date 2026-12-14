@@ -40,7 +40,15 @@ Three structural types describe geometry. Each defaults to numbers, and `T` chan
 
 All numeric geometry must be finite numbers within the model limit. CSS lengths such as `'12px'`, `'50%'` and `'2rem'`, numeric strings, `null`, `NaN` and objects with `valueOf` are rejected: constructors throw `TypeError`, and mutations return `{ ok: false, reason: 'invalid' }` without changing the model. Resolve CSS units in your own code, with a measured layout, before passing numbers in.
 
-The names match Window Algebra's `Point`, `Size` and `Rect` ([johnhenry/window-algebra#21](https://github.com/johnhenry/window-algebra/issues/21)), so numeric rectangles can pass between the libraries. Constrain does not depend on Window Algebra and does not import it.
+### Coordinate convention
+
+`Point`, `Size` and `Rect` are structural only. They carry no units, origin, space, anchor or timestamp, and Constrain assigns none beyond this one rule for layouts: a layout's numbers are **unit-less solver coordinates** in one plane whose origin is the container's top-left corner, **x grows right and y grows down**, and a `Rect`'s `x` and `y` name its top-left corner. `top` is therefore the smaller `y`, and `bottom` the larger. Nothing is pinned to pixels. Layouts work in any unit, as long as the numbers stay finite and within the model limits.
+
+Anything else is the caller's job to convert before and after solving, and to state separately: a scene that is centered and Y-up, a stage that is right-to-left, a world, camera or viewport space, an anchor other than top-left, and the time a measurement was taken. An adapter normalizes its source rectangles to this convention, solves, and maps the accepted rectangles back; the structural types alone do not make positions from different conventions interchangeable.
+
+Measurements and references are separate things. A measurement is an immutable numeric `Rect` (what you pass to `createLayout`, `addObject` or `edit`, and what `layout.values` returns as a detached copy). A reference is a read-only `Rect<Expression>` that is only meaningful to the layout that issued it. Pin a measured size with a required rule, such as `equal(ref.width, measured.width)`; do not treat a reference as data.
+
+The names match Window Algebra's `Point`, `Size` and `Rect` ([johnhenry/window-algebra#21](https://github.com/johnhenry/window-algebra/issues/21)), so numeric rectangles can pass between the libraries. Deliberate differences: Window Algebra also exports `Insets<T>` and logical (inline/block) edges for right-to-left stages and has stage, output, viewport and world spaces, while Constrain exposes only physical edges and one numeric `inset`, because a layout is solved in a single left-origin plane and the caller converts spaces. Window Algebra's `center(rect)` returns a point; Constrain's `centerX` and `centerY` are separate expressions so they can be used in rules. Constrain does not depend on Window Algebra and does not import it.
 
 ## Equality versus allocation
 
