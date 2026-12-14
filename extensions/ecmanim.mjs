@@ -8,3 +8,5 @@ export {createComposition} from './ecmanim-repairs.mjs';
 export {createVariantSelector,createVariantScene,readMetrics} from './ecmanim-variants.mjs';
 export {createBinding} from './ecmanim-binding.mjs';
 export {createTrack,createTimeline,easings} from './ecmanim-timeline.mjs';
+export {planLabelMotion,measureMotion,checkClearance,motionPaths} from './ecmanim-motion.mjs';
+export {bakePlacements,checkBake,migrateBake,createBakedTrack,mergeBakes,editBake,unbake,rebake,compareBake,createBakeStore,bakeBinding,restoreBinding} from './ecmanim-bake.mjs';
