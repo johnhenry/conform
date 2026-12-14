@@ -1,7 +1,8 @@
 // Window Algebra alone, and with Constrain's persistent relationships: the same windows, controls and content in both modes.
 import {createWindowManager,BASE_CSS} from '@johnhenry/window-algebra';
 import {createDomRenderer,attachInput,createSurfaceRegistry,createFrameScheduler,createOverlay} from '@johnhenry/window-algebra/browser';
-import {floatingWindows,describeRejection,createSnap,createLinkOverlay,createGroups,readLinks} from '../extensions/window-algebra.mjs';
+import * as adapter from '../extensions/window-algebra.mjs';
+const {floatingWindows,describeRejection,createSnap,createLinkOverlay,createGroups,readLinks}=adapter;
 import {createPanes,starter} from './compare-panes.mjs';
 import {createInspector} from './link-inspector.mjs';
 
@@ -175,4 +176,4 @@ inspector=createInspector({root:$('#inspector'),wm,connection,view,groups,onChan
 setLinks({history:false});
 show();
 root.dataset.ready='true';
-globalThis.compareDemo={wm,connection,floating,groups,snap,view,overlay,inspector,panes,renderer,want,steps,reduced,readLinks};
+globalThis.compareDemo={adapter,wm,connection,floating,groups,snap,view,overlay,inspector,panes,renderer,want,steps,reduced,readLinks};

@@ -49,3 +49,37 @@ const widened:Record<string,GeometryPolicy>=floating;
 // @ts-expect-error the stage takes a size, a rectangle or null, not a string
 stage.set('800x600');
 void [mutable,wrong,widened];
+
+// ---- persistent snap, inspection, groups and conditions (constrain#8, #9, #26, #27)
+import {createSnap,snapCandidates,linkRules,traceField,explainEdit,recoveryFor,applyRecovery,describeLinks,linkAnnotations,createLinkOverlay,createGroups,checkPredicate,evaluatePredicate,type SnapController,type SnapState,type Predicate,type GroupDefinition,type GroupsController,type RecoveryAction,type EditExplanation,type LinkOverlay} from '@johnhenry/constrain/window-algebra';
+const snap:SnapController=createSnap(wm,connection,{threshold:24,modifier:'Shift',gap:'measured',size:'width'});
+const live:SnapState=snap.state;const stop=snap.subscribe(state=>{const phase:'idle'|'previewing'=state.phase;void phase;});stop();
+const candidates=snapCandidates({id:'a',rect:{x:0,y:0,width:10,height:10}},[{id:'b',rect:{x:12,y:0,width:10,height:10}}],{gap:8});
+const best=candidates.candidates[0];if(best){const kind:'edge'|'gap'=best.kind;const members:readonly [string,string]=best.link.members;void [kind,members];}
+const linked=snap.link('a',{target:'b',dryRun:true});if(!linked.ok){const reason:string=linked.reason;void reason;}
+const rules=linkRules({id:'row',members:['a','b'],axis:'x',gap:1,size:'width',align:'start'});const text:string=rules[0]!.text;
+const why:EditExplanation=explainEdit({command:{type:'window/move',id:'a'},result:{ok:true,edits:[]}});const status:'requested'|'adjusted'|'indirect'|undefined=why.fields[0]?.status;
+const actions:readonly RecoveryAction[]=recoveryFor({reason:'infeasible'});const applied=applyRecovery({wm:wm as never,connection},actions[0]!);
+const scene=describeLinks(wm,connection);const marks=linkAnnotations(scene,{selected:'row'});
+declare const overlayLike:import('@johnhenry/constrain/window-algebra').OverlayLike;
+const view:LinkOverlay=createLinkOverlay(overlayLike,{wm,connection,snap});view.select('row');view.trace({window:'a',field:'x'});
+const predicate:Predicate={all:[{field:'title',op:'startsWith',value:'Terminal'},{input:'stageWidth',op:'gte',value:900,hysteresis:40},{not:{window:'p',field:'mode',op:'equals',value:'tiled'}}]};
+const definition:GroupDefinition={id:'terminals',match:predicate,groupBy:'workspace',order:'title',link:{axis:'x',gap:8,size:'width'},otherwise:{axis:'y'},when:{input:'w',op:'gte',value:1},release:'restore',overflow:'skip'};
+const groups:GroupsController=createGroups(wm,connection);const defined=groups.define(definition);const state:'new'|'active'|'inactive'|'suspended'|'failed'|undefined=groups.status('terminals')?.state;
+const evaluated:boolean=evaluatePredicate(predicate,{inputs:{stageWidth:1000}}).value;const checkedPredicate=checkPredicate(predicate);
+void [live,text,status,applied,marks,view,defined,state,evaluated,checkedPredicate];
+// @ts-expect-error the modifier is a key name
+createSnap(wm,connection,{modifier:1});
+// @ts-expect-error a predicate needs an operator
+const noOp:Predicate={field:'title',value:'x'};
+// @ts-expect-error a threshold compares numbers
+const wrongValue:Predicate={input:'w',op:'gte',value:'wide'};
+// @ts-expect-error release is keep or restore
+const badRelease:GroupDefinition={id:'g',members:['a'],release:'drop'};
+// @ts-expect-error the group id is a string
+createGroups(wm,connection).define({id:1,members:['a']});
+// @ts-expect-error a link's span is a list of windows
+connection.add({members:['a','b'],span:'a'});
+// @ts-expect-error history can only be turned off, not on
+connection.add({members:['a','b']},{history:true});
+void [noOp,wrongValue,badRelease];

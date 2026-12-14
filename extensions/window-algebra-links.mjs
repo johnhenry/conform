@@ -24,8 +24,8 @@ export const MIN_SIZE=1e-3;
 const AXES=['x','y'],ORDERS=['logical','physical'],SIZES=['width','height','both','none'],ALIGNS=['start','center','end'];
 const KEYS=['v','members','axis','order','gap','size','align'];
 const CATEGORY={'invalid-input':'invalid','malformed':'invalid','unsupported-version':'invalid','future-version':'invalid',
- 'unknown-target':'missing','foreign-reference':'missing','unknown-link':'missing',
- 'duplicate-link':'conflict','infeasible':'conflict','limit-exceeded':'conflict','disposed':'conflict','stage-unavailable':'conflict',
+ 'unknown-target':'missing','foreign-reference':'missing','unknown-link':'missing','unknown-group':'missing','no-candidate':'missing',
+ 'duplicate-link':'conflict','nonportable':'conflict','nothing-to-undo':'conflict','infeasible':'conflict','limit-exceeded':'conflict','disposed':'conflict','stage-unavailable':'conflict',
  'restore-failed':'failed','solver-threw':'failed'};
 export const categoryOf=reason=>CATEGORY[reason]??'failed';
 /** A rejected result in the shared contract: `ok`, `outcome`, `reason`, `category`, optional `detail` and `message`. */

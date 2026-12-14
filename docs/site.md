@@ -1,6 +1,6 @@
 # Demo site
 
-The site has five public pages. Start (`/`), Workspace (`/workspace.html`), Solver lab (`/extensions.html`), Windows (`/windows.html`, the Earth and Mars comparison of linked Window Algebra windows), and API (`/api.html`). `/editor.html` and `/studio.html` redirect to the workspace for existing bookmarks.
+The site has six public pages. Start (`/`), Workspace (`/workspace.html`), Solver lab (`/extensions.html`), Compare (`/compare.html`, an editor, a live preview and a console on a desktop with Window Algebra alone and with persistent relationships: snapping, the link inspector, groups and conditions), Windows (`/windows.html`, the Earth and Mars comparison of linked Window Algebra windows), and API (`/api.html`). `/editor.html` and `/studio.html` redirect to the workspace for existing bookmarks.
 
 `tooling/demo-shell.mjs` renders shared navigation, active-page labels, section links, skip link, and footer into HTML during development and builds. `site/demo.css` owns common colors, typography, focus treatments, and responsive layout. Navigation works without client JavaScript; interactive examples require it.
 

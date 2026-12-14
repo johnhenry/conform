@@ -30,7 +30,7 @@ try{
  import assert from 'node:assert/strict';
  import {createLayout,equal} from '@johnhenry/constrain';
  import * as adapter from '@johnhenry/constrain/window-algebra';
- assert.deepEqual(Object.keys(adapter).sort(),['INTEGRITY_NAME','LINK_VERSION','MAX_COMPONENT','NAMESPACE','POLICY_NAME','checkLinkDocument','createStage','describeRejection','exportLinks','floatingWindows','readLinks']);
+ assert.deepEqual(Object.keys(adapter).sort(),['INTEGRITY_NAME','LINK_VERSION','MAX_COMPONENT','NAMESPACE','POLICY_NAME','affectedBy','applyRecovery','checkLinkDocument','checkPredicate','createGroups','createLinkOverlay','createSnap','createStage','describeLinks','describeRejection','evaluatePredicate','explainEdit','exportLinks','floatingWindows','linkAnnotations','linkRules','readLinks','recoveryFor','snapCandidates','traceField']);
  await assert.rejects(()=>import('@johnhenry/window-algebra'),{code:'ERR_MODULE_NOT_FOUND'});
  const layout=createLayout({bounds:{width:300,height:200},objects:{a:{x:20,y:20,width:100,height:80},b:{x:160,y:20,width:100,height:80}}});
  assert.ok(layout.add(equal(layout.refs.a.width,layout.refs.b.width)).ok);

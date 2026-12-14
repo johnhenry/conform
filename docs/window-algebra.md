@@ -189,6 +189,133 @@ A link is state. The links are kept in Window Algebra 0.3's **extension-data slo
 
 `connection.preview(command)` and `connection.preview(callback)` are Window Algebra's `simulate` (a pure dry run through the same policies; no event, log, history, render or notification) with the bypass applied, plus `moves` (where each window would go). The committed result is the same pure function: the state, `outcome` and `edits` (requested against accepted) are equal, which `tests/window-algebra-policies.test.mjs` checks command by command, and `tests/package-window-algebra.mjs` checks again from an installed tarball. `wm.explainCommand` (with the manager's `explain` module) names the policies that were effective or not applicable.
 
+## Link edit options
+
+Every link edit (`add`, `update`, `remove`, `enable`, `disable`, `toggle`, `import`) takes an options object as its last argument:
+
+| Option | Meaning |
+| --- | --- |
+| `place` | Default true: place the windows to satisfy the link in the same step. `false` only changes the link; the next edit of a member repairs the group. |
+| `dryRun` | Compute the result (`moved`, or the refusal with its reasons) and change nothing: no state, history, log, render or notification. This is what every preview below uses. |
+| `history: false` | The edit rides with the step before it, as Window Algebra's `history: false` commands do. Group reconciling and a mode switch use it. |
+| `name` | The undo step's label (`wm.undoLabel`). |
+| `gesture` | Join the open gesture's undo step: a persistent snap and the drag that made it are one undo. The commands go to the manager one after another instead of through a transaction (which would close the gesture); a dry run first makes a refusal after the first command unexpected, but not impossible. |
+
+`import` also takes `only`, the link ids to place (default: every enabled imported link), so reconciling one group places that group and no other.
+
+## Spanning windows
+
+`span` makes the last member of a link stretch across other windows on the other axis: its start edge is the first listed window's, its end edge the last one's (in placement order). The spanned windows join the group but not the chain, so an editor and a preview linked side by side can have a console below them as wide as the pair:
+
+```js
+connection.add({ id: 'pair', members: ['editor', 'preview'], gap: 24, size: 'width' });
+connection.add({ id: 'under', members: ['editor', 'console'], axis: 'y', gap: 12, size: 'none', span: ['editor', 'preview'] });
+```
+
+A spanned window counts toward the 6-window cap, suspends the link when it is closed or minimized, and appears in `blockedBy` as `{ kind: 'link-span', link, window, across }`. `span` is optional data on the link record (payload version 2 is unchanged: a record without it reads as before).
+
+## Persistent snapping
+
+A normal snap places a window once. `createSnap(wm, connection)` turns a **deliberate, modified release** into a link ([#8](https://github.com/johnhenry/constrain/issues/8)):
+
+```js
+const snap = createSnap(wm, connection, { threshold: 24, modifier: 'Shift', gap: 'measured', size: 'none' });
+snap.attach(document);                       // hold Shift while releasing a drag
+snap.arm();                                  // the touch alternative: the next release only
+snap.link('mars', { target: 'earth' });      // the keyboard alternative: one undo step
+snap.unlink('mars', { target: 'earth' });
+```
+
+- **Opt in, ordinary snapping untouched.** Nothing changes until the modifier is held (`attach`), a hold is open (`hold()`) or the controller is armed (`arm()`, consumed by the next release). The controller watches the manager's gestures (`wm.subscribeGestures`), so a pointer drag, an edit session and a pen or touch drag are all covered; it never replaces `attachInput`'s dispatch.
+- **Inferred from where the window was dropped.** `snapCandidates` (pure) lists, for every other window and each axis and side, the facing edges within `threshold` of each other (default 24) and the other axis aligned at start, center or end within `threshold`. Flush windows give `kind: 'edge'` (gap 0); otherwise `kind: 'gap'` keeps the dropped distance, rounded to a whole unit (`gap: 'measured'`) or snaps to a fixed gap (`gap: 16`). Overlapping windows are never candidates.
+- **Deterministic.** Candidates are ordered by score (facing distance plus cross-axis offset), then distance, offset, target id, axis (`x` before `y`) and side. The input order never matters. `snap.select(1)` previews the next candidate.
+- **No duplicates.** Two windows that are already linked (in any link) are `skipped` with `reason: 'duplicate'` and the link's id, never offered again.
+- **Previewed before release.** While the modifier is active each drag update computes the dry run of the link (`snap.state.preview`): the chosen candidate, where every window would go, or a refusal with the reason. Draw it with [`createLinkOverlay`](#seeing-and-explaining-links).
+- **One step.** The release dispatches the drop, and then the link carrying the gesture's token, so the drop and the link are one undo step (`Move window (+2 more)`); one undo takes both back.
+- **Cancelled or bypassed gestures leave nothing.** Escape, a lost pointer and a gesture that started with the links bypassed (`Alt`, `bypass.next()`) never create a link, and the preview is cleared.
+- **Unlink, bypass, disable, enable, remove** are different things: `bypass` ignores the links for one gesture and changes nothing; `disable` keeps the link and its settings and moves nothing (`enable` places the windows again); `remove` (`snap.unlink` for a snapped pair) deletes the link; each of the last three is one undo step, and so are their redos. A link whose target closes is suspended with `unknown-window` and `connection.prune()` removes it.
+
+Reasons: `no-candidate` (`missing`) when nothing is close enough or the only candidate is a duplicate; a refused link is the usual `infeasible` (`conflict`).
+
+## Seeing and explaining links
+
+Window Algebra's overlay (`createOverlay({ root, wm })`) draws transient annotations that belong to neither the layout nor any window: guides, distances, group outlines, preview rectangles, invalid placements and interactive handles. `createLinkOverlay(overlay, { wm, connection, snap })` draws links on it ([#9](https://github.com/johnhenry/constrain/issues/9)):
+
+```js
+const view = createLinkOverlay(createOverlay({ root, wm }), { wm, connection, snap });
+view.select('planets');                                  // alignment guide + a gap handle
+view.trace('planets:gap:0');                             // outline every window a rule affects
+view.trace({ window: 'mars', field: 'x' });              // ... or the rules behind one field
+view.propose(connection.update('planets', { gap: 500 }, { dryRun: true }));  // a candidate, or an invalid mark with the reason
+view.dispose();                                          // removes every mark; idempotent
+```
+
+- **Edges, distances, group outlines and candidate rectangles** for every member before commit; an invalid proposal is drawn hatched **and** labelled `Not possible: <reason>`, never by color alone.
+- **Decoration only.** Marks are `pointer-events: none`, `aria-hidden`, unfocusable and never touch history (a preview is a dry run), so a click lands on the window beneath. The only interactive mark is the gap handle of the selected link: a labelled button whose arrow keys change the gap (Shift for 10), Enter keeps it (one undo step, `Adjust gap`), Escape cancels.
+- **Deselection, cancel and teardown clear everything**: `select(null)` removes the selection marks and any trace, a cancelled snap or handle drag removes its preview, a closed window removes the marks that name it, and `dispose()` removes the layer's contents.
+- **Reduced motion.** The overlay does not animate; the demo disables its own transitions under `prefers-reduced-motion` and passes `animate: false` to the renderer.
+- **Which fields were requested, adjusted or indirect.** `explainEdit({ command, result })` (use `result.edits`, so a committed result and a preview both work; with Window Algebra's `{ context: true }` the same ids appear under `change.context`) says, for every field, whether it was `requested` (accepted as asked), `adjusted` (another value, or a field the command did not name, such as an anchored edge) or `indirect` (another window a rule moved), with the rules (`because`) and native limits (`limits`) behind it. `traceField(state, window, field)` goes from one field to the rules; `linkRules(link)` and `affectedBy(rule)` go from a rule to every window it affects. A disabled link explains nothing.
+- **Conflicts and recovery.** A refusal carries `detail.blockedBy`; `recoveryFor(refusal)` turns it into actions (cancel, undo, bypass the next gesture, close the gap, turn the link off, remove it) and `applyRecovery({ wm, connection }, action)` runs one. Each is one undo step except cancel and bypass.
+- **Scene.** `describeLinks(wm, connection)` is the pure data behind the drawing (rects, the actual distance next to the expected one, guides, outlines, groups) and `linkAnnotations(scene, { selected })` the annotations; use them to draw with something other than the overlay.
+
+The [Compare page](https://johnhenry.github.io/constrain/compare.html) has a keyboard-accessible inspector built on these: pick a link from a list (arrow keys both ways), edit its gap, size and alignment, turn it off and on, delete it, add one, and read why the last edit moved what it did. Escape clears the selection and every highlight.
+
+## Automatic groups
+
+`createGroups(wm, connection)` keeps the links of a group in step with the windows that match it ([#26](https://github.com/johnhenry/constrain/issues/26)):
+
+```js
+const groups = createGroups(wm, connection);
+groups.define({
+  id: 'terminals',
+  match: { field: 'title', op: 'startsWith', value: 'Terminal' },   // serializable
+  groupBy: 'workspace',                                               // or 'parent', { field }, or none
+  order: 'id',                                                        // or 'title', 'created'
+  link: { axis: 'x', gap: 8, size: 'width' },
+});
+```
+
+- **Serializable predicates.** `all`, `any`, `not` and tests of a window field (`title`, `mode`, `workspace`, `placement.width`, ...), an external input or another window: `equals`, `notEquals`, `in`, `startsWith`, `endsWith`, `includes`, `gt`, `gte`, `lt`, `lte`, `exists`. `checkPredicate` validates (the refusal's `detail.path` points at the fault) and `evaluatePredicate` is pure: a test on a missing value is false (`notEquals` excepted) and the missing names are reported. A function for `match` or `when` is accepted but **not portable**: `define` says so (`portable: false`, `nonportable: ['match']`), `export()` leaves it out and lists it, and `export({ strict: true })` refuses with `nonportable`.
+- **Deterministic order, one link per bucket.** Each bucket (a workspace, a parent) is one link owned by the group, `group:<group>:<bucket>`, with its members in `order` then id: equal widths for every matching terminal, whatever order they opened in.
+- **Join, leave, move, rename, close, reappearance, ID reuse.** The controller reconciles when the manager changes (coalesced to one task: a microtask by default, or your `schedule`; `flush()` or `reconcile()` runs one now). A window that opens, is renamed into the match, or arrives in a workspace joins; the reverse leaves; a closed window leaves, and one created later under the same id is that window (identity is the id).
+- **Empty and singleton.** Fewer than `minMembers` (default 2) matching windows in a bucket: no link, nothing moves (`status` says `singleton` or `empty`); the link returns when a second window matches.
+- **Solver limits.** A bucket past the 6-window cap keeps the first six in order (`overflow: 'truncate'`, default) or none (`'skip'`), and `status.buckets[].left` lists who was left out with `reason: 'limit-exceeded'`. Nothing is solved past the cap.
+- **Only owned links, atomically.** Each group's change is one `connection.import` (`mode: 'replace'`, `only: [its links]`, `history: false`): the owned links are replaced, every other link is carried over unchanged. It rides with the step that caused it (an undo of "open window" takes the join with it, and reconciling afterwards agrees), and a refusal changes nothing for that group. The owner's edits to an owned link (a different gap, a disabled link) survive membership changes; only the group's own options are reapplied when its layout switches (below). A manual `connection.remove` of an owned link is undone by the next reconcile: to remove it for good use `groups.dismiss(group, bucket)` (the Compare page's inspector does), or `exclude` its windows.
+- **Precedence and exclusions.** Groups are decided in `priority` order (higher first, then definition order): a window claimed by a higher group is not offered to a lower one. `exclude: [ids]` in the definition, `groups.exclude(window, { group? })` and `include` keep a window out of one or all groups. Groups whose members would shrink are applied before groups that grow, so a window one group gives up is free for the next.
+- **Temporary bypass.** While `connection.bypass` is active (`Alt` held, or `bypass.next()` pending) reconciling is deferred (`outcome: 'deferred'`) and runs once when it ends.
+- **Unregister, suspend, resume.** `undefine(id, { links: 'remove' | 'keep' })` removes the definition and its links (or renames them `kept:*` so they stay as ordinary links); `suspend(id)` disables the group's links and ignores membership changes without forgetting them; `resume(id)` re-enables and reconciles. Undo and restore carry the links; a controller created after a restore (or `define` again) finds its own links by id and does not duplicate them.
+- **Failed joins say why.** If a window cannot join (the links and limits cannot all hold), the group keeps its members, `status(id).state` is `failed`, `failure` and `blockedBy` name the rule and window that prevented it and `buckets[].left` the window that could not join. The same refusal is not solved again until something relevant changes or `retry()`.
+- **Save and restore the definitions.** `export()` / `import(doc)` (`kind: 'constrain/window-algebra/groups'`, version 1) carry the portable groups, exclusions and dismissals; an import is refused whole when any group is invalid.
+
+The controller's definitions are not workspace state (the links it owns are), so they travel with `export()`, not with `wm.snapshot()`.
+
+## Conditional activation
+
+A group (or an explicit list of windows) can act only while a condition holds ([#27](https://github.com/johnhenry/constrain/issues/27)):
+
+```js
+groups.define({
+  id: 'follow', members: ['editor', 'preview'],
+  link: { axis: 'x', gap: 24, size: 'width' },            // active
+  otherwise: { axis: 'y', gap: 12, size: 'width' },       // inactive (or null/omitted: no links)
+  when: { all: [
+    { window: 'preview', field: 'mode', op: 'equals', value: 'floating' },
+    { input: 'stageWidth', op: 'gte', value: 900, hysteresis: 40 },
+  ] },
+  release: 'keep',                                         // or 'restore'
+});
+groups.setInputs({ stageWidth: desktop.clientWidth });     // an identical value does nothing
+```
+
+- **Paired behavior.** `link` is the active layout and `otherwise` the inactive one (a breakpoint: beside at 900 px and wider, below otherwise). Switching is one atomic edit; the owner's changes to an owned link are kept until the layout switches, when the group's own options are reapplied.
+- **Inputs and previous accepted state.** A condition reads external inputs (`setInputs`) and the manager's accepted state (`{ window, field }`), evaluated before the transition it causes. A missing input is false and is reported under `status.condition.missing` (`missing: 'hold'` keeps the previous answer instead).
+- **No oscillation.** A threshold is on at exactly its value, every time (`gte 900` at 900 is on). A `hysteresis` band keeps the previous answer inside it: with `gte 900` and `hysteresis: 40` the group turns on at 900 and off only below 860. A group moves at most once per reconcile, and a reconcile does not trigger another, so a condition that reads the group's own output (a window's width the link sets) changes at most once per outside change and never loops.
+- **Geometry on release.** `release: 'keep'` (default): the windows stay where the link put them. `release: 'restore'`: they go back to where they were just before the group first acted (remembered in the controller, not saved with the workspace). The change report says which (`geometry: 'retained' | 'restored'`).
+- **Failed activation.** If the active layout cannot be placed (the stage is too small, a limit forbids it) nothing is half applied, the group keeps its previous behavior, and `status` is `failed` with `blockedBy`; it retries when something relevant changes or on `retry()`.
+- **Manual suspension, cancellation, disposal, undo and replay.** `suspend`/`resume` override the condition. A bypassed gesture defers a transition. Group edits are `history: false` commands, so undo, redo and `replay` (with `extensionData: floating.extensionData`) land on the same state, and `dispose()` stops reconciling and leaves the links with the workspace.
+- **Composition.** A group with `match`, `groupBy`, `otherwise` and `when` is both #26 and #27: every terminal joins one row at 900 px and wider and one column below, and a new terminal joins whichever layout is active.
+- **Floating and tiled.** A link acts only on floating windows, and a condition on `{ window, field: 'mode', op: 'equals', value: 'floating' }` also removes the group's links while the window is tiled (a tiled window's links are suspended with `tiled` regardless).
+
 ## Reason table
 
 The adapter's own results use Constrain's [shared contract](lifecycle.md#read-the-result) (`ok`, `outcome`, `reason`, `category`, optional `detail`, `message`). A refusal by the manager itself keeps its own reason (`policy-violation`, `invalid-geometry`, ...) and says `detail.source: 'window-algebra'`. Nothing else is added at the top level: everything beyond `ok`, `outcome`, `reason`, `category` and `message` is under `detail`.
@@ -199,6 +326,10 @@ The adapter's own results use Constrain's [shared contract](lifecycle.md#read-th
 | `malformed`, `unsupported-version`, `future-version` | `invalid` | Link data in a snapshot or document: unreadable, a 0.2.0 carrier older than any readable version, newer than this release. |
 | `unknown-target`, `foreign-reference` | `missing` | A member window that does not exist; a reference from another manager. |
 | `unknown-link` | `missing` | A link id (or a stale handle) that names no link. |
+| `unknown-group` | `missing` | A group id that was never defined (`undefine`, `suspend`, `resume`, `dismiss`). |
+| `no-candidate` | `missing` | `snap.link` found no window close enough, or only a duplicate. |
+| `nonportable` | `conflict` | `groups.export({ strict: true })` with a group built from a function. |
+| `nothing-to-undo` | `conflict` | `applyRecovery` with the undo action and an empty history. |
 | `duplicate-link` | `conflict` | A link with that id exists. |
 | `infeasible` | `conflict` | The windows cannot satisfy the links and limits at once, or the links contradict each other (`detail.blockedBy`, `detail.links`); also a restore or import of contradictory links. |
 | `limit-exceeded` | `conflict` | A group of more than 6 windows (`detail.members`, `detail.limit`), or more rules than Constrain's limits. |
@@ -227,4 +358,4 @@ The adapter's own results use Constrain's [shared contract](lifecycle.md#read-th
 
 ## API
 
-`floatingWindows`, `createStage`, `readLinks`, `exportLinks`, `checkLinkDocument`, `describeRejection`, `LINK_VERSION`, `POLICY_NAME` and `INTEGRITY_NAME` are described, with their signatures, in the [API reference](https://johnhenry.github.io/constrain/api.html). The connection and its members (`add`, `update`, `remove`, `enable`, `disable`, `toggle`, `realign`, `prune`, `reflow`, `dispatch`, `preview`, `onRejected`, `export`, `import`, `restore`, `bypass`, `dispose`) are typed in `extensions/window-algebra.d.mts` and described above.
+`floatingWindows`, `createStage`, `readLinks`, `exportLinks`, `checkLinkDocument`, `describeRejection`, `snapCandidates`, `createSnap`, `linkRules`, `traceField`, `affectedBy`, `explainEdit`, `recoveryFor`, `applyRecovery`, `describeLinks`, `linkAnnotations`, `createLinkOverlay`, `checkPredicate`, `evaluatePredicate`, `createGroups`, `LINK_VERSION`, `POLICY_NAME` and `INTEGRITY_NAME` are described, with their signatures, in the [API reference](https://johnhenry.github.io/constrain/api.html). The connection and its members (`add`, `update`, `remove`, `enable`, `disable`, `toggle`, `realign`, `prune`, `reflow`, `dispatch`, `preview`, `onRejected`, `export`, `import`, `restore`, `bypass`, `dispose`) are typed in `extensions/window-algebra.d.mts` and described above.
