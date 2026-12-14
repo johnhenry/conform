@@ -89,6 +89,7 @@
     "dist/geometry/constrain_geometry*",
     "dist/geometry/metrics.json",
     "docs/*.md",
+    "docs/migration/*.md",
     "LICENSE",
     "README.md",
     "THIRD_PARTY_NOTICES.md",

@@ -8,7 +8,7 @@ Start with the [two-way temperature converter](../README.md#let-either-field-lea
 2. [Choose a solver](solvers.md). Decide whether you need synchronous edits or an asynchronous result.
 3. [Write expressions](expressions.md). Combine refs, constants and collections, then add rules.
 4. [Model properties](model.md). Understand ownership, dimensions, allocation, limits and migration.
-5. [Manage state](lifecycle.md). Subscribe, group gestures, undo, save and restore. Includes vanilla JavaScript, React, Vue and Svelte.
+5. [Manage state](lifecycle.md). Subscribe, group gestures, undo, read result outcomes and conflict explanations, validate, migrate, compare and restore snapshots. Includes vanilla JavaScript, React, Vue and Svelte.
 
 For typed projects, follow the [TypeScript guide](typescript.md) for inference, path checking, solver capabilities and result handling.
 
@@ -23,6 +23,6 @@ For typed projects, follow the [TypeScript guide](typescript.md) for inference, 
 
 ## Reference and maintenance
 
-[Decision 0001: shared geometry utilities](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0001-shared-geometry-utilities.md) · [Method reference](https://johnhenry.github.io/constrain/api.html) · [TypeScript declarations](../model/index.d.mts) · [Benchmarks](benchmarks.md) · [Demo site](site.md)
+[Decision 0001: shared geometry utilities](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0001-shared-geometry-utilities.md) · [Method reference](https://johnhenry.github.io/constrain/api.html) · [TypeScript declarations](../model/index.d.mts) · [Benchmarks](benchmarks.md) · [Demo site](site.md) · [Migrating to 0.2.0](migration/0.2.0.md)
 
 After building the geometry assets and installing Playwright Chromium, run `npm run test:guides` to execute the JavaScript examples from the four solver guides.

@@ -12,7 +12,7 @@ Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Cons
 
 ## Get started
 
-The repository is public and the package is prepared for npm as `@johnhenry/constrain`, but nothing has been published yet. It requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Try the [live demo](https://johnhenry.github.io/constrain/), or clone the repository and install dependencies with Node.js 26+ and npm to run the examples locally.
+The package is published on npm as `@johnhenry/constrain` (`npm install @johnhenry/constrain`). It requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Try the [live demo](https://johnhenry.github.io/constrain/), or clone the repository and install dependencies with Node.js 26+ and npm to run the examples locally.
 
 ```sh
 git clone https://github.com/johnhenry/constrain.git
@@ -214,7 +214,7 @@ const replacement = layout.replace(linked.handle, [
 if (!replacement.ok) throw new Error(replacement.message);
 
 const rejected = layout.add(equal(photo.width, 1000));
-if (!rejected.ok) console.log(rejected.reason); // conflict
+if (!rejected.ok) console.log(rejected.reason); // infeasible
 console.log(layout.value(caption.left.minus(photo.right))); // 32
 
 layout.remove(replacement.handle);
@@ -223,7 +223,7 @@ layout.undo(); // Restore both relationships together.
 
 Collection recipes take an array. Directional recipes take the subject, reference, and options. Pass multi-rule recipes such as `centerOn(photo, layout.container)` directly to `add` or `replace`. Nested groups share a handle and one undo step. See the [recipe guide](docs/recipes.md).
 
-Malformed constructors and rule descriptors can throw. A rejected mutation returns `{ ok: false, reason, message, values }` and preserves the accepted model. For a drag, call `beginEdit(target)`, preview changes with `update`, then `commit()` once or `cancel()`. Property gestures accept numbers. Object gestures accept patches. Use `canUndo`, `canRedo`, `undo()`, and `redo()` for history.
+Malformed constructors and rule descriptors can throw. A rejected mutation returns `{ ok: false, outcome: 'rejected', reason, category, message, values }` and preserves the accepted model; an accepted one returns `ok: true`, an `outcome` of `applied`, `adjusted` or `unchanged`, the accepted `values` and the requested-versus-accepted `edits` ([result guide](docs/lifecycle.md#read-the-result)). To resize from one edge, pass an edit intent such as `layout.edit(photo, { x: 60 }, { preserve: 'right' })` ([edit intent](docs/model.md#edit-intent-and-resize-anchors)). Validate saved designs with `checkSnapshot`, `migrateSnapshot` and `restoreSnapshot`, and compare them with `diffSnapshots` ([snapshots](docs/lifecycle.md#validate-and-migrate-untrusted-snapshots)). For a drag, call `beginEdit(target)`, preview changes with `update`, then `commit()` once or `cancel()`. Property gestures accept numbers. Object gestures accept patches. Use `canUndo`, `canRedo`, `undo()`, and `redo()` for history.
 
 ## Numeric models
 

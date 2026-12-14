@@ -1,7 +1,24 @@
 import {inspection} from './inspection.mjs';
 import {fixed,read} from './expressions.mjs';
+import {sameState,TOLERANCE,problem} from './outcome.mjs';
+import {diffValid} from './diff.mjs';
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Accepted states within solver noise are the same state, for history and for notifications alike.
+const close=sameState;
+const order=(a,b)=>a<b?-1:a>b?1:0;
+const byId=(a,b)=>Number(a.id.slice(1))-Number(b.id.slice(1));
+const fieldKey=key=>key.startsWith('$root.')?'container.'+key.slice(6):key;
+const plainLabel=e=>{
+ const terms=Object.entries(e.terms).filter(([,n])=>n!==0);
+ return e.constant===0&&terms.length===1&&terms[0][1]===1?fieldKey(terms[0][0]):null;
+};
+const adjustedEffect=effect=>Math.abs(effect.requested-effect.accepted)>TOLERANCE;
+// A later edit of the same path replaces an earlier one: only its final word decides whether the request was adjusted.
+const finalEdits=edits=>{const last=new Map();edits.forEach((edit,i)=>last.set(edit.path??`#${i}`,edit));return [...last.values()];};
+const anyAdjusted=edits=>finalEdits(edits).some(adjustedEffect);
+const touches=(rule,watch)=>[...rule.expressions,...(rule.total?[rule.total]:[])].some(e=>Object.keys(e.terms).some(key=>watch.has(fieldKey(key))));
+const OPTIONS=['name','context','diagnose'];
 export const importRules=(api,rules,serialize,descriptor)=>{
  const seen=new Set();
  if(!Array.isArray(rules)||rules.length>64)throw new TypeError('Invalid rules');
@@ -16,7 +33,7 @@ export const importRules=(api,rules,serialize,descriptor)=>{
 /** Share history, notification and diagnostic semantics across model domains.
  * @example model.transaction(m=>{m.edit('a',10);m.edit('b',20);});
  */
-export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,result,from,trace,replay,evaluate})=>{
+export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,result,from,trace,replay,evaluate,label=plainLabel,builtins=()=>[],feasible})=>{
  const initial=capture(),listeners=new Set(),labels=new WeakMap();
  const entryState=entry=>entry.state??entry;
  const idsOf=handle=>typeof handle==='string'?[handle]:handle?.ids;
@@ -27,7 +44,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
  const inspect=target=>inspection(api,target,evaluate);
  Object.defineProperties(api,{
   rules:{get:()=>api.snapshot.rules},
-  canReset:{get:()=>!same(entryState(initial),entryState(capture()))},
+  canReset:{get:()=>!close(entryState(initial),entryState(capture()))},
   undoLabel:{get:()=>labels.get(past.at(-1))??null},
   redoLabel:{get:()=>labels.get(future.at(-1))??null}
  });
@@ -42,7 +59,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   const send=()=>{
    let next;
    try{next=get();}catch{next=undefined;}
-   if(same(previous,next))return;
+   if(close(previous,next))return;
    previous=next;listener(whole?api.values:next);
   };
   listeners.add(send);
@@ -54,12 +71,62 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    try{send();}catch(error){if(globalThis.reportError)globalThis.reportError(error);else console.error(error);}
   }}finally{notifying=false;}
  };
- const run=(fn,simulating,{name}={})=>{
+ const effects=()=>(trace.last?.edits??[]).filter(([,,tier])=>tier!=='intent').map(([e,target])=>({path:label(e),requested:target,accepted:evaluate(e)}));
+ const conclude=(answer,before,{edit=false,key}={})=>{
+  if(!answer.ok)return answer;
+  const edits=edit?effects():[];
+  const adjusted=anyAdjusted(edits);
+  const changed=!sameState(entryState(before),entryState(capture()));
+  if(batch){
+   batch.edits.push(...edits);
+   if(edit)for(const [e] of trace.last.edits.filter(([,,tier])=>tier!=='intent'))for(const k of Object.keys(e.terms))batch.fields.add(fieldKey(k));
+  }
+  return {...answer,outcome:adjusted?'adjusted':changed?'applied':'unchanged',edits};
+ };
+ const impliedConflict=(conflict,earlier=[])=>{
+  if(!conflict)return null;
+  const {draft,edits}=conflict;
+  const rules=draft.rules.filter(r=>!r.disabled&&(r.strength==='required'||r.type==='distribute'));
+  if(rules.some(r=>[...r.expressions,...(r.total?[r.total]:[])].some(e=>e.tree))||!feasible)return null;
+  const make=list=>({...draft,rules:list});
+  if(feasible(make(rules)))return null;
+  let kept=rules;
+  // Deletion filter: drop every rule the conflict survives without. Rule order is ID order, so the answer is deterministic.
+  for(const rule of rules){
+   const trial=kept.filter(r=>r!==rule);
+   if(!feasible(make(trial)))kept=trial;
+  }
+  const limits=builtins(draft);
+  let implicated=limits.filter(({key})=>feasible(make(kept),key));
+  if(!implicated.length)implicated=kept.length?[]:limits;
+  return {
+   kind:'infeasible',minimal:true,
+   rules:kept.map(r=>({id:r.id,...(r.name?{name:r.name}:{}),type:r.type,strength:r.strength})),
+   bounds:implicated.map(({info})=>info),
+   edits:[...earlier.map(({path,requested})=>({path,requested})),...(edits??[]).filter(([,,tier])=>tier!=='intent').map(([e,target])=>({path:label(e),requested:target}))]
+  };
+ };
+ const buildChange=(beforeSnapshot,afterSnapshot,details)=>{
+  const diff=diffValid(beforeSnapshot,afterSnapshot);
+  const requested=[...new Set(details.edits.map(e=>e.path).filter(Boolean))].sort(order);
+  const adjusted=[...new Set(finalEdits(details.edits).filter(adjustedEffect).map(e=>e.path).filter(Boolean))].sort(order);
+  const watch=new Set([...diff.paths,...details.fields]);
+  return {diff,context:{
+   requested,adjusted,
+   affected:diff.paths.filter(path=>!details.fields.has(path)),
+   rules:afterSnapshot.rules.filter(r=>!r.disabled&&touches(r,watch)).map(r=>({id:r.id,...(r.name?{name:r.name}:{})})).sort(byId),
+   replacements:details.replacements.map(({removed,added})=>({removed:[...removed],added:[...added]}))
+  }};
+ };
+ const run=(fn,simulating,options)=>{
   guard();
+  if(options!==undefined&&(options===null||typeof options!=='object'||Array.isArray(options)||Object.keys(options).some(key=>!OPTIONS.includes(key))))throw new TypeError('Expected options with only '+OPTIONS.join(', '));
+  const {name,context=false,diagnose=false}=options??{};
   if(name!==undefined&&(typeof name!=='string'||!name.trim()||name.length>128))throw new TypeError('Invalid transaction name');
+  if(typeof context!=='boolean'||typeof diagnose!=='boolean')throw new TypeError('context and diagnose must be booleans');
   if(batch||typeof fn!=='function'||fn.constructor?.name==='AsyncFunction')throw new TypeError('Use a synchronous, non-nested callback');
-  const before=capture(),undo=past.slice(),redo=future.slice(),last=trace.last;
-  batch={original:api.values};let commit=false;
+  const before=capture(),undo=past.slice(),redo=future.slice(),last=trace.last,lastConflict=trace.conflict,beforeSnapshot=context?api.snapshot:undefined;
+  batch={original:api.values,edits:[],fields:new Set(),replacements:[]};let commit=false,rejection;
   // The callback gets a view that stops working when this call ends, so a
   // deferred edit from an async callback cannot reach the live model.
   let open=true;
@@ -70,21 +137,33 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   try{
    const returned=fn(guarded);
    if(returned?.then)throw new TypeError('Use a synchronous callback');
-   if(batch.failure)return {...batch.failure,values:batch.original};
-   const answer=result();commit=!simulating;return answer;
+   if(batch.failure){
+    const failed={...batch.failure,values:batch.original};
+    rejection=true;
+    if(diagnose&&failed.reason==='infeasible')failed.conflict=impliedConflict(batch.conflict,batch.edits);
+    return failed;
+   }
+   const answer=result(),changed=!sameState(entryState(before),entryState(capture()));
+   const done={...answer,outcome:anyAdjusted(batch.edits)?'adjusted':changed?'applied':'unchanged',edits:batch.edits};
+   if(context)done.change=buildChange(beforeSnapshot,api.snapshot,batch);
+   commit=!simulating;return done;
   }finally{
    open=false;batch=undefined;past.splice(0,past.length,...undo);future.splice(0,future.length,...redo);
    if(commit){remember(before);if(name&&past.at(-1)===before)labels.set(before,name);notify();}
-   else{restore(before);trace.last=last;}
+   else{
+    restore(before);trace.last=last;
+    // A rejected transaction supersedes the earlier rejection, so the stale one must not be reported: it explains nothing now (pass diagnose to the transaction to explain it). A simulation changes no diagnostics and a throw is not a rejection.
+    trace.conflict=rejection&&!simulating?undefined:lastConflict;
+   }
   }
  };
  const toggle=(handle,disabled)=>attempt(d=>{
   const ids=idsOf(handle);
-  if(!Array.isArray(ids)||!ids.length)throw new TypeError('Unknown rule handle');
+  if(!Array.isArray(ids)||!ids.length)throw problem('unknown-rule','Unknown rule handle');
   if(disabled===undefined)disabled=ids.every(id=>!d.rules.find(r=>r.id===id)?.disabled);
   for(const id of ids){
    const rule=d.rules.find(r=>r.id===id);
-   if(!rule)throw new TypeError('Unknown rule handle');
+   if(!rule)throw problem('unknown-rule','Unknown rule handle');
    if(disabled)rule.disabled=true;else delete rule.disabled;
   }
  });
@@ -102,24 +181,29 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    guard();if(batch)throw new Error('History is unavailable in a transaction');
    past.length=future.length=0;
   },
-  transaction:(fn,options)=>run(fn,false,options),simulate:fn=>run(fn,true),
+  transaction:(fn,options)=>run(fn,false,options),simulate:(fn,options)=>run(fn,true,options),
   reset:()=>{const before=capture();restore(initial);remember(before);return result();},
   disable:h=>toggle(h,true),enable:h=>toggle(h,false),
+  explainConflict:()=>impliedConflict(trace.conflict),
   explain:target=>{
    const accepted=api.value(target),e=read(typeof target==='string'?api.variable(target):target);
    const last=trace.last;
-   const index=last?.edits.findIndex(([x])=>same(x.tree,e.tree)&&x.constant===e.constant&&same(x.terms,e.terms))??-1;
-   const requested=index<0?null:last.edits[index][1],limitedBy=[];
+   const index=last?.edits.findIndex(([x,,tier])=>tier!=='intent'&&same(x.tree,e.tree)&&x.constant===e.constant&&same(x.terms,e.terms))??-1;
+   const requested=index<0?null:last.edits[index][1],limitedBy=[],limits=[];
    if(requested!==null&&Math.abs(accepted-requested)>1e-6){
+    const gap=Math.abs(accepted-requested);
     for(const rule of last.draft.rules){
      if(rule.disabled)continue;
      try{
       const value=replay({...last.draft,rules:last.draft.rules.filter(r=>r!==rule)},last.edits,e);
-      if(Math.abs(value-requested)+1e-6<Math.abs(accepted-requested))limitedBy.push(rule.name??rule.id);
+      if(Math.abs(value-requested)+1e-6<gap){limitedBy.push(rule.name??rule.id);limits.push({kind:'rule',id:rule.id,...(rule.name?{name:rule.name}:{})});}
      }catch{/* A rejected counterfactual supplies no evidence. */}
     }
+    for(const {key,info} of builtins(last.draft)){
+     try{if(Math.abs(replay(last.draft,last.edits,e,key)-requested)+1e-6<gap)limits.push(info);}catch{/* No evidence. */}
+    }
    }
-   return {requested,accepted,limitedBy};
+   return {requested,accepted,limitedBy,limits};
   }
  });
  for(const key of ['edit','add','remove','replace','resize','addObject','deleteObject','enable','disable','toggle','clear','undo','redo','reset']){
@@ -128,21 +212,30 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    guard();
    if(batch&&['undo','redo'].includes(key))throw new Error('History is unavailable in a transaction');
    const label=key==='undo'?api.undoLabel:key==='redo'?api.redoLabel:null;
-   const answer=mutate(...args);
+   const before=capture(),answer=mutate(...args);
    if(label)labels.set((key==='undo'?future:past).at(-1),label);
-   if(!answer.ok){if(batch)batch.failure??=answer;return answer;}
+   if(!answer.ok){if(batch&&!batch.failure){batch.failure=answer;batch.conflict=trace.conflict;}return answer;}
+   trace.conflict=undefined;
    if(key!=='edit')trace.last=undefined;
+   if(key==='replace'&&batch)batch.replacements.push({removed:idsOf(args[0]),added:answer.handle.ids});
+   const done=conclude(answer,before,{edit:key==='edit',key});
    if(!batch)notify();
-   return answer;
+   return done;
   };
  }
  const begin=api.beginEdit;
- api.beginEdit=target=>{
+ api.beginEdit=(target,options)=>{
   guard();if(batch)throw new Error('Gestures require a separate commit');
-  const last=trace.last,g=begin(target);
+  const last=trace.last,lastConflict=trace.conflict,g=begin(target,options);
   let open=true;
-  const cancel=()=>{const answer=g.cancel();open=false;trace.last=last;return answer;};
-  return {update:g.update,cancel,commit:()=>{const answer=g.commit();open=false;notify();return answer;},[Symbol.dispose]:()=>{if(open)cancel();}};
+  const start=capture();
+  const cancel=()=>{const answer=g.cancel();open=false;trace.last=last;trace.conflict=lastConflict;return {...answer,outcome:'unchanged',edits:[]};};
+  const update=(...args)=>{const before=capture(),answer=g.update(...args);return conclude(answer,before,{edit:true});};
+  const commit=()=>{
+   const answer=g.commit();open=false;notify();
+   return {...answer,outcome:sameState(entryState(start),entryState(capture()))?'unchanged':'applied',edits:[]};
+  };
+  return {update,cancel,commit,[Symbol.dispose]:()=>{if(open)cancel();}};
  };
  return api;
 };

@@ -35,14 +35,16 @@ Three structural types describe geometry. Each defaults to numbers, and `T` chan
 - **Axes:** `x` is horizontal, `y` is vertical, both measured from the top-left of the container. Layouts do not flip for right-to-left writing; `left` always means the smaller `x`.
 - **Dimensions:** `width` and `height`. A resize patch accepts only these two.
 - **Edges and centers:** `left`, `top`, `right`, `bottom`, `centerX`, `centerY`. They are read-only references for use in rules. You cannot edit one directly; edit `x`, `y`, `width` or `height`, or add a rule on the edge.
-- **Inset:** `createLayout({ inset })` is one number, the minimum distance between every object and the container edge on all four sides. There is no per-side inset type yet. `minSize` is the minimum `width` and `height`.
+- **Inset:** `createLayout({ inset })` is one number, the minimum distance between every object and the container edge on all four sides. There is no per-side inset type yet. When one is added it will be named `Insets<T>` with the keys `top`, `right`, `bottom` and `left`, matching Window Algebra. `minSize` is the minimum `width` and `height`.
 - **Corners:** not exposed. Combine an x edge with a y edge, such as `right` with `bottom`.
 
 All numeric geometry must be finite numbers within the model limit. CSS lengths such as `'12px'`, `'50%'` and `'2rem'`, numeric strings, `null`, `NaN` and objects with `valueOf` are rejected: constructors throw `TypeError`, and mutations return `{ ok: false, reason: 'invalid' }` without changing the model. Resolve CSS units in your own code, with a measured layout, before passing numbers in.
 
 ### Coordinate convention
 
-`Point`, `Size` and `Rect` are structural only. They carry no units, origin, space, anchor or timestamp, and Constrain assigns none beyond this one rule for layouts: a layout's numbers are **unit-less solver coordinates** in one plane whose origin is the container's top-left corner, **x grows right and y grows down**, and a `Rect`'s `x` and `y` name its top-left corner. `top` is therefore the smaller `y`, and `bottom` the larger. Nothing is pinned to pixels. Layouts work in any unit, as long as the numbers stay finite and within the model limits.
+`Point`, `Size` and `Rect` are structural only. They carry no units, origin, space, anchor or timestamp, and Constrain assigns none beyond this one rule for layouts: a layout's numbers are **unit-less solver coordinates** in one plane whose origin is the container's top-left corner, **x grows right and y grows down**, and a `Rect`'s `(x, y)` is its **minimum-coordinate corner** with `width` and `height` of at least zero. In a Y-down space such as a layout, that corner is the top-left. `top` is therefore the smaller `y`, and `bottom` the larger. This is the one rule shared with Window Algebra and ecmanim ([ecmanim#200](https://github.com/johnhenry/ecmanim/issues/200)); in a Y-up space the minimum corner would be the bottom-left, so convert such rectangles before solving.
+
+The structural label `CoordinateSpace = { name, units, origin, yAxis }` is exported so a measurement or resolved rectangle can say which space it is in. A layout is the **`container`** space: `{ name: 'container', units: 'solver', origin: 'top-left', yAxis: 'down' }`. Constrain never reads or writes this label; it is documentation an adapter can carry. Space names are not reused across the three libraries: Window Algebra has `stage`, `output`, `viewport` and `desktop`, ecmanim has `local`, `world`, `camera` and `frame`, and Constrain has `container`. Nothing is pinned to pixels. Layouts work in any unit, as long as the numbers stay finite and within the model limits.
 
 Anything else is the caller's job to convert before and after solving, and to state separately: a scene that is centered and Y-up, a stage that is right-to-left, a world, camera or viewport space, an anchor other than top-left, and the time a measurement was taken. An adapter normalizes its source rectangles to this convention, solves, and maps the accepted rectangles back; the structural types alone do not make positions from different conventions interchangeable.
 
@@ -74,13 +76,60 @@ All geometry solves together. Required rules and bounds must hold. Explicit stro
 
 `edit(object, patch)` accepts x/y/width/height together; `edit(expression, number)` also supports derived coordinates. `beginEdit(target)` provides update/commit/cancel, with one undo step per changing gesture. Ordinary mutations throw during an open gesture. Successful changing operations retain up to 100 undo entries; rejected/no-op operations do not add entries. `values` and `snapshot` are detached copies.
 
+## Edit intent and resize anchors
+
+An edit patch is a strong preference. Left alone, the solver keeps every object's size and then its position, so dragging a left edge by editing `x` moves the object and the right edge goes with it. To resize from one edge, say what must hold still. `edit(target, patch, intent)` and `beginEdit(target, intent)` take an optional `intent`, a closed set of temporary preferences:
+
+| Option | Effect |
+| --- | --- |
+| `preserve` | One name or an array from `left`, `right`, `top`, `bottom` (edges), `centerX`, `centerY` (centers) and `width`, `height` (dimensions). Each keeps the value it had before the edit |
+| `aspect` | `true` keeps the object's current width to height ratio. A number is a ratio to hold, width divided by height |
+| `axis` | `'x'` locks `y` and `height`, `'y'` locks `x` and `width`. Patch keys on the locked axis are dropped, never edited, and listed in the result's `ignored` as `{ path, requested }`; the matching `preserve` entries keep the rest of the object still |
+
+```js
+// Drag the left edge: the right edge stays put when it is feasible.
+layout.edit(photo, { x: 60 }, { preserve: 'right' });
+// Top-left corner: the opposite corner is the anchor.
+layout.edit(photo, { x: 60, y: 70 }, { preserve: ['right', 'bottom'] });
+// Resize about the center.
+layout.edit(photo, { width: 300, height: 200 }, { preserve: ['centerX', 'centerY'] });
+// Keep the ratio while one dimension is dragged.
+layout.edit(photo, { width: 300 }, { aspect: true });
+```
+
+| You want | Use |
+| --- | --- |
+| Drag the left, right, top or bottom edge | `preserve` the opposite edge |
+| Drag a corner | `preserve` the two opposite edges |
+| Resize about the center | `preserve: ['centerX', 'centerY']` (one entry for one axis) |
+| Move without resizing | `preserve: ['width', 'height']` |
+| Constrain a gesture to one axis | `axis` |
+| Keep the shape | `aspect` |
+
+**Precedence**, strongest first: required rules and built-in limits (stage, inset, minimum size) → the edit targets themselves and explicit `strong` rules → the intent → explicit `medium` and `weak` rules → size stays → position stays. An intent therefore wins over soft rules while the edit is solved, and loses to anything above it; the model's own rules apply again on the next edit. Intent rows share one tier with equal weight, so list only compatible entries: if you preserve `left`, `right` and `width` while editing `width`, the solver accepts an equal-cost compromise.
+
+**When preserving is impossible.** An intent is never an error. The solver gets as close as the stronger constraints allow. The result carries `intent`, one entry per preference with `preferred`, `accepted` and `honored`, so you can tell a left drag that kept its right edge from one stopped by the stage:
+
+```js
+const stopped = layout.edit(photo, { x: -300 }, { preserve: 'right' });
+// x stops at the inset, the right edge still holds: honored true, outcome 'adjusted'
+const grown = layout.edit(photo, { width: 900 }, { preserve: 'centerX' });
+// the stage cuts the width off, so the center cannot hold: honored false
+```
+
+**Same semantics everywhere.** The options work identically in direct edits, inside `simulate` and `transaction` callbacks, and in gestures. A gesture measures anchors at its start, not at the previous update, so repeated updates do not drift. `update(patch, intent)` replaces the gesture's intent for that update only, which suits a modifier key pressed mid-drag.
+
+**Nothing is stored.** Intent rows exist for one solve. They never appear in `snapshot.rules`, `model.rules`, history or `explain` records, and they are gone after commit, cancel (including disposal with `using`), rejection and `simulate`. A later edit starts clean and never inherits a previous gesture's modifiers. An invalid intent rejects the edit with `invalid-input` (or throws from `beginEdit`, like an unknown target).
+
+**Gesture options compared with Window Algebra.** [window-algebra#30](https://github.com/johnhenry/window-algebra/issues/30) lists axis locking, centered versus opposite-edge resizing, aspect preservation and snapping. The first three map onto `axis`, `preserve` and `aspect`. Device input stays outside the solver: deciding which edge a pointer grabbed, which axis the pointer favors, whether Alt or Shift is held and when a gesture ends is the host's job, and it passes the resulting numbers and options in. Snapping, and bypassing it, is also the host's job: round the requested numbers before the edit (or not). Accepted values are never snapped. Intent applies to layout objects only, not to scalar models or palettes.
+
 ## Failure, limits, and membership
 
-Rule constructors validate syntax and ownership immediately. Layout mutations return `{ok:false,reason,message,values}` for invalid input or conflicts; accepted geometry remains unchanged. A rejected required system may include a detached `draft` for application diagnostics. Constructors throw if no valid initial layout exists. Core does not promise a minimal conflict set; the workspace runs a time-bounded reduction of rule groups.
+Rule constructors validate syntax and ownership immediately. Layout mutations return `{ok:false,reason,message,values}` for invalid input or conflicts; accepted geometry remains unchanged. A rejected required system may include a detached `draft` for application diagnostics. Constructors throw if no valid initial layout exists. Results carry an `outcome`, a stable `reason` and a coarse `category`; see [Read the result](lifecycle.md#read-the-result). To find out why a request conflicts, ask on demand with `layout.explainConflict()`: it reports an irreducible (not minimum, not unique) set of required rules and built-in limits, see [Why a request was limited or rejected](lifecycle.md#why-a-request-was-limited-or-rejected). The workspace runs its own time-bounded reduction of rule groups.
 
 Limits: 1–16 objects, 64 rule groups, 2–16 expressions per share/distribute group, and 2048 expanded constraints. Names match `[a-z][a-zA-Z0-9_]{0,31}`. Positive canvas dimensions are at most 10000. Default inset is 16 and minimum size is 48, both configurable. Scalars and coefficients have magnitude at most 1000000. Distribution ratios are .01–100. Required normalized residual tolerance is 1e-6.
 
-Deleting an object removes every group that references it, including an entire allocation group. Undo restores groups and identities. Model snapshots are version 2; the workspace uses a new storage key so earlier geometry policies are not silently reinterpreted.
+Deleting an object removes every group that references it, including an entire allocation group. Undo restores groups and identities. Model snapshots are version 2 and can be validated, migrated and compared with `checkSnapshot`, `migrateSnapshot`, `restoreSnapshot` and `diffSnapshots` (see [Save and restore](lifecycle.md#save-and-restore)); the workspace uses a new storage key so earlier geometry policies are not silently reinterpreted.
 
 ## Migration and rendering
 

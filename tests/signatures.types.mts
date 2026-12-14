@@ -1,4 +1,4 @@
-import {createLayout,createPalette,createModel,equal,type RuleGroup} from '../model/index.mjs';
+import {createLayout,createPalette,createModel,equal,checkSnapshot,migrateSnapshot,restoreSnapshot,diffSnapshots,type RuleGroup,type FailureCode,type EditOutcome,type Result,type ScalarResult} from '../model/index.mjs';
 import {equalWidth,centerOn,rightOf} from '../model/recipes.mjs';
 const layout=createLayout({bounds:{width:600,height:400},objects:{photo:{x:20,y:20,width:100,height:100}}});
 const photo=layout.object('photo');
@@ -184,3 +184,99 @@ layout.refs.photo.width = layout.refs.photo.height;
 // @ts-expect-error Box was replaced by Rect before publication.
 import type {Box} from '@johnhenry/constrain';
 void [symbolic, asPoint];
+
+// Outcomes narrow on ok and on outcome. Accepted results carry edits; rejected results carry codes and reasons.
+const request=layout.edit('photo',{width:5});
+if(request.ok){
+ const outcome:'applied'|'adjusted'|'unchanged'=request.outcome;
+ const requested:number=request.edits[0].requested;
+ // @ts-expect-error An accepted result has no failure reason.
+ request.reason;
+ // @ts-expect-error An accepted result is never rejected.
+ const impossible:'rejected'=request.outcome;
+}else{
+ const outcome:'rejected'=request.outcome;
+ const reason:FailureCode=request.reason;
+ const category:'invalid'|'missing'|'conflict'=request.category;
+ const detail:unknown=request.detail;
+ // @ts-expect-error The failure field is reason. There is no code field.
+ request.code;
+ // @ts-expect-error A rejected result has no edits.
+ request.edits;
+ // @ts-expect-error A layout result never reports the scalar categories.
+ const wrongCategory:'failed'=request.category;
+}
+const label=(answer:Result):string=>{
+ switch(answer.outcome){
+  case 'applied':case 'adjusted':case 'unchanged':return String(answer.edits.length);
+  case 'rejected':return answer.reason;
+ }
+};
+const exhaustive=(outcome:EditOutcome):number=>outcome==='rejected'?0:outcome==='adjusted'?1:outcome==='applied'?2:outcome==='unchanged'?3:outcome satisfies never;
+if(request.outcome==='rejected')request.message.length;
+const added=layout.add(equal(photo.width,10));
+if(added.ok)added.handle.ids;else{
+ // @ts-expect-error Only accepted additions have a handle.
+ added.handle;
+}
+const scalarAnswer:ScalarResult=model.edit('a',3);
+if(!scalarAnswer.ok){const category:'invalid'|'missing'|'conflict'|'failed'=scalarAnswer.category;const reason:FailureCode=scalarAnswer.reason;}
+const gamut=palette.edit('brand',{chroma:.4});
+if(gamut.outcome==='rejected'&&gamut.reason==='domain'&&gamut.category==='conflict')gamut.values.brand.chroma;
+// Edit intent: preferences are checked, and only layouts accept them.
+layout.edit('photo',{x:10},{preserve:'right'});
+layout.edit(photo.left,10,{preserve:['right','bottom'],aspect:true});
+layout.beginEdit('photo',{preserve:'centerX',axis:'y'}).update({width:200},{aspect:1.5});
+layout.beginEdit(photo,{preserve:['width','height']}).update({x:3});
+// @ts-expect-error Unknown anchor.
+layout.edit('photo',{x:10},{preserve:'middle'});
+// @ts-expect-error Unknown option.
+layout.edit('photo',{x:10},{snap:true});
+// @ts-expect-error Axis is x or y.
+layout.edit('photo',{x:10},{axis:'z'});
+// @ts-expect-error Scalar gestures take no intent.
+model.beginEdit('a').update(3,{preserve:'left'});
+// @ts-expect-error Scalar edits take no intent.
+model.edit('a',3,{preserve:'left'});
+const intentAnswer=layout.edit('photo',{x:10},{preserve:'right'});
+if(intentAnswer.ok)intentAnswer.intent?.[0].honored;
+// Context and diagnosis are opt-in options with a closed shape.
+const trial=layout.simulate(m=>m.edit('photo',{x:3}),{context:true});
+if(trial.ok)trial.change.context.affected.concat(trial.change.context.requested,trial.change.context.adjusted);
+// Without context there is no change to read.
+const plain=layout.simulate(m=>m.edit('photo',{x:3}));
+// @ts-expect-error No change unless context is true.
+if(plain.ok)plain.change.diff;
+layout.transaction(m=>m.edit('photo',{x:3}),{name:'Nudge',context:true,diagnose:true});
+// @ts-expect-error Misspelled option.
+layout.simulate(m=>m.edit('photo',{x:3}),{contex:true});
+const failed=layout.simulate(m=>m.add(equal(m.refs.photo.width,1)),{diagnose:true});
+if(!failed.ok)failed.conflict?.rules.map(rule=>rule.id);
+const cause=layout.explainConflict();
+if(cause)cause.bounds.map(bound=>bound.kind==='bound'?bound.path:bound.kind);
+const limits=model.explain('a').limits.map(limit=>limit.kind);
+// Snapshots: check, migrate and restore report distinct failure codes and narrow by kind.
+const checked=checkSnapshot(JSON.parse('{}'));
+if(checked.ok){checked.requires.solver;checked.migrated.valueOf();}else{
+ const reason:'malformed'|'unknown-kind'|'unsupported-version'|'future-version'|'missing-solver'|'solver-mismatch'=checked.reason;
+ // @ts-expect-error check never reports restore-failed or incompatible-kind.
+ const tooWide:'restore-failed'=checked.reason;
+ // @ts-expect-error The failure field is reason. There is no code field.
+ checked.code;
+ // @ts-expect-error A failure has no kind-specific report.
+ checked.migrated;
+}
+const migrated=migrateSnapshot(layout.snapshot);
+// @ts-expect-error The snapshot only exists after the ok check.
+migrated.snapshot;
+if(migrated.ok&&migrated.kind==='layout')migrated.snapshot.nodes.map(node=>node.id);
+if(migrated.ok&&migrated.kind==='scalars')migrated.snapshot.bounds;
+const revived=restoreSnapshot(layout.snapshot);
+if(!revived.ok){const why:'malformed'|'unknown-kind'|'unsupported-version'|'future-version'|'missing-solver'|'solver-mismatch'|'restore-failed'=revived.reason;}
+if(!migrated.ok){const why:'malformed'|'unknown-kind'|'unsupported-version'|'future-version'=migrated.reason;}
+if(revived.ok&&revived.kind==='palette')revived.model.css('brand');
+if(revived.ok&&revived.kind==='layout')revived.model.refs;
+const compared=diffSnapshots(layout.snapshot,createLayout.from(layout.snapshot).snapshot,{tolerance:1e-6});
+if(compared.ok)compared.diff.values.map(change=>change.after??change.before).concat(compared.diff.rules.enabled.map(Number));else{const why:'malformed'|'unknown-kind'|'unsupported-version'|'future-version'|'incompatible-kind'=compared.reason;}
+// @ts-expect-error Tolerance is a number.
+diffSnapshots(layout.snapshot,layout.snapshot,{tolerance:'1'});

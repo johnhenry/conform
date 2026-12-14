@@ -1,3 +1,4 @@
+import {problem} from './outcome.mjs';
 const expressions=new WeakMap(),descriptors=new WeakMap(),facades=new WeakMap();
 export const finite=value=>{if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value)>1e6)throw new TypeError('Use finite numbers with magnitude ≤1000000');return value;};
 const mergeOwner=(a,b)=>{if(a&&b&&a!==b)throw new TypeError('References belong to different layouts');return a||b;};
@@ -105,11 +106,11 @@ export const sum=fixed(values=>{if(!Array.isArray(values))throw new TypeError('P
 export const flattenRules=groups=>{
  const result=[],active=new Set();let visited=0;
  const visit=(value,depth)=>{
-  if(++visited>4096||depth>32)throw new TypeError('Rule groups exceed supported nesting or size');
+  if(++visited>4096||depth>32)throw problem('limit-exceeded','Rule groups exceed supported nesting or size');
   if(Array.isArray(value)){
    if(active.has(value))throw new TypeError('Cyclic rule group');
    active.add(value);for(const item of value)visit(item,depth+1);active.delete(value);
-  }else{readDescriptor(value);result.push(value);if(result.length>64)throw new TypeError('Use at most 64 rule groups');}
+  }else{readDescriptor(value);result.push(value);if(result.length>64)throw problem('limit-exceeded','Use at most 64 rule groups');}
  };
  visit(groups,0);if(!result.length)throw new TypeError('Provide at least one rule');return result;
 };

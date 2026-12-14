@@ -1,4 +1,5 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
+import {codeOf,categoryOf,problem,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
 import {read,flattenRules,readDescriptor,expression,finite} from './expressions.mjs';
@@ -33,14 +34,15 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
   if(range.min!==undefined)finite(range.min);if(range.max!==undefined)finite(range.max);
   if(range.min!==undefined&&range.max!==undefined&&range.min>range.max)throw new TypeError('Minimum exceeds maximum');
  }
- const check=value=>{const data=read(value);if(data.owner&&data.owner!==owner)throw new TypeError('Reference belongs to another model');for(const path of Object.keys(data.terms))if(!Object.hasOwn(state.values,path))throw new TypeError('Unknown variable');return {constant:data.constant,terms:{...data.terms},...(data.tree?{tree:data.tree}:{})};};
- const variable=path=>{if(typeof path!=='string'||!Object.hasOwn(state.values,path))throw new TypeError('Unknown variable path');if(!refs.has(path))refs.set(path,expression({constant:0,terms:{[path]:1},refs:[{owner,token,id:path}],owner}));return refs.get(path);};
+ const check=value=>{const data=read(value);if(data.owner&&data.owner!==owner)throw problem('foreign-reference','Reference belongs to another model');for(const path of Object.keys(data.terms))if(!Object.hasOwn(state.values,path))throw problem('unknown-target','Unknown variable');return {constant:data.constant,terms:{...data.terms},...(data.tree?{tree:data.tree}:{})};};
+ const variable=path=>{if(typeof path!=='string'||!Object.hasOwn(state.values,path))throw problem('unknown-target','Unknown variable path');if(!refs.has(path))refs.set(path,expression({constant:0,terms:{[path]:1},refs:[{owner,token,id:path}],owner}));return refs.get(path);};
  const serialize=rule=>{const {expressions,total,...rest}=readDescriptor(rule);return {...clone(rest),expressions:expressions.map(e=>check(expression(e))),...(total?{total:check(expression(total))}:{})};};
  const solve=(draft,edit,lock=false)=>solver?solver.solve(draft,edit,lock,linear):linear(draft,edit,lock);
+ let skipped;
  const linear=(draft,edit,lock=false)=>{
-  if(draft.rules.length>64)throw new TypeError('Use at most 64 rule groups');
+  if(draft.rules.length>64)throw problem('limit-exceeded','Use at most 64 rule groups');
   const rows=[],add=(a,b,operator='==',strength='required',weight=1)=>{rows.push(normalizeRow(combine(a,b),operator,strength,weight));};
-  for(const [path,range]of Object.entries(limits)){const e=check(variable(path));if(range.min!==undefined)add(e,number(range.min),'>=');if(range.max!==undefined)add(e,number(range.max),'<=');}
+  for(const [path,range]of Object.entries(limits)){if(path===skipped)continue;const e=check(variable(path));if(range.min!==undefined)add(e,number(range.min),'>=');if(range.max!==undefined)add(e,number(range.max),'<=');}
   for(const rule of draft.rules){if(rule.disabled)continue;const e=rule.expressions;
    if(rule.type==='share')e.slice(1).forEach(item=>add(item,e[0],'==',rule.strength,rule.weight));
    else if(rule.type==='distribute'){
@@ -57,13 +59,14 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
   validate(expand(solved));return {...draft,values:solved};
  };
  const result=extra=>({ok:true,values:expand(state.values),...extra});
- const failure=e=>({ok:false,reason:['conflict','domain','unresolved'].includes(e.code)?e.code:'invalid',message:e.message,values:expand(state.values)});
+ const failure=e=>({ok:false,outcome:'rejected',reason:codeOf(e),category:categoryOf(codeOf(e)),message:e.message,values:expand(state.values)});
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
- const remember=before=>{if(JSON.stringify(before)!==JSON.stringify(state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
- const attempt=(change,edit,record=true)=>{const before=clone(state);try{const draft=clone(state);change(draft);state=solve(draft,edit);if(edit)trace.last={draft,edits:edit};if(record)remember(before);return result();}catch(e){state=before;return failure(e);}};
- const ids=handle=>{const selected=typeof handle==='string'?[handle]:handle?.ids;if(!Array.isArray(selected)||!selected.length||selected.some(id=>!state.rules.some(r=>r.id===id)))throw new TypeError('Unknown rule handle');return selected;};
+ const remember=before=>{if(!sameState(before,state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
+ const attempt=(change,edit,record=true)=>{const before=clone(state);trace.conflict=undefined;let draft;try{draft=clone(state);change(draft);state=solve(draft,edit);if(edit)trace.last={draft,edits:edit};if(record)remember(before);return result();}catch(e){state=before;if(e.code==='conflict'&&draft)trace.conflict={draft:clone(draft),edits:edit};return failure(e);}};
+ const ids=handle=>{const selected=typeof handle==='string'?[handle]:handle?.ids;if(!Array.isArray(selected)||!selected.length||selected.some(id=>!state.rules.some(r=>r.id===id)))throw problem('unknown-rule','Unknown rule handle');return selected;};
  const resolveTarget=target=>{
   if(typeof target==='string'&&Object.hasOwn(state.values,target))return {scalar:variable(target)};
+  if(typeof target==='string'&&!resolveObject)throw problem('unknown-target','Unknown variable path');
   try{check(target);return {scalar:target};}catch(error){if(!resolveObject)throw error;return {properties:resolveObject(target)};}
  };
  const update=(target,value,record=true,resolved=false)=>{try{
@@ -90,21 +93,26 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
   add:(...rules)=>{idle();try{if(!rules.length)throw new TypeError('Provide at least one rule');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>d.rules.push(...added));return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
   remove:handle=>{idle();try{const selected=ids(handle);return attempt(d=>{d.rules=d.rules.filter(r=>!selected.includes(r.id));});}catch(e){return failure(e);}},
   replace:(handle,...rules)=>{idle();try{const selected=ids(handle);if(!rules.length)throw new TypeError('Provide replacement rules');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>{d.rules=[...d.rules.filter(r=>!selected.includes(r.id)),...added];});return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
-  edit:(target,value)=>{idle();return update(target,value);},
+  edit:(target,value,...rest)=>{idle();return rest.length&&rest[0]!==undefined?failure(new TypeError('Only layouts take edit options')):update(target,value);},
   undo:()=>{idle();if(past.length){future.push(clone(state));state=past.pop();}return result();},redo:()=>{idle();if(future.length){past.push(clone(state));state=future.pop();}return result();},
-  beginEdit:target=>{idle();const ref=resolveTarget(target);const before=clone(state),active={};gesture=active;const ensure=()=>{if(gesture!==active)throw new Error('Gesture is closed');};return {update:value=>{ensure();return update(ref,value,false,true);},commit:()=>{ensure();gesture=undefined;remember(before);return result();},cancel:()=>{ensure();gesture=undefined;state=before;return result();}};},
+  beginEdit:(target,options)=>{idle();if(options!==undefined)throw new TypeError('Only layouts take edit options');const ref=resolveTarget(target);const before=clone(state),active={};gesture=active;const ensure=()=>{if(gesture!==active)throw new Error('Gesture is closed');};return {update:(value,override)=>{ensure();return override!==undefined?failure(new TypeError('Only layouts take edit options')):update(ref,value,false,true);},commit:()=>{ensure();gesture=undefined;remember(before);return result();},cancel:()=>{ensure();gesture=undefined;state=before;return result();}};},
  };
  if(saved){
   state.rules=importRules(api,saved.rules,serialize,descriptorFromRule);
   sequence=Math.max(0,...state.rules.map(r=>Number(r.id.slice(1))));
  }
  state=solve(state,null,!!saved);
- const replay=(draft,edits,e)=>{
-  const solved=solve(draft,edits);
-  if(e.tree)return solver.value(e,solved.values);
-  return e.constant+Object.entries(e.terms).reduce((v,[path,n])=>v+n*solved.values[path],0);
+ const replay=(draft,edits,e,skip)=>{
+  skipped=skip;
+  try{
+   const solved=solve(draft,edits);
+   if(e.tree)return solver.value(e,solved.values);
+   return e.constant+Object.entries(e.terms).reduce((v,[path,n])=>v+n*solved.values[path],0);
+  }finally{skipped=undefined;}
  };
- return lifecycle(api,{capture:()=>clone(state),restore:s=>{state=clone(s);},past,future,remember,idle,attempt,result,trace,replay,evaluate:e=>e.tree?solver.value(e,state.values):api.value(expression(e)),from:snapshot=>from(snapshot,{solver})});
+ const builtins=()=>Object.entries(limits).map(([path,range])=>({key:path,info:{kind:'bound',path,...range}}));
+ const feasible=(draft,skip)=>{skipped=skip;try{linear(draft,null,false);return true;}catch(error){return error.code!=='conflict';}finally{skipped=undefined;}};
+ return lifecycle(api,{builtins,feasible,capture:()=>clone(state),restore:s=>{state=clone(s);},past,future,remember,idle,attempt,result,trace,replay,evaluate:e=>e.tree?solver.value(e,state.values):api.value(expression(e)),from:snapshot=>from(snapshot,{solver})});
 };
 createModel.from=(saved,{solver}={})=>{
  if(saved?.version!==1||saved.kind!=='scalars'||!saved.bounds)throw new TypeError('Invalid scalar snapshot');

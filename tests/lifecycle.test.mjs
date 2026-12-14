@@ -11,7 +11,9 @@ for(const [factory,options,path] of [
  const stop=m.subscribe(x,v=>seen.push(v)),observer=m.observe(v=>all.push(v));
  const {handle}=m.add(atMost(x,90,{name:'Ceiling'}));
  m.edit(x,110);
- assert.deepEqual(m.explain(x),{requested:110,accepted:90,limitedBy:['Ceiling']});
+ const why=m.explain(x);
+ assert.deepEqual({requested:why.requested,accepted:why.accepted,limitedBy:why.limitedBy},{requested:110,accepted:90,limitedBy:['Ceiling']});
+ assert.deepEqual(why.limits.filter(l=>l.kind==='rule'),[{kind:'rule',id:handle.ids[0],name:'Ceiling'}]);
  const saved=m.snapshot;
  assert.equal(m.simulate(a=>a.edit(x,70)).ok,true);
  assert.deepEqual(m.snapshot,saved);
