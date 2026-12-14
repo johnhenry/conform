@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Constrain · Linked windows</title><link rel="stylesheet" href="./demo.css"><link rel="stylesheet" href="./windows.css"></head><body data-demo-page="windows">
+<!-- demo-shell:header -->
+<main id="demo-main" tabindex="-1"><div class="intro"><p class="eyebrow">WINDOW ALGEBRA · GEOMETRY POLICIES</p><h1>Two windows.<br>One relationship.</h1><p>Earth and Mars share a width, a top edge and a 24 px gap. Drag either window or resize it from any edge: the other follows, native size limits hold, and a placement the pair cannot take is refused whole. The adapter is a pair of Window Algebra geometry policies; the page is the real manager, renderer and input adapter.</p></div>
+<section class="windows-lab" aria-labelledby="lab-title"><h2 id="lab-title">Earth and Mars</h2>
+<div class="lab-controls" role="group" aria-label="Link controls">
+<label><input id="linked" type="checkbox" checked> Link the windows</label>
+<button id="bypass-next" type="button" aria-pressed="false">Ignore the link for my next gesture</button>
+<span class="hint">Hold <kbd>Alt</kbd> while dragging to do the same.</span>
+<label>Desktop width <input id="desktop-width" type="range" min="360" max="1100" value="900"><output id="width-out">900 px</output></label>
+<button id="minimize-mars" type="button" aria-pressed="false">Minimize Mars</button>
+<button id="undo" type="button">Undo</button><button id="redo" type="button">Redo</button>
+<button id="limit-mars" type="button" aria-pressed="false">Limit Mars to 360 px wide</button>
+</div>
+<div class="desktop-scroll"><div id="desktop" aria-label="Desktop with two linked windows" data-ready="false"></div></div>
+<dl class="readout" aria-live="polite"><div><dt>Link</dt><dd id="status">loading</dd></div><div><dt>Earth</dt><dd id="earth-rect"></dd></div><div><dt>Mars</dt><dd id="mars-rect"></dd></div><div><dt>Last refusal</dt><dd id="refusal">none</dd></div><div><dt>Undo</dt><dd id="undo-label">nothing to undo</dd></div></dl>
+<p class="notes">The link is state in the manager, so Undo takes back a link edit and its placements in one step, and the desktop width only changes the stage the policies read: nothing is re-created. Images: NASA, <a href="https://science.nasa.gov/resource/image-earthrise/">Earthrise</a> and a <a href="https://science.nasa.gov/photojournal/global-color-views-of-mars/">Viking view of Mars</a>.</p></section>
+<section class="windows-code" aria-labelledby="code-title"><h2 id="code-title">The code</h2><pre><code>import { createWindowManager } from '@johnhenry/window-algebra';
+import { floatingWindows } from '@johnhenry/constrain/window-algebra';
+
+const floating = floatingWindows({ stage: { width: 900, height: 420 } });
+const wm = createWindowManager({ policies: floating.policies, history: true });
+const connection = floating.connect(wm);
+connection.add({ id: 'planets', members: ['earth', 'mars'], gap: 24 });</code></pre></section></main>
+<!-- demo-shell:footer -->
+<script type="module" src="./windows.mjs"></script></body></html>

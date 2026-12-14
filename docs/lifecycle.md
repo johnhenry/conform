@@ -99,6 +99,15 @@ Snapshot failures use the same fields and the same categories:
 
 Three situations are kept apart. A request the model cannot read is **malformed** (`invalid-input` and its siblings). A request whose required rules cannot hold together is **infeasible** (`infeasible`) and is rejected. A request that is feasible but would pass a limit is not an error: it is **adjusted**, and `edits` shows how far the limit moved it. Code written against `0.1.0` must read `reason` where it read `code`, and `category` where it read the old `reason`; see [the 0.2.0 migration notes](migration/0.2.0.md).
 
+The optional [Window Algebra entry](window-algebra.md) uses the same fields for its link requests and adds reasons of its own (a refusal by the manager keeps the manager's reason, with `detail.source: 'window-algebra'`):
+
+| `reason` | `category` | Class | Typical cause |
+| --- | --- | --- | --- |
+| `invalid-input`, `malformed`, `unsupported-version`, `future-version` | `invalid` | Malformed input | A bad link option, or link data that is unreadable, older than any readable version or newer than this release |
+| `unknown-target`, `foreign-reference`, `unknown-link` | `missing` | Absent target | A member window that does not exist, a reference from another manager, a link id or stale handle |
+| `duplicate-link`, `infeasible`, `limit-exceeded`, `stage-unavailable`, `disposed` | `conflict` | Refused | A link id in use, windows that cannot satisfy the links and limits at once (`detail.blockedBy`), more than 6 windows in one group, contradictory links in a restore or import, no usable stage, a disposed connection |
+| `solver-threw` | `failed` | Internal | An unexpected solver error |
+
 `simulate` and `transaction` return the same shapes. A failed step makes the whole call `rejected` with that step's `reason` and `category`, and `values` are the accepted values from before the call. A callback that throws rethrows; nothing is returned.
 
 The vocabulary matches [Window Algebra's command outcomes](https://github.com/johnhenry/window-algebra/issues/25): `applied`, `adjusted`, `unchanged` and `rejected`, a boolean `ok`, stable error codes, and requested versus accepted geometry. Constrain's results keep their domain payloads (values, handles, drafts) and do not carry an event log.

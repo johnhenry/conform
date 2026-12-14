@@ -62,18 +62,24 @@
     "./ecmanim": {
       "types": "./extensions/ecmanim.d.mts",
       "import": "./extensions/ecmanim.mjs"
+    },
+    "./window-algebra": {
+      "types": "./extensions/window-algebra.d.mts",
+      "import": "./extensions/window-algebra.mjs"
     }
   },
   "scripts": {
     "bench:model": "node tooling/bench-model.mjs",
     "bench:core": "node tooling/bench-core.mjs",
     "bench:history": "node tooling/bench-history.mjs",
+    "bench:windows": "node tooling/bench-windows.mjs",
     "pack:solvers": "node tooling/pack-solvers.mjs",
     "build": "npm run build:example",
     "dev": "vite --config tooling/site.config.mjs",
     "build:example": "vite build --config tooling/site.config.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "npm run test:demo-shell && npm run test:relationships && npm run test:editor && npm run test:sync && npm run test:extensions",
+    "test:browser": "npm run test:demo-shell && npm run test:relationships && npm run test:editor && npm run test:sync && npm run test:extensions && npm run test:windows",
+    "test:windows": "node tests/windows-browser.mjs",
     "test:css": "node tests/css-capabilities.mjs",
     "test:sync": "node tests/sync-browser.mjs",
     "check": "npm run test:types && npm test",
@@ -84,6 +90,7 @@
     "build:extensions": "node tooling/build-extensions.mjs",
     "test:extensions": "cargo test --manifest-path extensions/rust/Cargo.toml && node --test tests/extensions.test.mjs tests/extension-scene.test.mjs && node tests/extensions-browser.mjs",
     "test:package:extensions": "node tests/package-extensions.mjs",
+    "test:package:windows": "node tests/package-window-algebra.mjs",
     "test:editor": "node --test tests/editor-presentation.test.mjs && node tests/editor-browser.mjs",
     "test:relationships": "node tests/relationships-browser.mjs",
     "test:affine:browser": "node tests/affine-browser.mjs",
@@ -92,10 +99,11 @@
     "test:model": "node --test tests/model.test.mjs tests/scalars.test.mjs",
     "test:api": "node tests/relationships-browser.mjs",
     "check:branding": "node tooling/check-branding.mjs",
-    "test:types": "tsc --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false tests/signatures.types.mts tests/ecmanim.types.mts"
+    "test:types": "tsc --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false tests/signatures.types.mts tests/ecmanim.types.mts tests/window-algebra.types.mts"
   },
   "devDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",
+    "@johnhenry/window-algebra": "^0.3.0",
     "elkjs": "^0.12.2",
     "highlight.js": "^11.12.0",
     "playwright": "^1.58.0",
@@ -120,9 +128,13 @@
   ],
   "peerDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",
+    "@johnhenry/window-algebra": "^0.3.0",
     "elkjs": "^0.12.2"
   },
   "peerDependenciesMeta": {
+    "@johnhenry/window-algebra": {
+      "optional": true
+    },
     "elkjs": {
       "optional": true
     },

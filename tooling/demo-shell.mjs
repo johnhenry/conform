@@ -4,6 +4,7 @@ const pages=[
  {id:'home',file:'index.html',href:'./',label:'Start',description:'Bidirectional state for JavaScript applications.',links:[['Convert','#temperature'],['Budget','#budget'],['Examples','#examples'],['Split','#affine'],['Timeline','#timeline'],['Panels','#allocation'],['Colors','#colors'],['Area','#products'],['Layout guide','#layout'],['Snippets','#snippets']]},
  {id:'workspace',file:'workspace.html',href:'./workspace.html',label:'Workspace',description:'Drag, resize, edit relationships, and recover from conflicts with the JavaScript API.',links:[['Edit the model','#canvas-title'],['Edit code','#inspection'],['Replay edits','#comparison']]},
  {id:'extensions',file:'extensions.html',href:'./extensions.html',label:'Solver lab',description:'Specialized algorithms for packing, graph layout, optimization, and physics. Optional engines load on demand.',links:[['Packing','#packing'],['Diagrams','#diagram'],['Quadratic','#quadratic'],['Nonlinear','#nonlinear'],['Physics','#physics'],['Read the results','#result-key-title']]},
+ {id:'windows',file:'windows.html',href:'./windows.html',label:'Windows',description:'Linked floating windows: drag, resize, undo, bypass and resize the desktop with Window Algebra.',links:[['Earth and Mars','#lab-title'],['The code','#code-title']]},
  {id:'api',file:'api.html',href:'./api.html',label:'API',description:'Signatures, arguments, return values, and failure behavior.',links:[]},
 ];
 /** Render shared navigation at build/dev time, without a client-side navigation dependency.
