@@ -62,34 +62,53 @@ if(mode==='measure'){
   textAnchors:M.measureAnchors(labels[0]),problems});
 }else if(mode==='motion'){
  const {Scene}=await load('src/scene/Scene.ts');
+ const {Rectangle}=await load('src/index.ts');
  const fps=30,frames=30,frame={x:-7.111111,y:-4,width:14.222222,height:8};
  const probe=new Text('Flipper',{fontSize:.5}),size=M.measureBounds(probe,{camera:new Camera()}).collision.rect;
  const label={width:size.width,height:size.height};
- // an anchor in the middle and a wall that blocks the right side on even frames and the left side on odd frames: every still is valid, a frame-by-frame choice flips sides
- const samples=Array.from({length:frames},(_,i)=>({time:i/fps,labels:[{id:'Flipper',rect:{x:0,y:0,...label},anchor:{x:0,y:-.5}}],
-  obstacles:[i%2===0?{id:'wall',rect:{x:.15,y:-1.3,width:3.2,height:1.6}}:{id:'wall',rect:{x:-3.35,y:-1.3,width:3.2,height:1.6}}]}));
- const strategies={naive:{strategy:'frame-local',weights:{sideSwitch:0,smooth:0}},planned:{strategy:'lookahead',window:6}};
- const result={source,fps,frames,strategies:{}};
- for(const [name,opts] of Object.entries(strategies)){
-  const plan=planLabelMotion({frame,samples,gap:.1,...opts});
-  if(!plan.ok)throw new Error(`${name}: ${plan.message}`);
-  const baked=bakePlacements({times:plan.samples.map(s=>s.time),solveAt:t=>({Flipper:plan.samples.find(s=>Math.abs(s.time-t)<1e-9).placements[0].rect}),source:{fingerprint:'motion'},solver:{fingerprint:name}});
-  const track=createBakedTrack(baked.bake);
-  const anchor=new Text('Anchor',{fontSize:.5}).shift([0,-.5,0]);
-  const flipper=new Text('Flipper',{fontSize:.5});
-  const factory=async()=>{
-   const s=new Scene({fps});
-   s.construct=async function(){
-    this.add(anchor,flipper);
-    let n=0;
-    flipper.addUpdater(m=>{const r=track.at(Math.min(n,frames-1)/fps).rects.Flipper;n++;m.moveTo([r.x+r.width/2,r.y+r.height/2,0]);});
-    await this.wait((frames-1)/fps);
+ const wall=(x,y,w,h)=>({id:'wall',rect:{x,y,width:w,height:h}});
+ const scenes={
+  // an anchor in the middle and a wall that blocks the right side on even frames and the left side on odd frames: every still is valid
+  alternating:{samples:Array.from({length:frames},(_,i)=>({time:i/fps,labels:[{id:'Flipper',rect:{x:0,y:0,...label},anchor:{x:0,y:-.5}}],
+   obstacles:[i%2===0?wall(.15,-1.3,3.2,1.6):wall(-3.35,-1.3,3.2,1.6)]})),
+   strategies:{naive:{strategy:'frame-local',weights:{sideSwitch:0,smooth:0}},frameLocal:{strategy:'frame-local'},lookahead:{strategy:'lookahead',window:6},sequence:{strategy:'sequence'}}},
+  // full-height walls alternate between the two sides and only left and right are allowed: no vertical escape, so every frame forces the other side
+  forced:{samples:Array.from({length:frames},(_,i)=>({time:i/fps,labels:[{id:'Flipper',rect:{x:0,y:0,...label},anchor:{x:0,y:-.5}}],
+   obstacles:[i%2===0?wall(1.4,-4,5,8):wall(-6.4,-4,5,8)]})),
+   plan:{sides:['right','left']},
+   strategies:{frameLocal:{strategy:'frame-local'},lookahead:{strategy:'lookahead',window:6}}}
+ };
+ const result={source,fps,frames,scenes:{}};
+ for(const [sceneName,def] of Object.entries(scenes)){
+  result.scenes[sceneName]={};
+  for(const [name,opts] of Object.entries(def.strategies)){
+   const plan=planLabelMotion({frame,samples:def.samples,gap:.1,...(def.plan??{}),...opts});
+   if(!plan.ok)throw new Error(`${sceneName}/${name}: ${plan.message}`);
+   const baked=bakePlacements({times:plan.samples.map(s=>s.time),solveAt:t=>({Flipper:plan.samples.find(s=>Math.abs(s.time-t)<1e-9).placements[0].rect}),source:{fingerprint:'motion'},solver:{fingerprint:name}});
+   const track=createBakedTrack(baked.bake);
+   // the wall is a real ecmanim shape that follows the obstacle of each frame, so ecmanim itself judges clearance (text-overlap, crossing, covered); nothing is exempted
+   const anchor=new Text('Anchor',{fontSize:.5}).shift([0,-.5,0]);
+   const flipper=new Text('Flipper',{fontSize:.5});
+   const block=new Rectangle({width:1,height:1});block.setFill('#888888',1);
+   const factory=async()=>{
+    const s=new Scene({fps});
+    s.construct=async function(){
+     this.add(anchor,flipper,block);
+     let n=0;
+     const place=()=>{
+      const k=Math.min(n,frames-1),r=track.at(k/fps).rects.Flipper,o=def.samples[k].obstacles[0].rect;n++;
+      flipper.moveTo([r.x+r.width/2,r.y+r.height/2,0]);
+      block.stretchToFitWidth?.(o.width);block.stretchToFitHeight?.(o.height);block.moveTo([o.x+o.width/2,o.y+o.height/2,0]);
+     };
+     flipper.addUpdater(place);
+     await this.wait((frames-1)/fps);
+    };
+    return s;
    };
-   return s;
-  };
-  const report=await M.inspectMotion(null,{sceneFactory:factory,exempt:[{checks:['text-overlap','cut','small-text','off-screen'],reason:'not under test'}]});
-  result.strategies[name]={sideSwitches:plan.metrics.sideSwitches,displacement:plan.metrics.displacement,objective:plan.metrics.objective,
-   problems:report.problems.map(p=>({check:p.check,occurrences:p.occurrences,samples:p.samples})),proof:report.proof,note:report.note};
+   const report=await M.inspectMotion(null,{sceneFactory:factory});
+   result.scenes[sceneName][name]={sideSwitches:plan.metrics.sideSwitches,displacement:plan.metrics.displacement,objective:plan.metrics.objective,infeasible:plan.infeasible.length,
+    problems:report.problems.map(p=>({check:p.check,severity:p.severity,occurrences:p.occurrences,samples:p.samples})),proof:report.proof,note:report.note};
+  }
  }
  write('ecmanim-motion.json',result);
 }else if(mode==='binding'){
