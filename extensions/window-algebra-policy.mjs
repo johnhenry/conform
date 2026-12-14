@@ -107,6 +107,11 @@ export const createPolicies=(stage,{weight=1,contain=true}={})=>{
   // edited window's final place puts it. A host requirement that clamps a companion (or a size limit the solver did not
   // know) breaks the link, so the whole command is refused rather than committed with a link silently broken.
   checkAll(ctx){
+   // Only for the edits the links answer: a pointer, keyboard or programmatic move, resize or snap. A change of a member's size
+   // limits is repaired by the connection in the same undo step, and a put-back (cancel, restore) goes back to a layout that held.
+   if(ctx.kind==='other'||ctx.root===undefined)return true;
+   const phase=ctx.command?.intent?.phase;
+   if(phase==='cancel'||phase==='restore')return true;
    const s=scene({...ctx,id:ctx.root});if(!usable(s))return true;
    const rootRect=ctx.proposal[ctx.root];
    if(!rootRect)return true;
@@ -114,8 +119,12 @@ export const createPolicies=(stage,{weight=1,contain=true}={})=>{
    if(!out.ok)return refusal({...ctx,id:ctx.root},s,out);
    const broken=[];
    for(const id of s.component.members){
-    const proposed=ctx.proposal[id]??ctx.state.windows[id].placement,expected=out.rects[id];
-    if(!near(full(ctx.state.windows[id].placement,proposed),expected))broken.push({kind:'host-policy',window:id,expected:{...expected},proposed:full(ctx.state.windows[id].placement,proposed)});
+    const proposed=full(ctx.state.windows[id].placement,ctx.proposal[id]??ctx.state.windows[id].placement),expected=out.rects[id];
+    if(near(proposed,expected))continue;
+    // Who kept it from where the links put it: the policies Window Algebra says changed it (or its own size limits).
+    const by=ctx.settled?.[id]?.changedBy??[];
+    const policies=by.filter(name=>name!=='size-limits');
+    broken.push(!policies.length&&by.includes('size-limits')?{kind:'native-limit',window:id,limit:'size-limits',expected:{...expected},proposed}:{kind:'host-policy',window:id,expected:{...expected},proposed,policies});
    }
    if(!broken.length)return true;
    return {ok:false,reason:'link-broken',detail:{window:ctx.root,links:s.component.links.map(l=>l.id),blockedBy:broken,message:sentence(broken)}};

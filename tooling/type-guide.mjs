@@ -267,6 +267,7 @@ export const typeGroups=[
   StageControl:["The stage linked windows share", "Read it, set it, subscribe to it or let it follow an element.", "createStage", "floatingWindows"],
   LinksPolicy:["The link preference", "Answers for the edited window with the nearest placement the links allow. Weight 1 by default, bypassable by name.", "floatingWindows", "POLICY_NAME"],
   LinksIntegrityPolicy:["The link requirement", "Names the other members as companions and refuses, whole, a placement no link can live with or one a host policy broke, with the reasons in detail.blockedBy.", "floatingWindows", "INTEGRITY_NAME"],
+  JointContextLike:["What checkAll is told", "The final edit: the windows the command changed, who changed what (settled) and the state before the command. Window Algebra's joint context satisfies it.", "floatingWindows"],
   LinkVerdict:["A refusing verdict of the link requirement", "ok false, a reason (link-infeasible or link-broken) and the window, the links and what blocks the placement.", "floatingWindows"],
   LinkProblem:["A stored link that could not be read", "Malformed, or a carrier of an unsupported or newer version, with the link and why. Reading never throws.", "readLinks"],
   LinksRegistration:["The links' extension-data registration", "Window Algebra's { version, validate, migrate } for the links' namespace: pass it as createWindowManager({ extensionData }).", "floatingWindows", "NAMESPACE"],

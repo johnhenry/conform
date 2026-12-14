@@ -33,9 +33,10 @@ const fromManager=(result,fallback)=>{
 };
 /** The links a saved workspace holds: from the slot, or from the carrier rules of a 0.2.0 state. A rejection names what is wrong with them. */
 const linksOfData=data=>{
- const value=data.extensions?.[NAMESPACE];
- if(value!==undefined){
-  const version=data.extensionVersions?.[NAMESPACE]??0;
+ const envelope=data.extensions?.[NAMESPACE];
+ if(envelope!==undefined){
+  if(!isObject(envelope)||!('value' in envelope))return failure('malformed','The link data is { version, value }');
+  const version=envelope.version??0,value=envelope.value;
   if(!Number.isInteger(version)||version<0)return failure('malformed','The link data has no readable version');
   if(version>LINK_VERSION)return failure('future-version',`Link data version ${version} was saved by a newer release (this one reads ${LINK_VERSION})`,{version});
   const migrated=registration.migrate(version,value),read=decodeValue(migrated);
@@ -373,7 +374,7 @@ export const connect=(floating,wm,options={})=>{
    if(event?.type!=='command/rejected'||event.reason!=='policy-violation'||typeof event.detail?.reason!=='string'||!event.detail.reason.startsWith('link-'))continue;
    const hosts=(wm.policies??[]).filter(p=>p.kind==='requirement'&&p.name!==INTEGRITY_NAME).map(p=>p.name);
    const raw=describeRejection(event,command);
-   const info=Object.freeze({...raw,blockedBy:raw.blockedBy.map(item=>item?.kind==='host-policy'?{...item,policies:hosts}:item)});
+   const info=Object.freeze({...raw,blockedBy:raw.blockedBy.map(item=>item?.kind==='host-policy'&&!item.policies?.length?{...item,policies:hosts}:item)});
    for(const l of [...rejectionListeners])l(info);
   }
  });
@@ -485,8 +486,7 @@ export const connect=(floating,wm,options={})=>{
    // Links that cannot all hold, or a group past the cap, are refused before anything changes.
    const tooBig=overCap(read.links);if(tooBig)return tooBig;
    const clash=contradicts(read.links);if(clash)return clash;
-   // A state saved by Window Algebra 0.2.0 carries its links as rules: they are written into the slot as the state arrives, in the same step.
-   if(read.legacy)data={...data,config:{...data.config,rules:data.config.rules.filter(rule=>!read.ids.includes(rule.id))},extensions:{...(data.extensions??{}),[NAMESPACE]:{links:read.links.map(plain)}},extensionVersions:{...(data.extensionVersions??{}),[NAMESPACE]:LINK_VERSION}};
+   // A state saved by Window Algebra 0.2.0 carries its links as rules: they are converted into the slot right after, quietly, as the restore's own step.
    const out=wm.restoreState(data);
    if(!out.ok)return {...fromManager(out,'restore-failed'),reason:out.reason??'restore-failed'};
    const st=state(),now=readLinks(st).links;

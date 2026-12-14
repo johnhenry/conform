@@ -24,6 +24,8 @@ export interface WindowManagerLike {
 }
 /** What a geometry policy is told. Window Algebra's `PolicyContext` satisfies it. */
 export interface PolicyContextLike {readonly id:string;readonly root:string;readonly proposal:Readonly<Record<string,ProposedRectLike>>;readonly kind:'move'|'resize'|'snap'|'detach';readonly state:object;readonly window:object;readonly command:object;readonly intent:object;readonly companion?:object}
+/** What `checkAll` is told: the whole edit once it is final. `id` and `root` are the window a command names (none for some commands); `kind` is `'other'` for a command that is not a move, resize, snap or detach; `proposal` holds the floating windows the command changed and `settled` says who changed what. */
+export interface JointContextLike {readonly id?:string;readonly root?:string;readonly kind:'move'|'resize'|'snap'|'detach'|'other';readonly state:object;readonly command:object;readonly proposal:Readonly<Record<string,ProposedRectLike>>;readonly settled?:Readonly<Record<string,{readonly requested:ProposedRectLike;readonly final:ProposedRectLike;readonly changedBy:readonly string[];readonly askedBy?:readonly string[]}>>;readonly changed?:readonly string[];readonly window?:object}
 /** The numeric fields of a proposed placement. */
 export type ProposedRectLike=Partial<Rect>;
 
@@ -62,7 +64,7 @@ export type Blocker=
  |{kind:'link-gap';link:string;between:readonly string[]}
  |{kind:'link-size';link:string;match:'width'|'height'|'both'}
  |{kind:'link-align';link:string;align:'start'|'center'|'end'}
- |{kind:'native-limit';window:string;limit:string;value?:unknown}
+ |{kind:'native-limit';window:string;limit:string;value?:unknown;expected?:Rect;proposed?:Rect}
  |{kind:'pinned';window:string;fields:readonly string[]}
  |{kind:'stage';width?:number;height?:number}
  |{kind:'host-policy';window:string;expected:Rect;proposed:Rect;policies?:readonly string[]}
@@ -156,10 +158,10 @@ export interface LinksPolicy {
 /** The requirement: it names the other members as companions, refuses a placement no link can live with (`detail.reason: 'link-infeasible'`) and, once per command over the final joint placement, one a host policy broke (`'link-broken'`), with `detail.blockedBy`. It stands aside only for `bypass: ['constrain/links']` and the links named `link:<id>`. */
 export interface LinksIntegrityPolicy {
  readonly name:'constrain/links:integrity';readonly kind:'requirement';
- applies(ctx:PolicyContextLike):boolean;
+ applies(ctx:PolicyContextLike|JointContextLike):boolean;
  companions(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):Record<string,ProposedRectLike>|null;
  check(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):true|LinkVerdict;
- checkAll(ctx:PolicyContextLike):true|LinkVerdict;
+ checkAll(ctx:JointContextLike):true|LinkVerdict;
 }
 /** A refusing verdict of the integrity requirement. */
 export type LinkVerdict={ok:false;reason:string;detail:{window:string;links:readonly string[];blockedBy:readonly Blocker[];message:string}};

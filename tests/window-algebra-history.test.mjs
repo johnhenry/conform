@@ -90,12 +90,12 @@ test('a link whose member is missing after a restore is suspended, never dropped
  assert.ok(out);
 });
 
-const slotOf=snapshot=>snapshot.extensions[NAMESPACE];
+const slotOf=snapshot=>snapshot.extensions[NAMESPACE].value;
 /** What Window Algebra 0.2.0 saved: state version 3, each link a carrier rule, no slot. */
 const legacy=(snapshot,tamper=app=>app)=>{
  const old=structuredClone(snapshot);
  const rules=slotOf(old).links.map(link=>{const rule=carrier(link);return {...rule,match:{app:tamper(rule.match.app)}};});
- delete old.extensions;delete old.extensionVersions;old.version=3;
+ delete old.extensions;old.version=3;
  old.config.rules=[...(old.config.rules??[]),...rules];
  return old;
 };
@@ -103,7 +103,7 @@ const legacy=(snapshot,tamper=app=>app)=>{
 test('stale, future and malformed link data refuse the restore and preserve both the manager and the links',()=>{
  const a=desk({link:true});
  const good=a.wm.snapshot();
- const withSlot=(value,version=LINK_VERSION)=>{const s=structuredClone(good);s.extensions[NAMESPACE]=value;s.extensionVersions[NAMESPACE]=version;return s;};
+ const withSlot=(value,version=LINK_VERSION)=>{const s=structuredClone(good);s.extensions[NAMESPACE]={version,value};return s;};
  const link=slotOf(good).links[0];
  const cases={
   'future-version':[withSlot(slotOf(good),LINK_VERSION+1)],
@@ -146,7 +146,7 @@ test('a state saved by Window Algebra 0.2.0 (links as carrier rules) is read, an
  const out=b.connection.restore(old);
  assert.equal(out.ok,true,JSON.stringify(out));assert.deepEqual(out.links,['pair','off']);
  assert.equal(b.wm.getState().config.rules.length,0,'no carrier is left');
- assert.equal(readLinks(b.wm.getState()).legacy,false);assert.equal(b.wm.getState().extensionVersions[NAMESPACE],LINK_VERSION);
+ assert.equal(readLinks(b.wm.getState()).legacy,false);assert.equal(b.wm.getState().extensions[NAMESPACE].version,LINK_VERSION);
  b.wm.undo();assert.equal(b.connection.links.length,0,'one step took the restore and its links');
  // straight into the manager: the connection converts it, with no undo step of its own
  const c=desk({windows:{}});
@@ -182,7 +182,7 @@ test('a link read from state is frozen data; unreadable entries are reported, no
  const {wm}=desk({link:true});
  const read=readLinks(wm.getState());
  assert.equal(Object.isFrozen(read.links[0]),true);assert.equal(read.problems.length,0);
- const good=wm.getState().extensions[NAMESPACE].links[0];
+ const good=wm.getState().extensions[NAMESPACE].value.links[0];
  const broken=WA.update(wm.getState(),{type:'extension/set',namespace:NAMESPACE,value:{links:[good,'junk',{...good,id:'z',members:['earth']}]}}).state;
  assert.equal(readLinks(broken).problems.length,2);assert.equal(readLinks(broken).problems[0].reason,'malformed');assert.equal(readLinks(broken).links.length,1);
  const odd=WA.update(wm.getState(),{type:'extension/set',namespace:NAMESPACE,value:{nope:1}}).state;

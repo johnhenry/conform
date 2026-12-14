@@ -174,7 +174,7 @@ test('S11: a restore or import with contradictory links is refused, changing not
  const {wm,connection}=desk({link:true});
  const snap=wm.snapshot();
  const contradictory=structuredClone(snap);
- contradictory.extensions[NAMESPACE].links.push({...contradictory.extensions[NAMESPACE].links[0],id:'x',gap:0});
+ contradictory.extensions[NAMESPACE].value.links.push({...contradictory.extensions[NAMESPACE].value.links[0],id:'x',gap:0});
  const before=wm.getState(),log=wm.log.length;
  for(const out of [connection.restore(contradictory),wm.restoreState(contradictory)]){
   assert.equal(out.ok,false);assert.equal(out.category,out.reason==='infeasible'?'conflict':'invalid');
@@ -185,8 +185,8 @@ test('S11: a restore or import with contradictory links is refused, changing not
  assert.equal(wm.getState(),before);assert.equal(wm.log.length,log);
  // a 0.2.0 state with the same contradiction
  const old=structuredClone(snap);
-  old.version=3;delete old.extensions;delete old.extensionVersions;
- old.config.rules=[carrier(snap.extensions[NAMESPACE].links[0]),carrier({...snap.extensions[NAMESPACE].links[0],id:'x',gap:0})];
+  old.version=3;delete old.extensions;
+ old.config.rules=[carrier(snap.extensions[NAMESPACE].value.links[0]),carrier({...snap.extensions[NAMESPACE].value.links[0],id:'x',gap:0})];
  assert.equal(connection.restore(old).reason,'infeasible');
  const imp=connection.import({kind:'constrain/window-algebra/links',version:LINK_VERSION,links:[{id:'p',members:['earth','mars'],gap:5},{id:'q',members:['earth','mars'],gap:50}]},{place:false});
  assert.equal(imp.ok,false);assert.equal(imp.reason,'infeasible');
@@ -201,9 +201,9 @@ test('nits: a rejection carries the shared contract only, with extra information
   connection.add({members:['earth','zzz']}),
   connection.remove('nope'),
   connection.restore('{bad'),
-  (()=>{const s=wm.snapshot();s.extensions[NAMESPACE].links[0].gap='x';return connection.restore(s);})(),
+  (()=>{const s=wm.snapshot();s.extensions[NAMESPACE].value.links[0].gap='x';return connection.restore(s);})(),
   connection.add({id:'pair',members:['earth','mars']}),
-  (()=>{const s=wm.snapshot();s.extensionVersions[NAMESPACE]=9;return connection.restore(s);})(),
+  (()=>{const s=wm.snapshot();s.extensions[NAMESPACE].version=9;return connection.restore(s);})(),
  ];
  for(const r of bad){
   assert.equal(r.ok,false);assert.equal(r.outcome,'rejected');
@@ -281,7 +281,7 @@ test('the links live in Window Algebra\'s slot: namespaced, versioned, one undo 
  const {wm,floating,connection}=desk({windows:{earth:{x:20,y:40,width:300,height:200},mars:{x:500,y:70,width:300,height:200}}});
  assert.equal(wm.getState().extensions[NAMESPACE],undefined);
  connection.add({id:'pair',members:['earth','mars'],gap:24});
- assert.equal(wm.getState().extensionVersions[NAMESPACE],LINK_VERSION);
+ assert.equal(wm.getState().extensions[NAMESPACE].version,LINK_VERSION);
  assert.deepEqual(Object.keys(wm.extensionData(NAMESPACE)),['links']);
  assert.equal(wm.undoLabel,'Link windows');
  assert.deepEqual(WA.replay(wm.origin,wm.log,wm.extensions,{extensionData:floating.extensionData}),wm.getState());

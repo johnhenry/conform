@@ -1,7 +1,7 @@
 // Link records for the Window Algebra adapter (constrain#1, #4, #6).
 //
 // A link is data: an ordered list of window IDs plus how they relate. The links live in the manager's own state, in
-// Window Algebra's extension-data slot under one namespace (`state.extensions[NAMESPACE]`, `{ links: [...] }`), so they are
+// Window Algebra's extension-data slot under one namespace (`state.extensions[NAMESPACE]`, an envelope `{ version, value: { links: [...] } }`), so they are
 // saved, restored, undone, redone, replayed and cloned with the workspace and can never drift from it, and no rule operation
 // touches them. The manager validates and migrates them through `registration`. A state saved by Window Algebra 0.2.0 kept
 // each link as an inert carrier rule in `config.rules` (payload version 1): those are still read, and converted on first write.
@@ -104,7 +104,7 @@ export const readCarriers=rules=>{
 };
 /** Every link and every unreadable entry in a manager state. The slot wins; a state with carrier rules and no slot (saved by Window Algebra 0.2.0) reads them (`legacy: true`). Cached per payload (a state is immutable). */
 export const readLinks=state=>{
- const value=state?.extensions?.[NAMESPACE];
+ const value=state?.extensions?.[NAMESPACE]?.value;
  if(value!==undefined&&value!==null&&typeof value==='object'){
   let hit=cache.get(value);
   if(!hit){
