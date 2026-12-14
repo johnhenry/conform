@@ -1,4 +1,4 @@
-import type {Rect,Point,CoordinateSpace,ObjectReference,Expression,Handle,RuleGroup,FailureCategory,FailureCode,ConflictExplanation,TransactionOptions} from '../model/index.mjs';
+import type {Rect,Point,CoordinateSpace,ObjectReference,Expression,Handle,RuleGroup,FailureCategory,FailureCode,ConflictExplanation,TransactionOptions,Layout} from '../model/index.mjs';
 
 /** A rectangle, or an ecmanim style result: `{ ok: true, rect }`, or `{ ok: false, reason }` when it is unavailable. */
 export type RectLike=Rect|{readonly ok:true;readonly rect:Rect}|{readonly ok:false;readonly reason:string;readonly [key:string]:unknown};
@@ -68,7 +68,7 @@ export interface Scene {
  readonly measured:Record<string,Rect>;
  readonly ids:string[];readonly fixedIds:string[];
  /** The underlying layout, in container coordinates. For references and advanced use only. */
- readonly layout:import('../model/index.mjs').Layout;
+ readonly layout:Layout;
  has(id:string):boolean;
  /** A layout-owned reference in container terms: `above` means higher on screen. Throws for an unknown or fixed id. */
  ref(id:string):ObjectReference;
