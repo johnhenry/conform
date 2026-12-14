@@ -37,15 +37,19 @@ readValues(state); // { width: 160, height: 80 }
 | `type` | Fields | Instance call |
 | --- | --- | --- |
 | `edit` | `target`, `value`, `options?` | `edit(target, value, options)`. `target` is a path (`photo.width`, `photo.right`, `duration`, `brand.hue`) or a layout object or palette color name with a patch; `options` are layout [edit intent](model.md#edit-intent-and-resize-anchors) |
-| `add` | `rules` | `add(...rules)` |
-| `replace` | `ids`, `rules` | `replace({ ids }, ...rules)` |
+| `add` | `rules`, `assign?` | `add(...rules)` |
+| `replace` | `ids`, `rules`, `assign?` | `replace({ ids }, ...rules)` |
 | `remove` | `ids` | `remove({ ids })` |
 | `enable`, `disable` | `ids` | `enable({ ids })`, `disable({ ids })` |
 | `batch` | `commands`, `name?` | `transaction(model => { ... })`, nesting allowed, at most 256 commands |
 
 Commands use portable paths and rule IDs, never live references. `rules` are **portable rules**: stored rules without an ID (`{ type, strength, weight, name?, expressions: [{ constant, terms }], ... }`, the same shape as `snapshot.rules`). Write them by hand, or let `portableRules(state, build)` turn rules made from live references (recipes included) into that data. `build` runs once against a scratch model restored from the state, which is discarded; nothing is installed. Annotate it for typed code: `portableRules(state, (m: Layout) => alignLeft([m.object('a'), m.object('b')]))`.
 
-Layout object changes (`addObject`, `deleteObject`, `resize`), gestures, undo and redo are not commands: history belongs to the host that owns the states, and a gesture is a sequence of `edit` commands in a `batch`.
+Layout object changes (`addObject`, `deleteObject`, `resize`), gestures, undo and redo are not commands: history belongs to the host that owns the states, and a gesture is a sequence of `edit` commands in a `batch`. [Recording](recording.md) keeps a session as commands plus undo and redo entries and replays it on the core.
+
+**`assign`** (on `add` and `replace`) gives the rules exactly the IDs a live model assigned: one ID per rule, consecutive, above the highest ID ever issued, or the command is `invalid-input`. Without it the core numbers the rules itself. A [recording](recording.md#rule-ids-exact-replay) stores it so replay is exact.
+
+**Add-time checks.** A recipe can attach checks to a rule (`inside`: the item fits; `span` with `order: 'fixed'`: the members are already in order). They are data on the portable rule (`checks: [{ low, high, message }]`, `low` and `high` affine expressions), `portableRules` carries them, and `reduce` runs them when an `add` or `replace` applies, against the values current at that moment, exactly as the instance does: a failed check rejects the command as `infeasible` before any ID is assigned. They are never stored in the snapshot's rules. A hand-written rule may carry `checks` too (at most 8, validated like the rest). `checkCommand(state, command)` is `reduce` run as a simulation on a state you keep, so it rejects exactly what `reduce` rejects as invalid input or a missing target or rule ([commands](commands.md)). An `assign` must stay below `r999999999999999` (the highest rule ID the library issues is fifteen digits), so the next generated ID is still valid: a larger one is `invalid-input`, and a state that has issued every ID refuses a further `add` as `limit-exceeded`.
 
 ## Results
 
@@ -74,11 +78,12 @@ The core builds its answer from the same code: each call restores a private mode
 | `simulate` | stages and rolls back | `reduce` is already a simulation: keep `state` to commit, drop it to discard |
 | Rollback | the model returns to the previous state | the result carries the state you passed in; the input is untouched |
 | Rule IDs after a rejected `add` | no ID is used | no ID is used; `sequence` only grows on success |
-| Rule IDs of a rolled-back `batch` / `transaction` or a `simulate` | burned: the callback already holds the handle | not burned: the commands are data and no handle escapes |
+| Rule IDs of a rolled-back `batch` / `transaction` or a `simulate` | burned: the callback already holds the handle | not burned: the commands are data and no handle escapes. A recorded command carries `assign`, so a replay still numbers rules as the live model did |
+| Add-time checks (`inside`, fixed-order `span`) | run before the rule is added | run, from the data on the rule: same rejection, same message |
 | History, listeners, `undo` | yes | none: the host keeps the states |
 | Gestures and live references | yes | commands and rules as data only |
 
-**Replaying an instance's history on the core can assign different IDs.** An instance that ran `simulate` or a rolled-back `transaction` with `add` in it has burned IDs the core never sees, so replaying the same commands on a state yields lower IDs than the live model. Replay that depends on rule IDs (`replace`, `remove`, `enable`, `disable`) must not assume the instance's numbering. Recording and replay (#21) will store the IDs each command assigned in the command itself, so a replay is exact.
+**Replaying an instance's history on the core is exact when the commands record the IDs.** An instance that ran `simulate` or a rolled-back `transaction` with `add` in it has burned IDs the core never sees, so replaying the same commands *without* `assign` yields lower IDs than the live model. [`recordEdits`](recording.md#rule-ids-exact-replay) stores the IDs each `add` and `replace` assigned in the command (`assign`), the core honors them, and a replay numbers rules exactly as the live model did. Hand-written commands that rely on rule IDs (`replace`, `remove`, `enable`, `disable`) must not assume the instance's numbering unless they carry `assign`.
 
 Inputs are never changed (a deeply frozen state and command work), nothing is retained between calls, and evaluation schedules no timer or microtask, reports no error and runs no listener. Two outputs of the same call are equal: the result and state are plain data and unrelated to the input objects.
 
@@ -104,4 +109,4 @@ The same library version, state, command and options give identical results: the
 
 ## Cost
 
-Every `reduce` restores the model (validate, build, one lock-in solve) before it applies the command. [Benchmarks](benchmarks.md#pure-core-against-the-live-model) compare it with the live model on this repository's chain: one `reduce` per edit costs roughly 1.5 to 2.5 times a live `edit`, a `batch` of ten edits costs about what ten live gesture updates do, and building a state and its rules is a one-time cost. Use the live model for pointer-rate editing; use the core where a value is data: a reducer, a worker, a saved edit sequence or a test. It is the foundation for replayable edits.
+Every `reduce` restores the model (validate, build, one lock-in solve) before it applies the command. [Benchmarks](benchmarks.md#pure-core-against-the-live-model) compare it with the live model on this repository's chain: one `reduce` per edit costs roughly 1.5 to 2.5 times a live `edit`, a `batch` of ten edits costs about what ten live gesture updates do, and building a state and its rules is a one-time cost. Use the live model for pointer-rate editing; use the core where a value is data: a reducer, a worker, a saved edit sequence or a test. It is the foundation for [replayable edits](recording.md), [generated controls](commands.md) and [synchronization](sync.md).

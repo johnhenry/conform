@@ -51,7 +51,8 @@ Every failure, from a mutation or from a snapshot function, has the same fields:
 | `unknown-target` | `missing` | Absent target | An object, path or color that does not exist |
 | `foreign-reference` | `missing` | Absent target | A reference from another model or a deleted object |
 | `unknown-rule` | `missing` | Absent target | A handle or rule ID that is not installed |
-| `limit-exceeded` | `conflict` | Refused | More than 16 objects, 64 rule groups or 2048 constraints |
+| `limit-exceeded` | `conflict` | Refused | More than 16 objects, 64 rule groups or 2048 constraints (or, in the core, a state that has issued every rule ID) |
+| `duplicate-id` | `conflict` | Refused | `presetCommand` when the instance of a preset is already applied (`detail.collision`); the `commands` module only |
 | `infeasible` | `conflict` | Infeasible | Required rules and built-in limits cannot all hold |
 | `domain` | `conflict` | Refused value | Palette gamut, square root of a negative, divide by zero |
 | `unresolved` | `failed` | Inconclusive | The local nonlinear search did not converge. This does not prove infeasibility |
@@ -261,6 +262,10 @@ model.dirty;                  // false: back at the save point
 ```
 
 `dirty` compares the accepted values and rules with the save point (within the 1e-9 solver tolerance), so it is independent of how many steps were taken: undoing back to the save point, or editing a value back to it, is clean. It needs no history and works with `history: false`. `reset()` is dirty unless the save point is the construction state. `clearHistory()` and `simulate` leave it alone. It is not part of a snapshot; `restoreSnapshot` and `clone()` start a new save point at the restored state.
+
+### Recording and replaying a session
+
+A history step says what moved; a [recording](recording.md) says which edits did it. `recordEdits(model)` (in `@johnhenry/constrain/recording`) is opt-in and keeps accepted commands in the [core's command format](core.md#commands), a transaction as one batch, a gesture as one entry, and undo and redo as entries, so a replay on the core reproduces the state, the steps and the branch invalidation (an edit after an undo clears redo). It is how a bug report carries "what I did", and [sync](sync.md) uses the same entries.
 
 ## Save and restore
 

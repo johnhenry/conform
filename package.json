@@ -43,6 +43,18 @@
       "types": "./model/core.d.mts",
       "import": "./model/core.mjs"
     },
+    "./recording": {
+      "types": "./model/recording.d.mts",
+      "import": "./model/recording.mjs"
+    },
+    "./commands": {
+      "types": "./model/commands.d.mts",
+      "import": "./model/commands.mjs"
+    },
+    "./sync": {
+      "types": "./model/sync.d.mts",
+      "import": "./model/sync.mjs"
+    },
     "./recipes": {
       "types": "./model/recipes.d.mts",
       "import": "./model/recipes.mjs"
@@ -55,13 +67,15 @@
   "scripts": {
     "bench:model": "node tooling/bench-model.mjs",
     "bench:core": "node tooling/bench-core.mjs",
+    "bench:history": "node tooling/bench-history.mjs",
     "pack:solvers": "node tooling/pack-solvers.mjs",
     "build": "npm run build:example",
     "dev": "vite --config tooling/site.config.mjs",
     "build:example": "vite build --config tooling/site.config.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "npm run test:demo-shell && npm run test:relationships && npm run test:editor && npm run test:extensions",
+    "test:browser": "npm run test:demo-shell && npm run test:relationships && npm run test:editor && npm run test:sync && npm run test:extensions",
     "test:css": "node tests/css-capabilities.mjs",
+    "test:sync": "node tests/sync-browser.mjs",
     "check": "npm run test:types && npm test",
     "test:site": "node tests/demo-shell-browser.mjs",
     "prepack": "node tooling/package-check.mjs",

@@ -95,7 +95,7 @@ export const inside=fixed((item,container,options)=>{
  const fits=shrink?[]:[['width','left','right'],['height','top','bottom']].flatMap(([size,start,end])=>
   item?.[size]===undefined||container?.[size]===undefined?[]:[{
    low:property(item,size),high:property(container,size).minus(pad[start]).minus(pad[end]),
-   message:(have,room)=>`inside needs room for the item at its current ${size}: it is ${have} and the container leaves ${room}. Enlarge the container, reduce the inset, or pass { shrink: true } to let the item shrink.`
+   message:`inside needs room for the item at its current ${size}: it is {low} and the container leaves {high}. Enlarge the container, reduce the inset, or pass { shrink: true } to let the item shrink.`
   }]);
  const left=atLeast(property(item,'left'),property(container,'left').plus(pad.left),preference);
  return [
@@ -143,10 +143,10 @@ export const span=fixed((item,group,options)=>{
   if(order==='fixed'){
    rules.push(equal(property(item,start),starts[0].minus(before),preference),equal(property(item,end),ends.at(-1).plus(after),preference));
    for(let i=0;i<group.length-1;i++){
-    const message=(key,low,high)=>`span with order 'fixed' needs the members listed in their current order along ${name}: member ${i+2} has ${key} ${high} before member ${i+1}'s ${low}. List them in order, or use order 'extrema'.`;
+    const message=key=>`span with order 'fixed' needs the members listed in their current order along ${name}: member ${i+2} has ${key} {high} before member ${i+1}'s {low}. List them in order, or use order 'extrema'.`;
     rules.push(
-     checked(atMost(starts[i],starts[i+1],preference),[{low:starts[i],high:starts[i+1],message:(low,high)=>message(start,low,high)}]),
-     checked(atMost(ends[i],ends[i+1],preference),[{low:ends[i],high:ends[i+1],message:(low,high)=>message(end,low,high)}])
+     checked(atMost(starts[i],starts[i+1],preference),[{low:starts[i],high:starts[i+1],message:message(start)}]),
+     checked(atMost(ends[i],ends[i+1],preference),[{low:ends[i],high:ends[i+1],message:message(end)}])
     );
    }
   }else{

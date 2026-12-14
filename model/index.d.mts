@@ -61,7 +61,7 @@ export interface Snapshot<Name extends string=string> {version:2;kind?:'layout';
 /** What a request did. A rejected request changed nothing. */
 export type EditOutcome='applied'|'adjusted'|'unchanged'|'rejected';
 /** Stable machine-readable reason a request was rejected. Messages may change; codes do not. */
-export type FailureCode='invalid-input'|'unknown-target'|'foreign-reference'|'unknown-rule'|'limit-exceeded'|'infeasible'|'domain'|'unresolved';
+export type FailureCode='invalid-input'|'unknown-target'|'foreign-reference'|'unknown-rule'|'limit-exceeded'|'infeasible'|'domain'|'duplicate-id'|'unresolved';
 /** One requested edit target beside the value the solver accepted. `path` is null when no owned path names the expression. */
 export interface EditEffect {path:string|null;requested:number;accepted:number}
 /** A rule that holds up the request: required rules and stored IDs, with the name when one was given. */

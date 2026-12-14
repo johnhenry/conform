@@ -1,10 +1,10 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
 import {historySettings} from './history.mjs';
-import {PORTABLE} from './internal.mjs';
+import {PORTABLE,RAISE} from './internal.mjs';
 import {codeOf,categoryOf,problem,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
-import {enforceChecks,read,flattenRules,readDescriptor,expression,finite} from './expressions.mjs';
+import {enforceChecks,portableChecks,read,flattenRules,readDescriptor,expression,finite} from './expressions.mjs';
 const clone=value=>structuredClone(value);
 const flatten=(value,prefix='',output={})=>{
  if(!value||Object.getPrototypeOf(value)!==Object.prototype||!Object.keys(value).length)throw new TypeError('Use a nonempty plain object of numeric values');
@@ -102,7 +102,8 @@ export const createScalarModel=({values,bounds={},solver,history:historyOption},
   undo:()=>{idle();if(past.length){future.push(clone(state));state=past.pop();}return result();},redo:()=>{idle();if(future.length){past.push(clone(state));state=future.pop();}return result();},
   beginEdit:(target,options)=>{idle();if(options!==undefined)throw new TypeError('Only layouts take edit options');const ref=resolveTarget(target);const before=clone(state),active={};gesture=active;const ensure=()=>{if(gesture!==active)throw new Error('Gesture is closed');};return {update:(value,override)=>{ensure();return override!==undefined?failure(new TypeError('Only layouts take edit options')):update(ref,value,false,true);},commit:()=>{ensure();gesture=undefined;remember(before);return result();},cancel:()=>{ensure();gesture=undefined;state=before;return result();}};},
  };
- Object.defineProperty(api,PORTABLE,{value:groups=>flattenRules(groups).map(serialize)});
+ Object.defineProperty(api,PORTABLE,{value:groups=>flattenRules(groups).map(d=>({...serialize(d),...portableChecks(d,check)}))});
+ Object.defineProperty(api,RAISE,{value:n=>{if(Number.isInteger(n)&&n>sequence)sequence=n;}});
  if(saved){
   state.rules=importRules(api,saved.rules,serialize,descriptorFromRule);
   sequence=Math.max(floor,...state.rules.map(r=>Number(r.id.slice(1))));

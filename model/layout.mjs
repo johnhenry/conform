@@ -1,10 +1,10 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
 import {historySettings,flatPaths} from './history.mjs';
-import {PORTABLE} from './internal.mjs';
+import {PORTABLE,RAISE} from './internal.mjs';
 import {codeOf,categoryOf,problem,edgeTerms,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
-import {enforceChecks,read,expression,finite,property,boxReference,facadeInfo,flattenRules,readDescriptor,equal,atLeast,atMost,share,distribute} from './expressions.mjs';
+import {enforceChecks,portableChecks,read,expression,finite,property,boxReference,facadeInfo,flattenRules,readDescriptor,equal,atLeast,atMost,share,distribute} from './expressions.mjs';
 const fields=['x','y','width','height'],clone=value=>structuredClone(value);
 const validName=name=>typeof name==='string'&&/^[a-z][a-zA-Z0-9_]{0,31}$/.test(name)&&!['container','constructor','prototype'].includes(name);
 const requireValue=(condition,message,code)=>{if(!condition)throw code?problem(code,message):new TypeError(message);};
@@ -136,7 +136,8 @@ const makeLayout=({bounds,objects,inset=16,minSize=48,history:historyOption},sav
   redo:()=>{idle();if(future.length){past.push(capture());restore(future.pop());}return result();},
   beginEdit:(target,options)=>{idle();intentOf(options);if(typeof target==='string'&&target.includes('.'))target=api.variable(target);const info=facadeInfo(target);let resolved=target;try{check(read(target));}catch{resolved=object(info?target:resolve(target));}const before=capture(),token={},base=before.state;gesture=token;const active=()=>requireValue(gesture===token,'Gesture is closed');return {update:(patch,override)=>{active();return modify(resolved,patch,false,override===undefined?options:override,base);},commit:()=>{active();gesture=undefined;remember(before);return result();},cancel:()=>{active();gesture=undefined;restore(before);return result();}};},
  };
- Object.defineProperty(api,PORTABLE,{value:groups=>flattenRules(groups).map(serialize)});
+ Object.defineProperty(api,PORTABLE,{value:groups=>flattenRules(groups).map(d=>({...serialize(d),...portableChecks(d,x=>check(read(x)))}))});
+ Object.defineProperty(api,RAISE,{value:n=>{if(Number.isInteger(n)&&n>sequence)sequence=n;}});
  if(saved){
   const rules=importRules(api,saved.rules,serialize,descriptorFromRule);
   sequence=Math.max(floor,...rules.map(r=>Number(r.id.slice(1))));
