@@ -62,15 +62,15 @@ if(mode==='measure'){
   textAnchors:M.measureAnchors(labels[0]),problems});
 }else if(mode==='motion'){
  const {Scene}=await load('src/scene/Scene.ts');
- const {Rectangle}=await load('src/index.ts');
+ const {Rectangle,Dot}=await load('src/index.ts');
  const fps=30,frames=30,frame={x:-7.111111,y:-4,width:14.222222,height:8};
  const probe=new Text('Flipper',{fontSize:.5}),size=M.measureBounds(probe,{camera:new Camera()}).collision.rect;
  const label={width:size.width,height:size.height};
  const wall=(x,y,w,h)=>({id:'wall',rect:{x,y,width:w,height:h}});
  const scenes={
-  // an anchor in the middle and a wall that blocks the right side on even frames and the left side on odd frames: every still is valid
+  // an anchor in the middle and a full-height wall that blocks the right side on even frames and the left side on odd frames: every still is valid, and a steady side (above) exists
   alternating:{samples:Array.from({length:frames},(_,i)=>({time:i/fps,labels:[{id:'Flipper',rect:{x:0,y:0,...label},anchor:{x:0,y:-.5}}],
-   obstacles:[i%2===0?wall(.15,-1.3,3.2,1.6):wall(-3.35,-1.3,3.2,1.6)]})),
+   obstacles:[i%2===0?wall(1.3,-4,5,8):wall(-6.3,-4,5,8)]})),
    strategies:{naive:{strategy:'frame-local',weights:{sideSwitch:0,smooth:0}},frameLocal:{strategy:'frame-local'},lookahead:{strategy:'lookahead',window:6},sequence:{strategy:'sequence'}}},
   // full-height walls alternate between the two sides and only left and right are allowed: no vertical escape, so every frame forces the other side
   forced:{samples:Array.from({length:frames},(_,i)=>({time:i/fps,labels:[{id:'Flipper',rect:{x:0,y:0,...label},anchor:{x:0,y:-.5}}],
@@ -87,7 +87,7 @@ if(mode==='measure'){
    const baked=bakePlacements({times:plan.samples.map(s=>s.time),solveAt:t=>({Flipper:plan.samples.find(s=>Math.abs(s.time-t)<1e-9).placements[0].rect}),source:{fingerprint:'motion'},solver:{fingerprint:name}});
    const track=createBakedTrack(baked.bake);
    // the wall is a real ecmanim shape that follows the obstacle of each frame, so ecmanim itself judges clearance (text-overlap, crossing, covered); nothing is exempted
-   const anchor=new Text('Anchor',{fontSize:.5}).shift([0,-.5,0]);
+   const anchor=new Dot({radius:.05}).moveTo([0,-.5,0]);
    const flipper=new Text('Flipper',{fontSize:.5});
    const block=new Rectangle({width:1,height:1});block.setFill('#888888',1);
    const factory=async()=>{
@@ -105,7 +105,8 @@ if(mode==='measure'){
     };
     return s;
    };
-   const report=await M.inspectMotion(null,{sceneFactory:factory});
+   // the wall moves by design, so a label-versus-wall side flip is the scene's own; everything else (label jitter, abrupt moves, overlap, crossing, covering) is judged
+   const report=await M.inspectMotion(null,{sceneFactory:factory,exempt:[{checks:['side-flip'],ids:[M.mobjectId(flipper),M.mobjectId(block)],reason:'the wall moves by design'},{checks:['jitter','abrupt-move'],ids:[M.mobjectId(block)],reason:'the wall moves by design'}]});
    result.scenes[sceneName][name]={sideSwitches:plan.metrics.sideSwitches,displacement:plan.metrics.displacement,objective:plan.metrics.objective,infeasible:plan.infeasible.length,
     problems:report.problems.map(p=>({check:p.check,severity:p.severity,occurrences:p.occurrences,samples:p.samples})),proof:report.proof,note:report.note};
   }

@@ -1,43 +1,120 @@
 {
  "source": {
-  "commit": "3a39f2793a87517d8ebd72eea15a8c9864b23b90",
-  "ref": "HEAD",
+  "commit": "36b2bf6f26c1fa473ead578e0921c6c4b1b8cec6",
+  "ref": "feat/epic-200-fixtures",
   "note": "Numbers rounded to 9 decimals."
  },
  "fps": 30,
  "frames": 30,
- "strategies": {
-  "naive": {
-   "sideSwitches": 29,
-   "displacement": 69.339,
-   "objective": 0,
-   "problems": [
-    {
-     "check": "side-flip",
-     "occurrences": 1,
-     "samples": 27
-    },
-    {
-     "check": "jitter",
-     "occurrences": 1,
-     "samples": 25
+ "scenes": {
+  "alternating": {
+   "naive": {
+    "sideSwitches": 29,
+    "displacement": 69.339,
+    "objective": 0,
+    "infeasible": 0,
+    "problems": [
+     {
+      "check": "side-flip",
+      "severity": "warning",
+      "occurrences": 1,
+      "samples": 27
+     },
+     {
+      "check": "jitter",
+      "severity": "warning",
+      "occurrences": 1,
+      "samples": 25
+     }
+    ],
+    "proof": {
+     "everyFrame": true,
+     "clearanceProven": false,
+     "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
     }
-   ],
-   "proof": {
-    "everyFrame": true,
-    "clearanceProven": false,
-    "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+   },
+   "frameLocal": {
+    "sideSwitches": 0,
+    "displacement": 31.639,
+    "objective": 33.6240745,
+    "infeasible": 0,
+    "problems": [
+     {
+      "check": "jitter",
+      "severity": "warning",
+      "occurrences": 1,
+      "samples": 25
+     }
+    ],
+    "proof": {
+     "everyFrame": true,
+     "clearanceProven": false,
+     "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+    }
+   },
+   "lookahead": {
+    "sideSwitches": 0,
+    "displacement": 0,
+    "objective": 0,
+    "infeasible": 0,
+    "problems": [],
+    "proof": {
+     "everyFrame": true,
+     "clearanceProven": true,
+     "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+    }
+   },
+   "sequence": {
+    "sideSwitches": 0,
+    "displacement": 0,
+    "objective": 0,
+    "infeasible": 0,
+    "problems": [],
+    "proof": {
+     "everyFrame": true,
+     "clearanceProven": true,
+     "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+    }
    }
   },
-  "planned": {
-   "sideSwitches": 0,
-   "displacement": 0,
-   "objective": 24,
-   "problems": [],
-   "proof": {
-    "everyFrame": true,
-    "clearanceProven": true,
-    "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+  "forced": {
+   "frameLocal": {
+    "sideSwitches": 0,
+    "displacement": 28.739,
+    "objective": 29.1051745,
+    "infeasible": 0,
+    "problems": [
+     {
+      "check": "jitter",
+      "severity": "warning",
+      "occurrences": 1,
+      "samples": 25
+     }
+    ],
+    "proof": {
+     "everyFrame": true,
+     "clearanceProven": false,
+     "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+    }
+   },
+   "lookahead": {
+    "sideSwitches": 0,
+    "displacement": 28.739,
+    "objective": 29.1051745,
+    "infeasible": 0,
+    "problems": [
+     {
+      "check": "jitter",
+      "severity": "warning",
+      "occurrences": 1,
+      "samples": 25
+     }
+    ],
+    "proof": {
+     "everyFrame": true,
+     "clearanceProven": false,
+     "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+    }
    }
   }
  }
