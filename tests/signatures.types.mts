@@ -344,7 +344,12 @@ recordEdits(5);
 // @ts-expect-error The gestures option is final or updates.
 recordEdits(recorded,{gestures:'some'});
 const report=createBugReport(log,{title:'x'});if(report.ok)void verifyBugReport(report.report);
-const redacted=redactRecording(log);if(redacted.ok)void redacted.recording.entries;
+const redacted=redactRecording(log,{solver:undefined});if(redacted.ok)void redacted.recording.entries;
+const watched=recordEdits(recorded,{onRebase:info=>void [info.reason,info.dropped,info.lostCheckpoints,info.diverged],schedule:task=>queueMicrotask(task)});void [watched.waiting,watched.stats.diverged,watched.export().diverged?.index,watched.export().history?.limit];
+// @ts-expect-error onRebase is a function.
+recordEdits(recorded,{onRebase:1});
+// @ts-expect-error redactRecording takes only a solver.
+redactRecording(log,{nope:1});
 const described=describeCommands(made.ok?made.state:undefined as never);
 if(described.ok)for(const command of described.commands)if(command.availability==='disabled')void command.disabledReason;
 const row=definePreset({id:'row',title:'Row',parameters:[{name:'gap',kind:'number',default:16}],build:(m:Layout,params:{gap:number})=>rightOf(m.object('b'),m.object('a'),{gap:params.gap})});
@@ -356,7 +361,10 @@ const checkedCommand:CommandCheck=checkCommand(made.ok?made.state:undefined as n
 const transport:SyncTransport=fromPort(new BroadcastChannel('doc'));
 const host:Host=hostSync(recorded,{transport});
 const follower:Follower=joinSync({transport,window:4,onProblem:(problem:SyncProblem)=>void problem.kind});
-follower.subscribe((state,change)=>void [state,change.kind]);host.heartbeat();follower.resync();
+follower.subscribe((state,change)=>void [state,change.kind]);host.heartbeat();follower.resync();follower.retarget('other');follower.retarget();
+hostSync(recorded,{transport,maxPeers:8,welcomeInterval:50,now:()=>0});
+// @ts-expect-error maxPeers is a number.
+hostSync(recorded,{transport,maxPeers:'many'});
 // @ts-expect-error A follower has no write API.
 follower.edit('a',1);
 // @ts-expect-error A transport needs send and subscribe.
