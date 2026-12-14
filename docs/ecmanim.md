@@ -78,7 +78,7 @@ planPlacement(targets, { solver: createPlacementSolver({ clearance: 0.1 }) });
 
 | Factory | Slot | Reads | Does |
 | --- | --- | --- | --- |
-| `createTopLeftSolver(options)` | `adaptTopLeftSolver` | `rules.gap`, `rules.pins` (exact top-left corners), `rules.anchors`, `safe`, fixed items | with anchors: each label keeps its x, aims its vertical center at its anchor, in anchor order, with the gap kept; without: moves as little as collisions require. Contradictory pins: `infeasible`, `detail.conflict.rules` names them |
+| `createTopLeftSolver(options)` | `adaptTopLeftSolver` | `rules.gap`, `rules.pins` (exact top-left corners), `rules.anchors`, `safe`, fixed items | with anchors: each label keeps its x, aims its vertical center at its anchor, in anchor order, with the gap kept (an order rule joins only labels whose ranges on the other axis overlap, so a row of non-overlapping tiles at one y stays a row; `order: { axis: 'x' | 'y' }` or `stackingAxis` fixes the axis); without: moves as little as collisions require. Contradictory pins: `infeasible`, `detail.conflict.rules` names them |
 | `createLabelSolver(options)` | camera space | `anchors` (map or function), `pins`, `gap`, `offset`, `sides` | places labels beside their anchors; anchors carry a space (below) |
 | `createPlacementSolver(options)` | camera space | the problem's items | collision-free placement with minimum movement; fixed items are obstacles |
 
@@ -104,6 +104,161 @@ The slot proof (ecmanim#213 at `aa2fa05`, clustered chart endpoint labels, gap 0
 | manual | 0 | 0.900 | 0.300 | 0.207 | yes | 0 |
 
 `runPinScenario`: the first pin holds exactly (`ok`), a contradictory second pin is rejected (`conflict`, outcome `retained`, `detail.conflict.rules` = `pin:<east>`, `pin:<south>`) and the previous placement is kept, and removing it recovers. ecmanim's illustrative fixture recorded 0.697 for its stand-in solver; that solver is not constrain and the numbers say nothing about quality.
+
+## Explain and repair an infeasible composition
+
+`createComposition` keeps a composition as **authored data**: measured items, a safe area and named entries (a pin, a containment, a relative gap, or your own rule builder). It never changes anything on its own. `inspect()` solves a copy and reports what holds, what limits it, the requested and available size of each item, the proposed adjustment of each item and the violations that remain. Detection (`size-exceeds-safe`, `overlap`, `outside-safe-area`), authored exceptions (`allowOverlap`, scoped `ignore`) and solving are separate, so an exception never depends on the solver and an infeasible composition is still valid data.
+
+```js
+// runnable
+import { createComposition } from '@johnhenry/constrain/ecmanim';
+
+const frame = { x: -7, y: -4, width: 14, height: 8 };
+const comp = createComposition({
+  frame,
+  items: [
+    { id: 'Title', rect: { x: -3, y: 2.5, width: 6, height: 1 } },
+    { id: 'Chart', rect: { x: -3, y: -3.5, width: 6, height: 5.2 } },
+  ],
+  entries: [
+    { name: 'title-pin', spec: { kind: 'pin', id: 'Title', at: { x: -3, y: 2.5 } },
+      relax: [{ id: 'unlock-y', label: 'Let the title move vertically', spec: { kind: 'pin', id: 'Title', at: { x: -3 } } }] },
+    { name: 'chart-below-title', spec: { kind: 'below', item: 'Chart', anchor: 'Title', gap: 1.4 }, minGap: 0.2 },
+  ],
+});
+console.log(comp.explain().lines);          // the two entries cannot hold together
+const { candidates } = comp.suggest();      // ranked, each previewed on a copy
+console.log(candidates.map(c => `${c.rank}. ${c.kind}: ${c.label}`));
+const done = comp.accept(candidates[0]);    // only now does the composition change
+console.log(done.ok, comp.restore().ok);    // and it can be restored exactly
+```
+
+`suggest()` ranks what resolves the problem first, then by kind: **translate** (every rule kept, items moved apart), **shrink a gap** to its `minGap`, **release** an axis of a pin or an authored `relax` alternative, **unpin or drop** an entry, **widen** to a named safe area, an **approved fallback measurement** (a wrapped or variant form) and finally **drop a label** you listed as droppable. A `locked` entry is never relaxed and measured sizes are never edited. A fallback that needs reflow stays `available: false, blocked: 'not-approved'` until `repairs.approve` includes `'reflow'`: the adapter does not reflow text, ecmanim does ([`reflowText`](https://github.com/johnhenry/ecmanim/blob/main/docs/measurement.md#text-reflow-205)), so you pass the measurement it produced. Each candidate lists its `ops` (small data operations), a `preview` and `reversible: true`.
+
+Every candidate carries `ops` (what changes, as data) and `changes`, a model diff (`diffSnapshots`, #18) of the solved composition before and after, with the layout's object names replaced by item ids (a dropped item only reports `membership`); `accept` returns the same `changes`. Nothing is auto-applied. `accept(candidate)` judges only what the composition recorded when it suggested the repair (`base`, approval), never fields on the object you pass, and refuses a candidate suggested for an older revision (`stale-candidate`, after `define`, `remeasure` or any accepted repair), one it did not make (`unknown-candidate`), one that needs approval (`not-approved`) and one that returns to a composition already visited by this chain (`repeated-state`); a refusal changes nothing. After a repair it re-inspects. `restore()` goes back one step, `reject(candidate)` stops suggesting it. `accepted` always holds the last composition that solved with nothing wrong, so a failing edit keeps it. The number of solves is bounded (`maxSolves`, default 64; `budget.stopped` says so).
+
+Not covered: contrast, hidden ink and arbitrary occlusion are detected, if at all, by ecmanim's inspection; they are listed in every inspection under `unsupported` and are never repaired automatically. `preview` solves a copy (the same guarantee as `simulate`: the live composition and its history are untouched) rather than calling `scene.simulate`, because widening the safe area needs a new scene. `tests/fixtures/ecmanim-repairs.json` is a machine-readable authoring example that `createComposition` loads as it is, and `comp.toJSON()` writes back (entries built from functions are named but flagged not portable).
+
+## Variants across aspect ratios and content changes
+
+One source scene, several outputs. `createVariantSelector` decides **from external metrics only, before any solving**; `createVariantScene` then solves the chosen variant from the original measurements.
+
+```js
+// runnable
+import { createVariantScene } from '@johnhenry/constrain/ecmanim';
+import { equal } from '@johnhenry/constrain';
+
+const items = [
+  { id: 'Chart', rect: { x: -3, y: -1, width: 4, height: 3 } },
+  { id: 'Legend', rect: { x: 1, y: -1, width: 2, height: 1.5 } },
+];
+const vs = createVariantScene({
+  frame: { x: -8, y: -4.5, width: 16, height: 9 }, items, hysteresis: 0.05,
+  variants: [
+    { id: 'beside', when: { aspect: { gte: 1 } }, rules: s => equal(s.ref('Legend').left, s.ref('Chart').right.plus(0.4), { name: 'beside' }) },
+    { id: 'below', when: { aspect: { lt: 1 } }, frame: { x: -4.5, y: -8, width: 9, height: 16 },
+      rules: s => equal(s.ref('Legend').top, s.ref('Chart').bottom.plus(0.4), { name: 'below' }) },
+  ],
+});
+const wide = vs.update({ width: 1920, height: 1080 });
+const tall = vs.update({ width: 1080, height: 1920 });
+console.log(wide.variant, tall.variant, tall.switched, tall.decision.basis);
+console.log(JSON.stringify(vs.fresh({ width: 1080, height: 1920 }).rects) === JSON.stringify(tall.rects)); // equals a fresh solve
+```
+
+- **Conditions** are data: comparisons on named metrics (`{ aspect: { gte: 1 } }`, `{ width: { lt: 500 } }`, `{ metric: 'captionLines', gte: 3 }`), `{ orientation: 'portrait' }` (square is within 2 percent of 1), and `all`, `any`, `not`. A function also works and is reported as not portable. A missing metric makes its comparison false and is listed in the decision. Thresholds are exact: `gte: 1` holds at an aspect of exactly 1.
+- **Ties, hysteresis, no match.** A variant that matches strictly is a candidate. The current variant stays while it still matches within `hysteresis` (a relative margin: `0.05` around `1` is `0.95` to `1.05`), unless a strictly higher `priority` variant matches strictly, so a size hovering at a threshold does not flap. Ties go to the higher priority, then to the earlier declaration, and the decision says so. With no match, `fallback` is `'original'` (the base layout, the default), a variant id or `'reject'` (`no-match`). `override(id)` forces a variant and is refused, with nothing changed, if it cannot be solved.
+- **Beside versus below, caption band.** A variant has its own `frame`, `safe` and `rules`. `band: { side, size, ids }` reserves a caption band: those items are centered in it, the others solve in the remaining safe area, and a caption wider than the band is `infeasible`. `reflow: { id: rect }` measurements are used only when `allowReflow` is on (otherwise the failure says `reflowAvailable`).
+- **No accumulation, rollback.** `update` always starts from the original measurements (`replaceContent` swaps in new or translated content, all or nothing), so repeated resizing returns to the same geometry. A failed switch returns `retained` and leaves the variant, the selection and the geometry as they were. `fresh(metrics)` solves independently for comparison. Ids and anchors are those of the original measurements.
+
+## Bindings: keep relationships true during animation
+
+`createBinding` is a placement **solver** in the shape of ecmanim's placement hook plus a lifecycle. It imports nothing from ecmanim and reads the problem the hook builds (frame, safe area, items in camera space, `stamp`).
+
+```js
+// runnable
+import { createBinding } from '@johnhenry/constrain/ecmanim';
+import { equal } from '@johnhenry/constrain';
+
+const binding = createBinding({
+  rules: { follow: (scene, ctx) => equal(scene.ref('Label').left, scene.fixed('Anchor').right + ctx.params.gap, { name: 'follow' }) },
+  parameters: { gap: t => 0.2 + 0.1 * t }, // sampled once per logical time
+});
+const problem = { frame: { x: -7, y: -4, width: 14, height: 8 }, items: [
+  { id: 'Anchor', rect: { x: -1, y: -1, width: 2, height: 1 }, movable: false },
+  { id: 'Label', rect: { x: -5, y: -1, width: 2, height: 1 } },
+] };
+console.log(binding.evaluate(problem, { time: 1 }).placements[0].rect.x);  // 1.3
+binding.evaluate(problem, { time: 1 });                                       // the same sample: not solved again
+console.log(binding.stats.solves, binding.stats.skipped);                     // 1 1
+binding.dispose(); binding.dispose();                                         // idempotent
+console.log(binding.disposed, JSON.stringify(binding.retained));
+```
+
+With ecmanim: `attachPlacementHook(scene, { targets, ...binding.hookOptions() })`, or `binding.attach(attachPlacementHook, scene, { targets })` (one attachment at a time; `detach()` is idempotent). `binding.fingerprint` is the cache key ecmanim hashes into partial-movie segments: it changes with rules, pins, drivers, parameters and mode, and carries each rule's function source (pass `fingerprint` to cover values your functions close over).
+
+| Need | Call |
+| --- | --- |
+| Hold the pose, then let go | `hold()` returns the last accepted pose every frame without solving and, when attached, calls the hook's `freeze()` (ecmanim restores the last accepted geometry in world space, so a camera pan does not move it); `unhold()` calls `unfreeze()`. Without a hook the held pose comes from the binding alone. `pause()` releases control: objects stay as the animation leaves them; `resume()` |
+| Pin, unpin, change the driver | `pin(id, at)`, `unpin(id)`, `drive(rule, id)` (rules read `ctx.driver(rule)`; return no rules for a driver that is not `ctx.movable`) |
+| Animation and a rule on one property | The rule writes absolute geometry after animation and wins while active. `yield(ids)` makes an object an obstacle so the animation wins; `reclaim(ids)` |
+| Named rules | `rule`, `replaceRule`, `removeRule`, `enable`, `disable`, `rules()`. Unknown names are `unknown-rule` results |
+| One consistent sample per time | Same inputs at the same logical time are solved once and cached (32 entries), so seeking back, looping and repeated reads agree. The logical time (`ctx.time`) **is** part of the key, so a rule or `solve` that reads it is never served a result from another time; ecmanim's `frameIndex` is not. For rules that depend only on the measurements and parameters, `timeIndependent: true` drops time from the key (a static pose at many times solves once) |
+| Invalidation | Any change to `stamp` (fonts, camera), frame, geometry (transform, text), membership or rules solves again; `stats.lastInvalidation` says which. `invalidate()` forces it |
+| Grouped objects | A target inside another movable target is carried by it and reported under `carried`, never solved twice |
+| Failure | `mode: 'strict'` returns the failure (ecmanim's hook then retains its last valid geometry); `'last-valid'` returns the last accepted pose and marks the result `degraded` |
+| Observe | `observe(ids \| predicate, fn)` is told only when the selected rectangles change; dispose the watcher (`Symbol.dispose` too). A throwing observer cannot break a frame |
+| Try an edit | `simulate(fn)` and `transaction(fn)` check the edit against the last problem and restore everything if it no longer solves. The callback must be synchronous: an `async` callback or one returning a promise is `invalid-input`, and the api it received throws once the call has returned |
+| Solve without touching it | `probe(problem, { time })` solves on a detached copy of the current rules: no cache, statistics, observers, pose or `lastResult` change, and a paused or held binding still answers its constrained values. `bakeBinding` uses it |
+| Save and restore | `snapshot()` is plain JSON (names, flags, pins, drivers, yielded ids, pose); `restore(snapshot)` needs the same rule names registered |
+| Release | `dispose()` or `using`: rules, observers, cache, the last problem and the hook handle are dropped (`retained` is all zero), later calls answer `detached` |
+
+Checked against real ecmanim: `node tooling/ecmanim-capture.mjs <checkout> binding` records a binding inside `attachPlacementHook` over a recorded scene (an updater moving one label sideways while the rule stacks three with an animated gap), `tests/fixtures/ecmanim-binding.json`. `tests/ecmanim-hook-real.test.mjs` replays the real problems the hook built, checks the gap at every frame, that a seeked run equals the sequential one, bakes the result and replays it; with `ECMANIM_CHECKOUT` it also runs against a fresh capture.
+
+## Time-dependent parameters (prototype)
+
+`createTrack` and `createTimeline` are a **prototype**: tested and usable, thin, and not yet promised. See the [decision note](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0003-time-dependent-parameters.md) for whether to make them public.
+
+- **Tracks.** `createTrack([{ t, value, easing? }])` is a number over explicit timestamps. Easings: `linear`, `easeIn`, `easeOut`, `easeInOut`, `cubicInOut`, `backOut`, a function, and `hold` (keeps its own value until the next keyframe) or `step` (takes the next value at once). Two keyframes at one time are a jump: `value(t, { side: 'left' | 'right' })`. One keyframe is a constant; outside the range the ends hold (`extrapolate: 'reject'` throws a `RangeError` and `sample` fails with `domain`). `inverse(value)` lists **every** time the track equals a value (isolated times, constant intervals and tangent touches) and sets `ambiguous` only when the answer has more than one entry. A custom easing must return 0 at 0 and 1 at 1 (`invalid-input` otherwise: the value would jump at a keyframe). Asking for a `side` reads the limit from that side even at a single `hold` or `step` keyframe, and a reversed track pairs `track.value(t, { side })` with `reversed.value(start + end - t, { side: the other side })`. `values(times)` reads any list in any order; `reverse()` is the same track read backward.
+- **Timelines.** `createTimeline({ frame, items, parameters, arrangements, schedule })` evaluates a fresh scene for a time: parameters are sampled at that time, the active arrangement is the latest schedule entry at or before it. A switch without a transition jumps (`jumpAt` shows how much); with `transition: { duration, easing }` positions blend from the old arrangement to the new while both read the same parameters, so there is no jump at either end. A transition that starts before the previous one has finished blends from that one's in-progress value (blends nest), so overlapping transitions never jump. `freezeParameters: tf` reads parameters at `tf` (thaw by omitting it); `sample(times, { signal })` cancels between samples. Every evaluation is a pure function: forward, backward, shuffled and repeated seeks are identical, and the source items are never mutated (they may be deep-frozen).
+- **Interpolating versus solving.** `compare(t0, t1)` checks interpolated positions against a real solve at each sample. For affine parameters with the same active rules they are equal (interpolate by the parameter's progress with `by: 'gap'` when it is eased). A clamp against a limit, a soft preference that saturates or an arrangement change inside the span makes interpolation an approximation, and `exact: false` with a note says so.
+- **Trackers.** A track is a `value(t)` function, so `tracker.setValue(track.value(t))` works in ecmanim, and a track or any function of time goes straight into a binding's `parameters`, where it is sampled once per logical time.
+
+## Stable label motion
+
+Valid stills can flicker. `planLabelMotion` takes timed samples (labels with anchors, obstacles, optional `cut`) and picks a side assignment per sample from candidates the label placer can solve, minimising displacement plus transition costs: a **side switch** penalty, a **quadratic smoothness** term, a **soft speed limit** and a **minimum dwell** (all in time units). Strategies: `frame-local` (previous placement and `hysteresis` only), `lookahead` (a receding window of `window` samples, committing the first) and `sequence` (the whole list, optimal for this cost). Required readability beats soft continuity: a candidate that overlaps or leaves the safe area is never chosen. `metrics.objective` makes the strategies comparable (`sequence` never costs more than `frame-local`).
+
+- **Start, stop, cuts, gaps.** The first sample is placed exactly with no history; the last is placed like any other. A sample with `cut: true` starts a new shot: no continuity cost crosses it. A sample no candidate can satisfy is `infeasible`: the previous placement is held (`holdOnInfeasible`, default) and continuity restarts after it. Labels may appear and disappear between samples; only labels present in both are compared.
+- **Limits.** `limits.speed` is units per second and is a soft cost (an unreachable limit moves labels in ways you may not want: keep it above the anchor speed); `limits.acceleration` is reported in `metrics.limits`, not enforced.
+- **Report.** `displacement`, `jitter` (a direction reversal whose step back undoes at least half of the previous step), `sideSwitches`, `overlapDuration`, acceleration, runtime, solves, candidates and heap change.
+- **Determinism, cancellation, budget.** Candidates are enumerated in the order of `sides` and the labels' order, ties keep the lower index, and the same input gives the same plan. `signal` returns `cancelled`. `budget: { solves, ms }` that runs out returns `degraded: true` with `fallback`: later samples hold the last placement and are marked `skipped`; nothing is silently truncated (`maxCandidates` truncation is counted in `metrics.truncatedSamples`).
+- **Clearance between samples.** `checkClearance({ paths, obstacles, clearance, frameRates })` keeps two things apart. `sampled` is what drawing frames at each rate (default 15, 30, 60) would show: **evidence, never proof**, because a crossing shorter than a frame is missed. `continuous` tests every straight segment between keyframes exactly and `assumes: 'linear-between-keyframes'`: a guarantee only if the renderer moves linearly between them. `motionPaths(plan)` turns a plan into paths. **Existence:** a path exists from its first to its last keyframe; a keyframe with `gap: true` starts a new run after the object was absent, and one with `cut: true` is a jump (the previous rectangle holds until its time). Nothing is interpolated across either, an object is judged only while it exists, a plain `rect` obstacle always exists and a `path` obstacle only within its keyframes. `motionPaths` marks gaps (a label missing from some samples) and cuts (a `cut` sample) for you. `proof` is `collision` or `clear-if-linear`, never a blanket guarantee.
+- **Checked against ecmanim's own motion checks.** `node tooling/ecmanim-capture.mjs <checkout> motion` replays two plans of the same flickering scene (a wall that blocks the right side on even frames and the left on odd ones) on real labels and runs ecmanim's `inspectMotion` ([#206](https://github.com/johnhenry/ecmanim/issues/206)) on each. The frame-by-frame plan with no switch penalty (29 side switches) is flagged `side-flip` and `jitter`; the lookahead plan (0 switches) has no temporal problem and ecmanim's `clearanceProven` is true for it, while its own note repeats that clearance between frames is not proven. Fixture `tests/fixtures/ecmanim-motion.json`, test `tests/ecmanim-motion-real.test.mjs` (`ECMANIM_CHECKOUT` for a live capture).
+
+## Bake and restore
+
+`bakePlacements` writes accepted placements as plain, versioned data: `tracks[id] = { times, rects, gaps?, cuts? }` (`gaps` and `cuts` are indexes of keys that start a new run after the object was absent, or are a jump), the coordinate space, `source` (fingerprint, fonts, camera), `solver` (fingerprint, settings), `mode` (`frames`, or `keyframes` that keeps only what linear interpolation needs, within `tolerance` at the source samples) and, **apart from the samples**, the `authoring` you gave it.
+
+```js
+// runnable
+import { bakePlacements, createBakedTrack, compareBake, unbake } from '@johnhenry/constrain/ecmanim';
+
+const solveAt = t => ({ Label: { x: -3 + 2 * t, y: 0, width: 1, height: 0.5 } });
+const authoring = { kind: 'rules', rules: [{ name: 'glide' }] };
+const { bake } = bakePlacements({ times: [0, 0.5, 1, 1.5, 2], solveAt, source: { fingerprint: 'scene-v3', fonts: ['DejaVu Sans'] }, solver: { fingerprint: 'labels' }, mode: 'keyframes', authoring });
+const track = createBakedTrack(bake, { inputs: { source: { fingerprint: 'scene-v3', fonts: ['DejaVu Sans'] } } });
+console.log(bake.tracks.Label.times, track.at(1.25).rects.Label.x);       // two keyframes replay a straight glide
+console.log(compareBake(bake, solveAt, { tolerance: 1e-9 }).ok);           // keyframes and midpoints
+console.log(unbake(bake).authoring.rules[0].name);                         // the authoring comes back
+console.log(unbake(bakePlacements({ times: [0], solveAt, source: { fingerprint: 's' }, solver: { fingerprint: 'x' } }).bake).reason); // no authoring: inverse-impossible
+```
+
+- **Replay needs no solver.** `at(t)` is random access in any order (linear, or `interpolation: 'step'`, between kept samples). **Existence:** an object exists from its first to its last sample, is gone in a gap (missing from a sample between two that have it) and is omitted, with its id in `absent`, at any time it does not exist: nothing is clamped before the first sample or interpolated across a gap. A sample marked `cut: true` (or a time in `cuts`) holds the previous rectangle until it and never interpolates across it, also in `keyframes` mode. `frame(i)`, `step(n)` (from between frames the first step lands on the neighbouring frame in that direction), `seek`, `play(dt)` and `pause()` give reverse, pausing and frame stepping, and `mergeBakes` combines bakes that play together (different objects) or one after another (the join is a gap, and every bake's `edits` are kept). **No double application:** `apply(t, { write, measure? })` writes absolute rectangles and skips objects already there, so applying twice, or seeking back and forth, never moves anything twice. While a baked track writes, `pause()` or `hold()` the live binding for those ids (or `yield` them) so only one of them writes.
+- **Explicit invalidation.** Pass `inputs` (`source`, `fonts`, `camera`, `solver`, `solver.settings`, `space`) and every read compares them with what the bake recorded: a mismatch answers `stale-bake` (category `missing`) with `detail.changed`, never old geometry. `invalidate(reason)` marks it stale by hand and `rebake(bake, { solveAt, source })` repeats the recorded times and mode.
+- **Restore is never inferred.** `unbake(bake)` returns the stored `authoring` and lists hand edits (`editBake`) as `discarded`; `rebake` does the same (`discarded`), or with `keepEdits: true` applies the edits again on top of the new bake. `editBake` refuses a new sample where the object does not move smoothly (outside its life, in a gap, across a cut). A bake without authoring, or a merged one, is `inverse-impossible`: rules cannot be recovered from samples. `bakeBinding(binding, { times, problemAt, source })` bakes what a binding places (every sample is solved with `binding.probe`: the live binding is not touched, and a paused or held binding bakes its constrained values) and stores `binding.snapshot()` as the authoring; `restoreBinding(binding, bake)` restores flags, pins, drivers and control on a binding whose rule builders are registered again.
+- **Versioned like snapshots.** `checkBake` and `migrateBake` report `malformed` (with `detail.path`), `unknown-kind`, `unsupported-version` and `future-version` (never downgraded) and never throw on hostile data. Version 1 is the only version.
+- **Compare.** `compareBake(bake, procedural, { tolerance, baked?, times? })` checks every kept sample time and the midpoints between them (where interpolation is exercised); pass `baked` to compare rendered measurements of both sides, for example projected bounds from ecmanim. A lossy bake is only guaranteed at the source samples (`times`), and the check shows the deviation between keyframes.
+- **Failed bakes and cancellation.** A solver that fails or throws, or a `signal` that aborts, returns `bake-failed` or `cancelled` with the previous bake as `retained`; there is never a partial bake. `createBakeStore()` keeps the last good one.
 
 ## Safe sizes
 

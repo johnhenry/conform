@@ -1,4 +1,5 @@
 import {createScene,applyPlan,placeAround,checkPlacements,createPlacementSolver,createLabelPlacer,createLabelSolver,createTopLeftSolver,type TopLeftSolver,type TopLeftProblem,equalGaps,type Scene,type SceneResult,type EcmanimSolver,type LabelResult,type PlaceResult} from '@johnhenry/constrain/ecmanim';
+import {createComposition,createVariantSelector,createVariantScene,createBinding,createTrack,createTimeline,planLabelMotion,checkClearance,bakePlacements,createBakedTrack,unbake,type Composition,type Binding,type Track,type MotionPlan,type BakeResult} from '@johnhenry/constrain/ecmanim';
 import {above} from '@johnhenry/constrain/recipes';
 
 const frame={x:-7.111,y:-4,width:14.222,height:8};
@@ -43,3 +44,24 @@ if(tlAnswer.ok){const r:{y:number}=tlAnswer.placements[0].rect;void r;}else{cons
 topLeft({version:1,frame,safe:null,items:[],rules:{}});
 // @ts-expect-error The solver slot owns the gap rule per problem; sides and leaders are not options of the slot.
 createTopLeftSolver({sides:['left']});
+
+// repairs, variants, bindings, time, motion and bake
+const comp:Composition=createComposition({frame,items:[{id:'A',rect:{x:0,y:0,width:2,height:1}}],entries:[{name:'pin',spec:{kind:'pin',id:'A',at:{x:0}}}]});
+const suggestions=comp.suggest();
+if(suggestions.candidates.length){const accepted=comp.accept(suggestions.candidates[0]);if(!accepted.ok){const stale:string=accepted.reason;void stale;}}
+const selector=createVariantSelector({variants:[{id:'wide',when:{aspect:{gte:1}}}],hysteresis:.05});
+const chosen=selector.select({width:16,height:9});
+if(chosen.ok){const id:string|null=chosen.selected;void id;}
+const variantScene=createVariantScene({frame,items:[{id:'A',rect:{x:0,y:0,width:2,height:1}}],variants:[{id:'wide',when:{aspect:{gte:1}}}]});
+variantScene.update({width:16,height:9});
+const binding:Binding=createBinding({parameters:{gap:t=>t}});
+{using scoped=createBinding();void scoped;}
+const watcher=binding.observe('A',changes=>{const x:number=changes[0].to.x;void x;});watcher.dispose();
+const track:Track=createTrack([{t:0,value:0,easing:'easeInOut'},{t:1,value:1}]);
+const v:number=track.value(.5);void v;
+createTimeline({frame,items:[{id:'A',rect:{x:0,y:0,width:2,height:1}}],parameters:{gap:track}}).evaluate(0);
+const motion:MotionPlan=planLabelMotion({frame,samples:[{time:0,labels:[{id:'L',rect:{x:0,y:0,width:1,height:.4},anchor:{x:0,y:0}}]}]});
+if(motion.ok){const switches:number=motion.metrics.sideSwitches;void switches;}
+checkClearance({paths:{L:[{time:0,rect:{x:0,y:0,width:1,height:1}}]}});
+const baked:BakeResult=bakePlacements({times:[0],solveAt:()=>({A:{x:0,y:0,width:1,height:1}}),source:{fingerprint:'s'},solver:{fingerprint:'x'}});
+if(baked.ok){const at=createBakedTrack(baked.bake).at(0);if(at.ok){const r:{x:number}=at.rects.A;void r;}unbake(baked.bake);}

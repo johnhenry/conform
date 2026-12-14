@@ -75,6 +75,17 @@ The optional [ecmanim entry](ecmanim.md) uses the same fields and adds reasons o
 | `budget-exhausted` | `conflict` | Inconclusive | The collision search ran out of solves with no arrangement in hand. It does not prove infeasibility |
 | `apply-failed` | `failed` | Internal | A write threw in `applyPlan`; `detail.restored` says whether the rollback worked |
 | `solver-threw` | `failed` | Internal | A measure callback or an unexpected error in a solver |
+| `stale-candidate` | `missing` | Absent target | A repair was suggested for an older revision of the composition |
+| `unknown-candidate` | `missing` | Absent target | A repair this composition did not suggest |
+| `detached` | `missing` | Absent target | A binding was used after `dispose` |
+| `stale-bake` | `missing` | Absent target | A baked track's source, fonts, camera, solver or space changed, or it was invalidated by hand; `detail.changed` names what |
+| `no-bake` | `missing` | Absent target | A bake store has nothing to rebake |
+| `repeated-state` | `conflict` | Refused | A repair would return to a composition the chain already visited |
+| `not-approved` | `conflict` | Refused | A repair needs an approval (reflow) the composition did not grant |
+| `no-match` | `conflict` | Refused | No variant matches and the fallback is `reject` |
+| `inverse-impossible` | `conflict` | Refused | A bake has no authoring (or is a merge): procedural bindings cannot be recovered from samples |
+| `cancelled` | `failed` | Internal | An `AbortSignal` stopped baking or label motion planning; partial work is not returned as a result |
+| `bake-failed` | `failed` | Internal | The solver failed or threw while baking; the last good bake is returned as `retained` |
 
 Snapshot failures use the same fields and the same categories:
 
@@ -84,7 +95,7 @@ Snapshot failures use the same fields and the same categories:
 | `missing-solver` | `missing` |
 | `restore-failed` | `failed` |
 
-`category` is a closed set shared with Window Algebra and ecmanim: `invalid` (malformed input, wrong types, bad options), `missing` (an unknown or stale target, rule, path or reference), `conflict` (infeasible, over a limit, domain or policy refusal) and `failed` (internal: a solver or build step could not finish). Every `reason` maps to exactly one.
+`category` is a closed set shared with Window Algebra and ecmanim: `invalid` (malformed input, wrong types, bad options), `missing` (an unknown or stale target, rule, path or reference), `conflict` (infeasible, over a limit, domain or policy refusal) and `failed` (could not complete: an internal error, an unavailable dependency, or cancelled by the caller). Every `reason` maps to exactly one.
 
 Three situations are kept apart. A request the model cannot read is **malformed** (`invalid-input` and its siblings). A request whose required rules cannot hold together is **infeasible** (`infeasible`) and is rejected. A request that is feasible but would pass a limit is not an error: it is **adjusted**, and `edits` shows how far the limit moved it. Code written against `0.1.0` must read `reason` where it read `code`, and `category` where it read the old `reason`; see [the 0.2.0 migration notes](migration/0.2.0.md).
 
