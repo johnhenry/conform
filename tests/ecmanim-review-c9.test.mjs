@@ -179,7 +179,7 @@ test('9 motionPaths marks cuts and gaps, and checkClearance respects them',()=>{
   {time:3,status:'placed',placements:[{id:'A',rect:R(0,0,1,1)}]},
   {time:4,status:'placed',placements:[{id:'A',rect:R(0,0,1,1)},{id:'B',rect:R(8,0,1,1)}]}]};
  const paths=motionPaths(plan);
- assert.equal(paths.B[2].cut,true);assert.equal(paths.B[3].gap,true);assert.equal(paths.A.some(k=>k.cut||k.gap),false);
+ assert.equal(paths.B[2].cut,true);assert.equal(paths.B[3].gap,true);assert.equal(paths.A.some(k=>k.gap),false);assert.deepEqual(paths.A.map(k=>!!k.cut),[false,false,true,false,false],'a cut applies to every label present on both sides');
  const r=checkClearance({paths:{B:paths.B},obstacles:[{id:'W',rect:R(0,0,1,1)}]});
  assert.equal(r.continuous.clear,true,'no interpolation across the cut or the gap');
  assert.equal(r.sampled.every(s=>!s.seen),true);
@@ -219,7 +219,7 @@ test('12 hold and unhold freeze and unfreeze the attached hook; dispose survives
  const calls=[];
  const fake=()=>({pause:()=>calls.push('pause'),resume:()=>calls.push('resume'),freeze:()=>calls.push('freeze'),unfreeze:()=>calls.push('unfreeze'),detach:()=>{calls.push('detach');throw new Error('boom');}});
  const b=createBinding({});
- b.hold();b.attach(fake,{}, {});
+ b.attach(fake,{},{});
  b.hold();b.unhold();
  assert.deepEqual(calls,['freeze','unfreeze']);
  const c=createBinding({});c.attach(fake,{},{});

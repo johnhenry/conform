@@ -307,15 +307,15 @@ export const createBakeStore=()=>{
 };
 
 /** Bake what a binding (constrain#36) places over time. The binding's snapshot is kept as the authoring, so `restoreBinding` can bring the live binding back.
- * `problemAt(t)` returns the placement problem at time t. The binding itself is not changed.
+ * `problemAt(t)` returns the placement problem at time t. The binding itself is not changed: every sample is solved with `binding.probe` (the current rules, pins and parameters on a detached copy, so a paused or held binding still bakes its constrained values, and no observer, cache, statistic or pose of the live binding moves).
  * @example const baked=bakeBinding(binding,{times,problemAt,source:{fingerprint:'scene-v3'}});
  */
 export const bakeBinding=(binding,{times,problemAt,source,mode='frames',tolerance,signal,previous}={})=>{
- if(!binding||typeof binding.evaluate!=='function')return failure('invalid-input','bakeBinding needs a binding');
+ if(!binding||typeof binding.probe!=='function')return failure('invalid-input','bakeBinding needs a binding');
  let snap;
  try{snap=binding.snapshot();}catch(error){return caught(error);}
  return bakePlacements({times,mode,tolerance,signal,previous,source,solver:{fingerprint:String(binding.fingerprint),settings:{mode:binding.mode}},authoring:{kind:'binding',snapshot:snap},
-  solveAt:t=>{const r=binding.evaluate(problemAt(t),{time:t});return r.ok?{rects:Object.fromEntries(r.placements.map(p=>[p.id,p.rect]))}:r;}});
+  solveAt:t=>{const r=binding.probe(problemAt(t),{time:t});return r.ok?{rects:Object.fromEntries(r.placements.map(p=>[p.id,p.rect]))}:r;}});
 };
 /** Restore a live binding from a bake made by `bakeBinding`: its flags, pins and drivers return, and control is handed back. The rule builders must already be registered.
  * @example restoreBinding(binding,bake);

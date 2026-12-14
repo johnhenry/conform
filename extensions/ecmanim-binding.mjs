@@ -20,13 +20,13 @@ const defn=v=>typeof v==='number'?v:typeof v==='function'?`fn:${Function.prototy
 
 /** Create a disposable binding.
  * Options: `rules` (`{ name: (scene, ctx) => RuleGroup }`, or `{ build, enabled }`), `pins` (`{ id: PinAt }`), `parameters` (`{ name: number | (t) => number | { value(t) } }`),
- * `clock` (`() => time`), `mode` (`'strict'` returns a failure; `'last-valid'` keeps the last accepted pose), `solve` (replace the rule solve with
+ * `clock` (`() => time`), `timeIndependent` (default false: the logical time is part of the cache key, so a rule or `solve` that reads `ctx.time` is never served a result from another time; set it to true only when every rule depends on the measurements and the parameters alone, to skip re-solving a static pose at many times), `mode` (`'strict'` returns a failure; `'last-valid'` keeps the last accepted pose), `solve` (replace the rule solve with
  * `(problem, ctx) => proposal`, for example any `createLabelSolver()` result), `fingerprint` (a string covering values your functions close over).
  * `ctx` is `{ time, params, driver(ruleName), movable(id) }`; return no rules for an object that is not movable (yielded or fixed).
  * @example const binding=createBinding({rules:{follow:(s,ctx)=>equal(s.ref(ctx.driver('follow')).left,s.fixed('Anchor').right+ctx.params.gap,{name:'follow'})},drivers:{follow:'Label'},parameters:{gap:.2}});
  */
 export const createBinding=(options={})=>{
- const {mode:initialMode='strict',clock,solve:custom,fingerprint:userFingerprint}=options;
+ const {mode:initialMode='strict',clock,solve:custom,fingerprint:userFingerprint,timeIndependent=false}=options;
  if(!['strict','last-valid'].includes(initialMode))bad('invalid-input','mode accepts strict or last-valid');
  let disposed=false,revision=0,paused=false,held=false,mode=initialMode,evaluating=false,inTransaction=false;
  let rules=new Map(),pins=new Map(),drivers=new Map(Object.entries(options.drivers??{})),yielded=new Set(),parameters=new Map(Object.entries(options.parameters??{}));
@@ -47,7 +47,8 @@ export const createBinding=(options={})=>{
  const putState=s=>{rules=s.rules;pins=s.pins;drivers=s.drivers;yielded=s.yielded;parameters=s.parameters;paused=s.paused;held=s.held;mode=s.mode;revision=s.revision;lastValid=s.lastValid;cache.clear();};
  const touch=()=>{revision++;cache.clear();};
 
- // ecmanim stamps each problem with the logical time and frame index; they say when, not what, so they stay out of the cache key.
+ // ecmanim stamps each problem with the logical time and frame index. The frame index and the stamp's own time stay out of the key, but the logical time `ctx.time` is
+ // in it unless `timeIndependent`: a rule may read it, and a result must never be reused at another time.
  const stampKey=stamp=>stamp&&typeof stamp==='object'?Object.fromEntries(Object.entries(stamp).filter(([k])=>!['time','frameIndex','frame'].includes(k))):stamp??null;
  const timeNow=(time,problem)=>time!==undefined?time:typeof clock==='function'?clock():finite(problem?.stamp?.time)?problem.stamp.time:0;
  const paramsAt=t=>{
@@ -59,7 +60,7 @@ export const createBinding=(options={})=>{
   }
   return out;
  };
- const keyOf=(problem,time,params)=>JSON.stringify({r:revision,m:mode,t:stampKey(problem.stamp),s:problem.space??null,f:problem.frame,a:problem.safe??null,p:params,
+ const keyOf=(problem,time,params)=>JSON.stringify({r:revision,m:mode,T:timeIndependent?null:time,t:stampKey(problem.stamp),s:problem.space??null,f:problem.frame,a:problem.safe??null,p:params,
   i:problem.items.map(i=>[i.id,i.movable!==false&&!yielded.has(i.id),i.parent??null,i.rect.x,i.rect.y,i.rect.width,i.rect.height])});
  const reasonsFor=problem=>{
   const prev=lastInputs,now={stamp:JSON.stringify(stampKey(problem.stamp)),camera:JSON.stringify([problem.space??null,problem.frame,problem.safe??null]),ids:problem.items.map(i=>i.id).join('\u0000'),
@@ -115,6 +116,22 @@ export const createBinding=(options={})=>{
   }
  };
 
+ // The pure part of a solve: the current rules, pins, drivers, yielded set and parameters over one problem at one time. It touches no cache, statistic, observer or pose.
+ const compute=(problem,t,params)=>{
+  const ctx={time:t,params,driver:name=>drivers.get(name),movable:id=>!yielded.has(id)&&problem.items.some(i=>i.id===id&&i.movable!==false)};
+  let result;
+  try{result=custom?custom(problem,ctx):solveRules(problem,ctx);}catch(error){result=caught(error);}
+  if(!result?.ok)return result??failure('solver-threw','The solver returned nothing');
+  return {ok:true,placements:result.placements.map(p=>({id:p.id,rect:copy(p.rect)})),...(result.carried?.length?{carried:result.carried}:{})};
+ };
+ const probe=(problem,{time}={})=>{
+  if(disposed)return {...failure('detached','This binding was disposed'),detached:true};
+  if(!problem||!Array.isArray(problem.items)||!problem.frame)return failure('invalid-input','A placement problem needs a frame and items');
+  const t=timeNow(time,problem);
+  let params;try{params=paramsAt(t);}catch(error){return caught(error);}
+  return compute(problem,t,params);
+ };
+
  const evaluate=(problem,{time}={})=>{
   if(disposed)return {...failure('detached','This binding was disposed'),detached:true};
   if(evaluating)return lastResult??failure('solver-threw','Re-entrant evaluation');
@@ -130,16 +147,13 @@ export const createBinding=(options={})=>{
    if(cache.has(key)){stats.skipped++;const hit=cache.get(key);cache.delete(key);cache.set(key,hit);lastTime=t;return hit;}
    stats.lastInvalidation=reasonsFor(problem);
    stats.solves++;
-   const ctx={time:t,params,driver:name=>drivers.get(name),movable:id=>!yielded.has(id)&&problem.items.some(i=>i.id===id&&i.movable!==false)};
-   let result;
-   try{result=custom?custom(problem,ctx):solveRules(problem,ctx);}catch(error){result=caught(error);}
-   if(!result?.ok){
-    const failed=result??failure('solver-threw','The solver returned nothing');
+   const computed=compute(problem,t,params);
+   if(!computed.ok){
+    const failed=computed;
     if(mode==='last-valid'&&lastValid){stats.degraded++;lastResult={...fromLast(problem),degraded:true,cause:{reason:failed.reason,category:failed.category,message:failed.message}};return lastResult;}
     lastResult=failed;return failed;
    }
-   const placements=result.placements.map(p=>({id:p.id,rect:copy(p.rect)}));
-   const out={ok:true,placements,...(result.carried?.length?{carried:result.carried}:{})};
+   const out=computed,placements=out.placements;
    lastValid={...(lastValid??{}),...Object.fromEntries(placements.map(p=>[p.id,copy(p.rect)]))};
    cache.set(key,out);if(cache.size>CACHE)cache.delete(cache.keys().next().value);
    lastProblem=problem;lastKey=key;lastTime=t;lastResult=out;
@@ -151,7 +165,7 @@ export const createBinding=(options={})=>{
  const solver=problem=>{const r=evaluate(problem);return r.ok?{ok:true,placements:r.placements}:{ok:false,reason:r.reason,category:r.category,...(r.detail?{detail:r.detail}:{}),message:r.message};};
  Object.defineProperty(solver,'fingerprint',{enumerable:true,get:()=>typeof userFingerprint==='string'?userFingerprint:fingerprintOf('constrain-binding',{
   rules:[...rules].map(([k,v])=>[k,v.enabled,v.build]),pins:[...pins],drivers:[...drivers],yielded:[...yielded].sort(),mode,paused,held,
-  parameters:[...parameters].map(([k,v])=>[k,defn(v)]),custom:custom??null})});
+  parameters:[...parameters].map(([k,v])=>[k,defn(v)]),custom:custom??null,timeIndependent})});
 
  const edit=fn=>{live();fn();touch();return {ok:true,outcome:'applied',revision};};
  const guard=fn=>{try{return fn();}catch(error){return caught(error);}};
@@ -165,12 +179,21 @@ export const createBinding=(options={})=>{
  };
  const trial=(fn,keep)=>{
   live();
+  if(typeof fn!=='function'||fn.constructor?.name==='AsyncFunction')bad('invalid-input','Use a synchronous callback: an async callback would edit the binding after the call returned');
   if(inTransaction)return failure('invalid-input','transaction and simulate do not nest');
   inTransaction=true;
+  let open=true;
+  // the callback gets a view that stops working when the call ends, so a deferred edit cannot reach the live binding
+  const guarded=new Proxy(api,Object.fromEntries(['get','set','has','deleteProperty','defineProperty','ownKeys','getOwnPropertyDescriptor'].map(trap=>[trap,(target,...args)=>{
+   if(!open)throw new TypeError('The binding passed to a simulate or transaction callback is no longer valid after the call returned; use it synchronously');
+   return Reflect[trap](target,...args);
+  }])));
   const before=stateOf(),beforeCache=new Map(cache),beforeStats={...stats},beforeLast=[lastProblem,lastKey,lastTime,lastRects,lastResult,lastInputs],obs=new Set(observers);
   try{
    observers=new Set();
-   fn(api);revision++;cache.clear();
+   const returned=fn(guarded);
+   if(returned&&typeof returned.then==='function')bad('invalid-input','Use a synchronous callback: an async callback would edit the binding after the call returned');
+   revision++;cache.clear();
    const r=check();
    observers=obs;
    if(!r.ok||!keep){
@@ -182,7 +205,7 @@ export const createBinding=(options={})=>{
   }catch(error){
    observers=obs;putState(before);cache=beforeCache;Object.assign(stats,beforeStats);[lastProblem,lastKey,lastTime,lastRects,lastResult,lastInputs]=beforeLast;
    return {...caught(error),outcome:'rejected',rolledBack:true};
-  }finally{inTransaction=false;}
+  }finally{inTransaction=false;open=false;}
  };
 
  const api={
@@ -199,6 +222,9 @@ export const createBinding=(options={})=>{
   get retained(){return {rules:rules.size,pins:pins.size,observers:observers.size,cache:cache.size,problem:lastProblem?1:0,hook:hook?1:0,parameters:parameters.size};},
   /** Evaluate one problem at one logical time. The same inputs at the same time give the same answer without solving again. */
   evaluate,
+  /** Solve one problem at one logical time on a detached copy of the current rules: the constrained answer, even while paused or held, with no cache, statistic, observer,
+   * pose or `lastResult` change. `bakeBinding` uses it, so baking never disturbs a live binding. */
+  probe,
   /** Options to spread into ecmanim's `attachPlacementHook`: `{ solver, onResult }`. */
   hookOptions:()=>({solver,onResult:result=>{if(!disposed)lastResult={...lastResult,hook:{outcome:result?.outcome,ok:result?.ok,reason:result?.reason}};}}),
   /** Attach through the hook factory you already have: `binding.attach(attachPlacementHook, scene, { targets })`. One attachment at a time. */
@@ -215,9 +241,9 @@ export const createBinding=(options={})=>{
   /** Release control: the objects stay as the animation leaves them. `resume` takes control back. */
   pause:()=>{live();paused=true;hook?.pause?.();return {ok:true,outcome:'applied'};},
   resume:()=>{live();paused=false;hook?.resume?.();return {ok:true,outcome:'applied'};},
-  /** Hold the last accepted pose every frame without solving. */
-  hold:()=>{live();held=true;return {ok:true,outcome:'applied',pose:lastValid?clone(lastValid):null};},
-  unhold:()=>{live();held=false;return {ok:true,outcome:'applied'};},
+  /** Hold the last accepted pose every frame without solving. When attached it also calls the hook's `freeze()` (ecmanim restores the last accepted geometry in world space each frame, so a camera pan does not move it); without a hook the held pose comes from the solver only. `unhold` calls `unfreeze()`. */
+  hold:()=>{live();held=true;hook?.freeze?.();return {ok:true,outcome:'applied',pose:lastValid?clone(lastValid):null};},
+  unhold:()=>{live();held=false;hook?.unfreeze?.();return {ok:true,outcome:'applied'};},
   rule:(name,spec)=>guard(()=>{live();if(rules.has(name))bad('invalid-input',`Rule ${name} exists; use replaceRule`);addRule(name,spec);touch();return {ok:true,outcome:'applied',revision};}),
   replaceRule:(name,spec)=>guard(()=>{live();if(!rules.has(name))bad('unknown-rule',`Unknown rule ${name}`,{name});addRule(name,spec);touch();return {ok:true,outcome:'applied',revision};}),
   removeRule:name=>guard(()=>{live();if(!rules.delete(name))bad('unknown-rule',`Unknown rule ${name}`,{name});touch();return {ok:true,outcome:'applied',revision};}),
@@ -271,7 +297,7 @@ export const createBinding=(options={})=>{
   /** Remove every callback, rule and cached measurement. Idempotent. `using` calls it too. */
   dispose:()=>{
    if(disposed)return;
-   disposed=true;hook?.detach?.();hook=null;rules=new Map();pins=new Map();drivers=new Map();yielded=new Set();parameters=new Map();observers=new Set();cache=new Map();
+   disposed=true;const h=hook;hook=null;if(h)try{h.detach?.();}catch(error){void error;}rules=new Map();pins=new Map();drivers=new Map();yielded=new Set();parameters=new Map();observers=new Set();cache=new Map();
    lastValid=null;lastProblem=null;lastKey=null;lastRects=null;lastResult=null;lastInputs=null;
   },
   [Symbol.dispose](){api.dispose();}

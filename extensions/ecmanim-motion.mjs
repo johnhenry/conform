@@ -60,7 +60,7 @@ export const planLabelMotion=raw=>{
  let o;
  try{o=prepare(raw);}catch(error){return caught(error);}
  const {samples,strategy,weights:w,limits}=o,n=samples.length;
- const heap0=process.memoryUsage?.().heapUsed??0;
+ const heapUsed=()=>globalThis.process?.memoryUsage?.().heapUsed??0,heap0=heapUsed();
  let solves=0,exhausted=false,cancelled=false;
  const budgetLeft=()=>(!o.budget?.solves||solves<o.budget.solves)&&(!o.budget?.ms||performance.now()-t0<o.budget.ms);
  const solveWith=(sample,sides,ids)=>{
@@ -197,19 +197,19 @@ export const planLabelMotion=raw=>{
   if(prevC&&!breaks(j)){const dt=dtOf(j),tr=trans(prevC,c,dt,since);objective+=tr.cost;since=tr.switches?0:since+dt;}else since=Infinity;
   prevC=c;
  }
- const metrics=measureMotion(out,{limits,obstaclesOf:j=>samples[j].obstacles??[],gap:o.gap});
+ const metrics=measureMotion(out,{limits,obstaclesOf:j=>samples[j].obstacles??[]});
  const runtime=performance.now()-t0;
- return {ok:true,strategy,samples:out,metrics:{...metrics,objective,runtimeMs:runtime,solves,candidates:cands.reduce((a,c)=>a+c.list.length,0),heapDelta:(process.memoryUsage?.().heapUsed??0)-heap0,truncatedSamples},
+ return {ok:true,strategy,samples:out,metrics:{...metrics,objective,runtimeMs:runtime,solves,candidates:cands.reduce((a,c)=>a+c.list.length,0),heapDelta:heapUsed()-heap0,truncatedSamples},
   ...(exhausted?{degraded:true,fallback:{reason:'budget-exhausted',after:out.findIndex(s=>s.status==='skipped'||s.partial),note:'The budget ran out: later samples hold the last placement. Raise budget or lower maxCandidates'}}:{}),
   infeasible:out.map((s,i)=>s.status==='infeasible'?i:-1).filter(i=>i>=0)};
 };
 
 const overlaps=(a,b,g=0)=>Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x)>g+1e-9&&Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y)>g+1e-9;
 /** Displacement, jitter, side switches, overlap duration and limit violations of placed samples (`[{ time, placements: [{ id, rect, side }] }]`).
- * Jitter counts direction reversals of a label (a step that undoes most of the previous step); overlap duration sums the intervals that start at an overlapping sample.
+ * Jitter counts direction reversals of a label: a step back against the previous step that undoes at least half of it (a smaller wobble is not counted); overlap duration sums the intervals that start at an overlapping sample.
  * @example measureMotion(plan.samples,{limits:{speed:6}})
  */
-export const measureMotion=(samples,{limits={},obstaclesOf=()=>[],gap=0}={})=>{
+export const measureMotion=(samples,{limits={},obstaclesOf=()=>[]}={})=>{
  let displacement=0,reversals=0,sideSwitches=0,overlapDuration=0,accelSq=0,accelN=0;
  const speedExceeded=[],accelExceeded=[],prev=new Map(),prev2=new Map();
  const perLabel={};
@@ -225,7 +225,7 @@ export const measureMotion=(samples,{limits={},obstaclesOf=()=>[],gap=0}={})=>{
     if(b2){
      const v1={x:before.c.x-b2.c.x,y:before.c.y-b2.c.y},v2={x:c.x-before.c.x,y:c.y-before.c.y};
      const dot=v1.x*v2.x+v1.y*v2.y;
-     if(dot<0&&Math.hypot(v2.x,v2.y)>1e-6&&Math.hypot(v1.x,v1.y)>1e-6){reversals++;perLabel[p.id].reversals++;}
+     if(dot<0&&Math.hypot(v1.x,v1.y)>1e-6&&Math.hypot(v2.x,v2.y)>=.5*Math.hypot(v1.x,v1.y)-1e-9){reversals++;perLabel[p.id].reversals++;}
      const dt0=before.t-b2.t;
      if(dt>0&&dt0>0){
       const a=Math.hypot(v2.x/dt-v1.x/dt0,v2.y/dt-v1.y/dt0)/((dt+dt0)/2);
@@ -246,29 +246,58 @@ export const measureMotion=(samples,{limits={},obstaclesOf=()=>[],gap=0}={})=>{
    if(hit)overlapDuration+=samples[j+1].time-s.time;
   }
  }
- void gap;
  return {displacement,jitter:reversals,reversals,sideSwitches,overlapDuration,accelerationRms:accelN?Math.sqrt(accelSq/accelN):0,perLabel,
   limits:{speedExceeded,accelerationExceeded:accelExceeded,speed:limits.speed??null,acceleration:limits.acceleration??null}};
 };
 
 const lerp=(a,b,s)=>a+(b-a)*s;
-const rectAt=(path,t)=>{
- if(t<=path[0].time)return path[0].rect;
- if(t>=path.at(-1).time)return path.at(-1).rect;
- let i=0;while(path[i+1].time<t)i++;
- const a=path[i],b=path[i+1],s=(t-a.time)/(b.time-a.time);
- return {x:lerp(a.rect.x,b.rect.x,s),y:lerp(a.rect.y,b.rect.y,s),width:lerp(a.rect.width,b.rect.width,s),height:lerp(a.rect.height,b.rect.height,s)};
-};
+const lerpRect=(a,b,s)=>({x:lerp(a.x,b.x,s),y:lerp(a.y,b.y,s),width:lerp(a.width,b.width,s),height:lerp(a.height,b.height,s)});
+const TIME_EPS=1e-9;
 const gapOf=(a,b)=>Math.max(a.x-(b.x+b.width),b.x-(a.x+a.width),a.y-(b.y+b.height),b.y-(a.y+a.height));
+// A path is keyframes `{ time, rect, gap?, cut? }`. It exists from its first to its last keyframe. A keyframe with `gap` starts a new run: the object is absent
+// between the previous keyframe and this one. A keyframe with `cut` is a jump: the previous rectangle holds until this time, then the new one applies. Nothing
+// is ever interpolated across either, and a plain `rect` obstacle exists at all times.
 const asPath=(item,at)=>{
- const path=item.path??(item.rect?[{time:0,rect:item.rect}]:null);
- if(!path||!path.length)bad('invalid-input',`${at} needs a rectangle or a path`);
- return path;
+ if(item.path===undefined&&item.rect){if(!isRectLike(item.rect))bad('invalid-input',`${at} needs a finite rectangle`);return {static:true,keys:[{time:-Infinity,rect:item.rect}]};}
+ const keys=item.path;
+ if(!Array.isArray(keys)||!keys.length)bad('invalid-input',`${at} needs a rectangle or a path`);
+ keys.forEach((k,i)=>{
+  if(!k||!finite(k.time)||!isRectLike(k.rect))bad('invalid-input',`${at}: keyframe ${i} needs a finite time and rectangle`,{index:i});
+  if(i&&k.time<keys[i-1].time)bad('invalid-input',`${at}: keyframe ${i} goes back in time`,{index:i});
+ });
+ return {static:false,keys};
+};
+const isRectLike=r=>r&&typeof r==='object'&&['x','y','width','height'].every(k=>finite(r[k]));
+/** The rectangle of a path at `t`, or null while the object does not exist. */
+const rectAt=(p,t)=>{
+ if(p.static)return p.keys[0].rect;
+ const k=p.keys;
+ if(t<k[0].time-TIME_EPS||t>k.at(-1).time+TIME_EPS)return null;
+ let i=0;while(i+1<k.length&&k[i+1].time<=t+TIME_EPS)i++;
+ if(Math.abs(k[i].time-t)<=TIME_EPS||i+1>=k.length)return k[i].rect;
+ const n=k[i+1];
+ if(n.gap)return null;
+ if(n.cut)return k[i].rect;
+ return lerpRect(k[i].rect,n.rect,(t-k[i].time)/(n.time-k[i].time));
+};
+/** The start and end rectangles of a path over one segment `[ta, tb]` lying between consecutive keyframe times, or null if the object does not exist across all of it. */
+const segmentOf=(p,ta,tb)=>{
+ if(p.static)return [p.keys[0].rect,p.keys[0].rect];
+ const k=p.keys,mid=(ta+tb)/2;
+ if(mid<k[0].time||mid>k.at(-1).time)return null;
+ let i=0;while(i+1<k.length&&k[i+1].time<mid)i++;
+ const n=k[i+1];
+ if(!n||n.gap)return null;
+ if(n.cut)return [k[i].rect,k[i].rect];
+ const w=(t)=>(t-k[i].time)/(n.time-k[i].time);
+ return [lerpRect(k[i].rect,n.rect,w(ta)),lerpRect(k[i].rect,n.rect,w(tb))];
 };
 
-/** Check the paths between samples against obstacles and each other.
- * `paths` is `{ id: [{ time, rect }] }` (keyframes the renderer moves between), `obstacles` is `[{ id, rect }]` or `[{ id, path }]`, `clearance` the required separation,
- * `frameRates` the rates to sample at (default 15, 30, 60).
+/** Check the paths between samples against obstacles and each other, only while the objects exist.
+ * `paths` is `{ id: [{ time, rect, gap?, cut? }] }` (keyframes the renderer moves between; `gap` starts a new run after the object was absent, `cut` is a jump that holds
+ * the previous rectangle until its time), `obstacles` is `[{ id, rect }]` (always present) or `[{ id, path }]` (present from its first to its last keyframe), `clearance` the required
+ * separation, `frameRates` the rates to sample at (default 15, 30, 60). An object is judged only at times it exists: not before its first keyframe, not after its last, not inside a gap,
+ * and never along a segment that ends in a gap or a cut.
  * Two kinds of evidence, kept apart: `sampled` lists what a renderer drawing frames at each rate would see (evidence, never proof: a fast crossing between frames is missed),
  * and `continuous` is an exact test of every straight segment between keyframes, valid only if the renderer interpolates linearly between them (`assumes`).
  * @example checkClearance({paths:{L:[{time:0,rect:a},{time:1,rect:b}]},obstacles:[{id:'wall',rect}],clearance:.05})
@@ -278,17 +307,19 @@ export const checkClearance=(options={})=>{
   const {paths,obstacles=[],clearance=0,frameRates=[15,30,60]}=options;
   if(!paths||typeof paths!=='object'||!Object.keys(paths).length)bad('invalid-input','paths needs at least one moving item');
   if(!finite(clearance)||clearance<0)bad('invalid-input','clearance must be zero or more');
-  const moving=Object.entries(paths).map(([id,path])=>({id,path:asPath({path},id)}));
-  const others=obstacles.map((o,i)=>({id:o.id??`obstacle:${i}`,path:asPath(o,o.id??`obstacle:${i}`)}));
+  const moving=Object.entries(paths).map(([id,path])=>({id,...asPath({path},id)}));
+  const others=obstacles.map((o,i)=>({id:o.id??`obstacle:${i}`,...asPath(o,o.id??`obstacle:${i}`)}));
   const pairs=[];
   for(let i=0;i<moving.length;i++){for(let j=i+1;j<moving.length;j++)pairs.push([moving[i],moving[j]]);for(const o of others)pairs.push([moving[i],o]);}
-  const finiteTimes=moving.flatMap(m=>m.path.map(k=>k.time)).filter(Number.isFinite);
+  const finiteTimes=moving.flatMap(m=>m.keys.map(k=>k.time)).filter(Number.isFinite);
   const start=Math.min(...finiteTimes),end=Math.max(...finiteTimes);
   const continuous=[];
   for(const [a,b] of pairs){
-   const times=[...new Set([...a.path,...b.path].map(k=>k.time).filter(t=>Number.isFinite(t)&&t>=start&&t<=end))].sort((x,y)=>x-y);
+   const times=[...new Set([...a.keys,...b.keys].map(k=>k.time).filter(t=>Number.isFinite(t)&&t>=start&&t<=end))].sort((x,y)=>x-y);
    for(let k=0;k+1<times.length;k++){
-    const ta=times[k],tb=times[k+1],A0=rectAt(a.path,ta),A1=rectAt(a.path,tb),B0=rectAt(b.path,ta),B1=rectAt(b.path,tb);
+    const ta=times[k],tb=times[k+1],sa=segmentOf(a,ta,tb),sb=segmentOf(b,ta,tb);
+    if(!sa||!sb)continue;
+    const [A0,A1]=sa,[B0,B1]=sb;
     // gap < clearance  iff  all four separations are below it; each is linear in the segment's progress s
     const fs=[[A0.x-(B0.x+B0.width),A1.x-(B1.x+B1.width)],[B0.x-(A0.x+A0.width),B1.x-(A1.x+A1.width)],[A0.y-(B0.y+B0.height),A1.y-(B1.y+B1.height)],[B0.y-(A0.y+A0.height),B1.y-(A1.y+A1.height)]];
     let lo=0,hi=1,ok=true;
@@ -304,24 +335,35 @@ export const checkClearance=(options={})=>{
    const collisions=[];let minGap=Infinity;let samples=0;
    for(let k=0;start+k/fps<=end+1e-9;k++){
     const t=start+k/fps;samples++;
-    for(const [a,b] of pairs){const g=gapOf(rectAt(a.path,t),rectAt(b.path,t));minGap=Math.min(minGap,g);if(g<clearance-1e-9)collisions.push({a:a.id,b:b.id,time:t});}
+    for(const [a,b] of pairs){
+     const ra=rectAt(a,t),rb=rectAt(b,t);
+     if(!ra||!rb)continue;
+     const g=gapOf(ra,rb);minGap=Math.min(minGap,g);if(g<clearance-1e-9)collisions.push({a:a.id,b:b.id,time:t});
+    }
    }
    return {fps,samples,minGap:Number.isFinite(minGap)?minGap:null,collisions,seen:collisions.length>0};
   });
   const hits=continuous.length>0;
   return {ok:!hits&&!sampled.some(s=>s.seen),
-   continuous:{assumes:'linear-between-keyframes',collisions:continuous,clear:!hits,proof:'The exact test covers every straight segment between keyframes. It says nothing about motion the renderer does not make linearly.'},
+   continuous:{assumes:'linear-between-keyframes',collisions:continuous,clear:!hits,proof:'The exact test covers every straight segment between keyframes while both objects exist. It says nothing about motion the renderer does not make linearly.'},
    sampled,
    proof:hits?'collision':'clear-if-linear',
    note:'Sampling at a frame rate is evidence, not proof: anything shorter than one frame can be missed. Only the continuous result is a guarantee, and only under its stated assumption.'};
  }catch(error){return caught(error);}
 };
 
-/** The label paths of a plan as `{ id: [{ time, rect }] }`, ready for `checkClearance`. Held and skipped samples are included as placed.
+/** The label paths of a plan as `{ id: [{ time, rect, gap?, cut? }] }`, ready for `checkClearance`. Held and skipped samples are included as placed. A label that is missing from
+ * some samples and returns gets `gap: true` on its first keyframe back (it did not exist in between); a label present on both sides of a `cut` sample gets `cut: true` there.
  * @example checkClearance({paths:motionPaths(plan),obstacles})
  */
 export const motionPaths=plan=>{
- const out={};
- for(const s of plan?.samples??[])for(const p of s.placements)(out[p.id]??=[]).push({time:s.time,rect:copy(p.rect)});
+ const out={},seen=new Map();
+ (plan?.samples??[]).forEach((s,j)=>{
+  for(const p of s.placements){
+   const path=(out[p.id]??=[]),key={time:s.time,rect:copy(p.rect)};
+   if(path.length){if(seen.get(p.id)!==j-1)key.gap=true;else if(s.cut===true||s.status==='cut')key.cut=true;}
+   path.push(key);seen.set(p.id,j);
+  }
+ });
  return out;
 };
