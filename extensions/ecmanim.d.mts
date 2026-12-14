@@ -266,11 +266,12 @@ export interface CompositionEntry extends CompositionEntryOptions {name:string;s
 export interface CompositionOptions {
  frame:Rect;safe?:Rect;space?:CoordinateSpace;items:readonly SceneMeasurement[];entries?:readonly CompositionEntry[];
  allowOverlap?:ReadonlyArray<readonly [string,string]>;ignore?:ReadonlyArray<{kind?:string;ids?:readonly string[]}>;
+ /** Items already dropped (what `toJSON` records). */dropped?:readonly string[];
  repairs?:{widen?:ReadonlyArray<{name:string;safe:Rect}>;wrap?:ReadonlyArray<{id:string;name?:string;rect:Rect;policy?:'reflow'|'variant'}>;drop?:readonly string[];approve?:readonly string[]};
 }
 export interface CompositionViolation {kind:string;ids:string[];axis?:'width'|'height';requested?:number;available?:number}
 export interface CompositionInspection {
- ok:boolean;outcome?:'satisfied'|'violations';revision:number;
+ ok:boolean;outcome?:'satisfied'|'violations'|'rejected';revision:number;
  rects?:Record<string,Rect>;violations:CompositionViolation[];ignored?:CompositionViolation[];allowedOverlaps?:CompositionViolation[];
  /** Requested (measured) and available (safe area) size of each movable item. */
  dimensions:Record<string,{requested:{width:number;height:number};available:{width:number;height:number}}>;
@@ -280,13 +281,16 @@ export interface CompositionInspection {
  /** What repairs do not cover. */
  unsupported:string[];
 }
+export type RepairChanges=({ok:true;empty?:boolean;paths:string[];values:unknown[];rules:Record<string,unknown>;membership?:{removed:string[];added:string[]};[extra:string]:unknown})|{ok:false;reason:string;message:string};
 export interface RepairCandidate {
  id:string;kind:'translate'|'relax'|'release-axis'|'unpin'|'shrink-gap'|'widen'|'wrap'|'variant'|'drop';label:string;cost:number;rank:number;base:number;reversible:true;
  available:boolean;blocked?:'not-approved';requires?:string;resolves:boolean;improves?:boolean;displacement?:number;
- ops:readonly unknown[];preview?:{ok:boolean;rects?:Record<string,Rect>;moved:Array<{id:string;dx:number;dy:number}>;violations:CompositionViolation[];reason?:string;limiting?:string[]};
+ ops:readonly unknown[];
+ /** A model diff (`diffSnapshots`) of the composition before and after the repair, with object names replaced by item ids; a dropped item only reports `membership`. */
+ changes:RepairChanges;preview?:{ok:boolean;rects?:Record<string,Rect>;moved:Array<{id:string;dx:number;dy:number}>;violations:CompositionViolation[];reason?:string;limiting?:string[]};
 }
 export interface RepairSuggestions {ok:true;clean:boolean;base:number;current:CompositionInspection;candidates:readonly RepairCandidate[];budget:{solves:number;stopped:boolean};note?:string}
-export type CompositionResult={ok:true;outcome:'applied'|'unchanged';revision:number;inspection?:CompositionInspection;restorable?:number}|SceneRejection;
+export type CompositionResult={ok:true;outcome:'applied'|'unchanged';revision:number;inspection?:CompositionInspection;changes?:RepairChanges;restorable?:number}|SceneRejection;
 export interface Composition {
  readonly revision:number;
  readonly entries:ReadonlyArray<{name:string;role:string;enabled:boolean;locked:boolean;ids:string[];portable:boolean}>;
@@ -320,13 +324,13 @@ export type VariantCondition=
  |((metrics:VariantMetrics)=>boolean);
 export interface VariantSpec {id:string;when:VariantCondition;priority?:number}
 export interface VariantDecision {
- selected:string|null;reason:'matched'|'held'|'manual'|'fallback'|'no-match';previous:string|null|undefined;metrics:VariantMetrics;
+ selected:string|null;basis:'matched'|'held'|'manual'|'fallback'|'no-match';previous:string|null|undefined;metrics:VariantMetrics;
  matches:Array<{id:string;priority:number;strict:boolean;relaxed:boolean;portable:boolean;why:Array<{metric:string;op:string;value:number|string;actual:number|string|null;ok:boolean;missing?:boolean}>}>;note?:string;
 }
 export type VariantSelection=({ok:true}&VariantDecision)|(SceneRejection&{decision:VariantDecision});
 export interface VariantSelectorOptions {variants:readonly VariantSpec[];fallback?:'original'|'reject'|string;hysteresis?:number}
 export interface VariantSelector {
- readonly active:string|null;readonly ids:string[];
+ readonly active:string|null;readonly overridden:string|null;readonly ids:string[];
  peek(metrics:VariantMetrics):VariantSelection;commit(decision:VariantSelection):string|null;select(metrics:VariantMetrics):VariantSelection;
  override(id:string|null):{ok:true;override:string|null}|SceneRejection;reset():void;portable():boolean;
 }
@@ -364,13 +368,14 @@ export type ParameterSource=number|((time:number)=>number)|{value(time:number):n
 export interface BindingOptions {
  rules?:Readonly<Record<string,RuleBuilder|{build:RuleBuilder;enabled?:boolean}>>;pins?:Readonly<Record<string,PinAt>>;drivers?:Readonly<Record<string,string>>;
  parameters?:Readonly<Record<string,ParameterSource>>;clock?:()=>number;mode?:'strict'|'last-valid';
+ /** Default false: the logical time is part of the cache key. True drops it, for rules that depend only on measurements and parameters. */timeIndependent?:boolean;
  solve?:(problem:SolverProblem,context:BindingContext)=>SolverProposal;fingerprint?:string;
 }
 export interface BindingSnapshot {kind:'constrain.binding';version:1;rules:Array<{name:string;enabled:boolean}>;pins:Record<string,PinAt>;drivers:Record<string,string>;yielded:string[];mode:'strict'|'last-valid';paused:boolean;held:boolean;pose:Record<string,Rect>|null}
 export type BindingResult={ok:true;outcome:'applied'|'unchanged';revision?:number;placements?:Array<{id:string;rect:Rect}>;checked?:boolean;simulated?:boolean;pose?:unknown;hook?:unknown}|(SceneRejection&{rolledBack?:boolean});
 export interface BindingEvaluation {ok:true;placements:Array<{id:string;rect:Rect}>;carried?:string[];degraded?:true;cause?:{reason:string;category:string;message:string}}
 export interface BindingWatcher {readonly closed:boolean;dispose():void;[Symbol.dispose]():void}
-export interface PlacementHookLike {pause?():void;resume?():void;detach():void}
+export interface PlacementHookLike {pause?():void;resume?():void;freeze?():void;unfreeze?():void;detach():void}
 export interface BindingStats {evaluations:number;solves:number;skipped:number;degraded:number;released:number;held:number;lastInvalidation:string[];cache:number}
 /** A placement solver for ecmanim's hook with a lifecycle: named rules, pins, hold and release, observation, simulated edits, snapshots and idempotent disposal. */
 export interface Binding {
@@ -379,6 +384,8 @@ export interface Binding {
  readonly lastResult:unknown;readonly stats:BindingStats;
  readonly retained:{rules:number;pins:number;observers:number;cache:number;problem:number;hook:number;parameters:number};
  evaluate(problem:SolverProblem,options?:{time?:number}):BindingEvaluation|SceneRejection;
+ /** Solve on a detached copy of the current rules: no cache, statistic, observer, pose or `lastResult` change; paused or held bindings still answer constrained values. */
+ probe(problem:SolverProblem,options?:{time?:number}):BindingEvaluation|SceneRejection;
  hookOptions():{solver:EcmanimSolver;onResult:(result:unknown)=>void};
  attach(attachPlacementHook:(scene:any,options:any)=>PlacementHookLike,scene:unknown,options?:Record<string,unknown>):{ok:true;outcome:'applied';hook:PlacementHookLike}|SceneRejection;
  detach():{ok:true;outcome:'applied'|'unchanged'};
@@ -447,9 +454,11 @@ export interface MotionSampleResult {time:number;status:'placed'|'cut'|'infeasib
 export type MotionPlan=({ok:true;strategy:string;samples:MotionSampleResult[];metrics:MotionMetrics;infeasible:number[];degraded?:true;fallback?:{reason:'budget-exhausted';after:number;note:string}})|(SceneRejection&{partial?:{samples:number}});
 /** Plan label placements over timed samples: switch penalties, minimum dwell, bounded lookahead or the whole sequence, a budget and cancellation. */
 export declare const planLabelMotion:(options:MotionOptions)=>MotionPlan;
-export declare const measureMotion:(samples:ReadonlyArray<{time:number;cut?:boolean;status?:string;placements:ReadonlyArray<{id:string;rect:Rect;side?:Side}>}>,options?:{limits?:{speed?:number;acceleration?:number};obstaclesOf?:(index:number)=>ReadonlyArray<PlaceObstacle>;gap?:number})=>MotionMetrics;
+export declare const measureMotion:(samples:ReadonlyArray<{time:number;cut?:boolean;status?:string;placements:ReadonlyArray<{id:string;rect:Rect;side?:Side}>}>,options?:{limits?:{speed?:number;acceleration?:number};obstaclesOf?:(index:number)=>ReadonlyArray<PlaceObstacle>})=>MotionMetrics;
+/** A keyframe of a path. `gap` starts a new run after the object was absent; `cut` is a jump that holds the previous rectangle until `time`. */
+export interface PathKey {time:number;rect:Rect;gap?:true;cut?:true}
 export interface ClearanceOptions {
- paths:Readonly<Record<string,ReadonlyArray<{time:number;rect:Rect}>>>;obstacles?:ReadonlyArray<{id?:string;rect?:Rect;path?:ReadonlyArray<{time:number;rect:Rect}>}>;clearance?:number;frameRates?:readonly number[];
+ paths:Readonly<Record<string,ReadonlyArray<PathKey>>>;obstacles?:ReadonlyArray<{id?:string;rect?:Rect;path?:ReadonlyArray<PathKey>}>;clearance?:number;frameRates?:readonly number[];
 }
 export type ClearanceReport=({
  ok:boolean;proof:'collision'|'clear-if-linear';note:string;
@@ -459,10 +468,11 @@ export type ClearanceReport=({
 /** Check paths between keyframes: sampling at frame rates is evidence, the exact segment test holds only if motion is linear between keyframes. */
 export declare const checkClearance:(options:ClearanceOptions)=>ClearanceReport;
 /** A plan's label paths as `{ id: [{ time, rect }] }`. */
-export declare const motionPaths:(plan:MotionPlan)=>Record<string,Array<{time:number;rect:Rect}>>;
+export declare const motionPaths:(plan:MotionPlan)=>Record<string,PathKey[]>;
 
 // --- Bake (constrain#39) ------------------------------------------------------------------------------------------------------------------
-export interface BakeTrack {times:number[];rects:Array<[number,number,number,number]>}
+/** `gaps` and `cuts` index keys (after the first) that start a new run after the object was absent, or are a jump. The object exists from its first to its last key. */
+export interface BakeTrack {times:number[];rects:Array<[number,number,number,number]>;gaps?:number[];cuts?:number[]}
 export interface Bake {
  kind:'constrain.placement-bake';version:1;space:CoordinateSpace;
  source:{fingerprint:string;fonts?:unknown;camera?:unknown;[extra:string]:unknown};solver:{fingerprint:string;settings?:unknown;[extra:string]:unknown};
@@ -471,7 +481,7 @@ export interface Bake {
  authoring?:unknown;edits?:Array<{id:string;time:number;rect:Rect}>;merged?:number;
 }
 export interface BakeOptions {
- samples?:ReadonlyArray<{time:number;rects:Readonly<Record<string,Rect>>}>;times?:readonly number[];solveAt?:(time:number)=>Readonly<Record<string,Rect>>|{ok:boolean;rects?:Readonly<Record<string,Rect>>;reason?:string;message?:string;category?:string};
+ samples?:ReadonlyArray<{time:number;rects:Readonly<Record<string,Rect>>;cut?:boolean}>;times?:readonly number[];/** Times that are cuts (with `times`). */cuts?:readonly number[];solveAt?:(time:number)=>Readonly<Record<string,Rect>>|{ok:boolean;rects?:Readonly<Record<string,Rect>>;reason?:string;message?:string;category?:string};
  space?:CoordinateSpace;source:{fingerprint:string;fonts?:unknown;camera?:unknown};solver:{fingerprint:string;settings?:unknown};mode?:'frames'|'keyframes';tolerance?:number;
  interpolation?:'linear'|'step';authoring?:unknown;previous?:Bake;signal?:AbortSignal;
 }
@@ -483,12 +493,13 @@ export interface BakedInputs {source?:{fingerprint?:string;fonts?:unknown;camera
 export interface BakedTrack {
  readonly bake:Bake;readonly frames:number[];readonly ids:string[];readonly start:number;readonly end:number;readonly position:number;readonly paused:boolean;readonly stale:boolean;
  validate(inputs?:BakedInputs):{ok:true}|SceneRejection;invalidate(reason?:string):{ok:true};revalidate():{ok:true};
- at(time:number,ids?:readonly string[]):{ok:true;time:number;rects:Record<string,Rect>;clamped?:true}|SceneRejection;
+ /** Rectangles at `time`; an object that does not exist then is left out and named in `absent`. */
+ at(time:number,ids?:readonly string[]):{ok:true;time:number;rects:Record<string,Rect>;absent?:string[]}|SceneRejection;
  frame(index:number):{ok:true;time:number;rects:Record<string,Rect>}|SceneRejection;
  step(frames?:number):{ok:true;time:number;rects:Record<string,Rect>;outcome?:'unchanged'}|SceneRejection;
  seek(time:number):{ok:true;time:number;rects:Record<string,Rect>}|SceneRejection;pause():{ok:true};resume():{ok:true};
  play(dt:number):{ok:true;time:number;rects:Record<string,Rect>;outcome?:'unchanged'}|SceneRejection;
- apply(time:number,io:{write(id:string,rect:Rect):void;measure?(id:string):Rect|null|undefined}):{ok:true;outcome:'applied'|'unchanged';applied:string[];rects:Record<string,Rect>}|SceneRejection;
+ apply(time:number,io:{write(id:string,rect:Rect):void;measure?(id:string):Rect|null|undefined}):{ok:true;outcome:'applied'|'unchanged';applied:string[];rects:Record<string,Rect>;absent?:string[]}|SceneRejection;
  forget():void;
 }
 /** Replay a bake with no solver. Throws a TypeError (with `reason`) for data that is not a bake. */
@@ -496,10 +507,11 @@ export declare const createBakedTrack:(bake:Bake,options?:{inputs?:BakedInputs})
 export declare const mergeBakes:(bakes:readonly Bake[])=>{ok:true;bake:Bake}|SceneRejection;
 export declare const editBake:(bake:Bake,edit:{id:string;time:number;rect:Rect})=>{ok:true;bake:Bake}|SceneRejection;
 export declare const unbake:(bake:Bake)=>{ok:true;authoring:unknown;discarded:Array<{id:string;time:number;rect:Rect}>;source:Bake['source'];solver:Bake['solver']}|SceneRejection;
-export declare const rebake:(bake:Bake,options?:Partial<BakeOptions>)=>BakeResult;
+/** Hand edits are listed as `discarded`, or re-applied with `keepEdits`. */
+export declare const rebake:(bake:Bake,options?:Partial<BakeOptions>&{keepEdits?:boolean})=>(BakeResult&{discarded?:Array<{id:string;time:number;rect:Rect}>});
 export interface BakeComparison {ok:boolean;max:number;tolerance:number;perId:Record<string,number>;probes:number;violations:Array<{id:string;time:number;kind:'keyframe'|'intermediate';deviation?:number;reason?:'missing'}>;intermediate:number}
 export declare const compareBake:(bake:Bake,procedural:(time:number)=>Readonly<Record<string,Rect>>|{ok?:boolean;rects:Readonly<Record<string,Rect>>},options?:{tolerance?:number;baked?:(time:number)=>Readonly<Record<string,Rect>>|{rects:Readonly<Record<string,Rect>>};times?:readonly number[]})=>BakeComparison|SceneRejection;
-export interface BakeStore {readonly current:Bake|null;bake(options:BakeOptions):BakeResult;rebake(options?:Partial<BakeOptions>):BakeResult;clear():void}
+export interface BakeStore {readonly current:Bake|null;bake(options:BakeOptions):BakeResult;rebake(options?:Partial<BakeOptions>&{keepEdits?:boolean}):BakeResult&{discarded?:Array<{id:string;time:number;rect:Rect}>};clear():void}
 export declare const createBakeStore:()=>BakeStore;
 export declare const bakeBinding:(binding:Binding,options:{times:readonly number[];problemAt:(time:number)=>SolverProblem;source:BakeOptions['source'];mode?:'frames'|'keyframes';tolerance?:number;signal?:AbortSignal;previous?:Bake})=>BakeResult;
 export declare const restoreBinding:(binding:Binding,bake:Bake)=>{ok:true;outcome:'applied';discarded:unknown[]}|SceneRejection;
