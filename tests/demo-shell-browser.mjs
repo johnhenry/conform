@@ -6,14 +6,14 @@ import {chromium,firefox,webkit} from 'playwright';
 const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
 const server=process.env.CONSTRAIN_TEST_PRODUCTION?await preview({configFile,preview:{host:'127.0.0.1',port:0,strictPort:false}}):await createServer({configFile,server:{host:'127.0.0.1',port:0,strictPort:false}});if(server.listen)await server.listen();
 const base=`http://127.0.0.1:${server.httpServer.address().port}`;
-const pages=[['/','Start'],['/workspace.html','Workspace'],['/extensions.html','Solver lab'],['/windows.html','Windows'],['/api.html','API']];
+const pages=[['/','Start'],['/workspace.html','Workspace'],['/extensions.html','Solver lab'],['/windows.html','Windows'],['/compare.html','Compare'],['/api.html','API']];
 await mkdir(new URL('../test-results/',import.meta.url),{recursive:true});
 // A page is ready when its whole module graph has run, not when the first element appears.
 // The Workspace entry module renders its cards and then awaits a worker round trip (top-level await) before it assigns
 // globalThis.workflow; Start and Solver lab assign apiDemo and solverLabs the same way. The element appears first, so a test
 // that navigated away on the element left a module worker and module script mid-load, which WebKit reports as the page error
 // "Importing a module script failed". Wait for the page's own final signal, then for the network to go quiet.
-const signals={Start:()=>Boolean(globalThis.apiDemo),'Solver lab':()=>Boolean(globalThis.solverLabs),Workspace:()=>Boolean(globalThis.workflow),Windows:()=>Boolean(globalThis.windowDemo)};
+const signals={Start:()=>Boolean(globalThis.apiDemo),'Solver lab':()=>Boolean(globalThis.solverLabs),Workspace:()=>Boolean(globalThis.workflow),Windows:()=>Boolean(globalThis.windowDemo),Compare:()=>Boolean(globalThis.compareDemo)};
 const ready=async(page,label)=>{
  await page.waitForLoadState('load');
  if(signals[label])await page.waitForFunction(signals[label]);
@@ -40,7 +40,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
     assert.ok(await page.locator('pre .hljs-string').count());
    }else{
     const editors=page.locator('.js-editor textarea');
-    assert.equal(await editors.count(),label==='Workspace'?1:label==='Windows'?0:5);
+    assert.equal(await editors.count(),label==='Workspace'?1:label==='Windows'||label==='Compare'?0:5);
     for(const editor of await editors.all()){
      const layer=editor.locator('..').locator('pre');
      assert.equal(await layer.textContent(),await editor.inputValue());

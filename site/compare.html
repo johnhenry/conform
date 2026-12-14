@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Constrain · Compare a desktop</title><link rel="stylesheet" href="./demo.css"><link rel="stylesheet" href="./windows.css"><link rel="stylesheet" href="./compare.css"></head><body data-demo-page="compare">
+<!-- demo-shell:header -->
+<main id="demo-main" tabindex="-1"><div class="intro"><p class="eyebrow">WINDOW ALGEBRA · WITH AND WITHOUT RELATIONSHIPS</p><h1>An editor, a preview<br>and a console.</h1><p>The same three windows, the same controls and the same content in two modes. Alone, Window Algebra arranges them once: after that, moving or resizing one leaves the others behind. With Constrain, the arrangement is a relationship that holds through every edit, undo, save and restore. Switch modes at any time: nothing resets.</p></div>
+<section class="windows-lab" aria-labelledby="lab-title"><h2 id="lab-title">The desktop</h2>
+<div class="lab-controls" role="group" aria-label="Mode">
+<fieldset class="mode"><legend>Mode</legend><label><input type="radio" name="mode" value="alone" checked> Window Algebra alone</label><label><input type="radio" name="mode" value="constrain"> With Constrain</label></fieldset>
+<button id="reset" type="button">Reset the windows and the source</button>
+<button id="undo" type="button">Undo</button><button id="redo" type="button">Redo</button>
+<button id="save" type="button">Save</button><button id="restore" type="button">Restore</button><output id="saved-out" aria-live="polite">nothing saved yet</output>
+</div>
+<div class="lab-controls" role="group" aria-label="Arrangement">
+<label>Gap <input id="gap" type="range" min="0" max="80" value="24"><output id="gap-out">24 px</output></label>
+<label><input id="equal-heights" type="checkbox"> Equal heights</label>
+<label><input id="spans" type="checkbox"> Console spans the pair</label>
+<label>Desktop width <input id="stage-width" type="range" min="480" max="1100" value="900"><output id="stage-out">900 px</output></label>
+</div>
+<div class="lab-controls" role="group" aria-label="Comparison steps"><span class="hint">Repeatable steps:</span>
+<button type="button" data-step="move-editor">Move the editor 120 px right</button><button type="button" data-step="resize-editor">Make the editor 80 px wider</button><button type="button" data-step="close-preview">Close or reopen the preview</button><button type="button" id="console-btn-close">Close the console</button><button type="button" data-step="close-console" hidden>console</button><button type="button" data-step="narrow-stage">Narrow or widen the desktop</button>
+<button type="button" id="impossible">Make it impossible</button></div>
+<p id="steps-log" class="steps-log" aria-live="polite">Pick a step to see where each window ends up.</p>
+<div class="desktop-scroll"><div id="desk" aria-label="Desktop with an editor, a live preview and a console" data-ready="false"></div></div>
+<dl class="readout" aria-live="polite"><div><dt>Mode</dt><dd id="mode-out">Window Algebra alone</dd></div><div><dt>Editor</dt><dd id="rect-editor"></dd></div><div><dt>Preview</dt><dd id="rect-preview"></dd></div><div><dt>Console</dt><dd id="rect-console"></dd></div><div><dt>Pair link</dt><dd id="link-out"></dd></div><div><dt>Last refusal</dt><dd id="refusal">none</dd></div><div><dt>Undo</dt><dd id="undo-label">nothing to undo</dd></div></dl>
+<p class="notes">Hold <kbd>Alt</kbd> while dragging to ignore the links for one gesture. Hold <kbd>Shift</kbd> while releasing a drag next to another window to keep the snap as a link (a preview shows it first), or use the buttons below.</p></section>
+<section class="windows-lab" aria-labelledby="snap-title"><h2 id="snap-title">Persistent snapping</h2>
+<div class="lab-controls" role="group" aria-label="Persistent snapping">
+<label>Window <select id="snap-window"></select></label>
+<button id="snap-link" type="button">Link it to its nearest neighbour</button><button id="snap-unlink" type="button">Unlink it</button>
+<button id="snap-arm" type="button" aria-pressed="false">Keep my next snap as a link</button><span>Snap: <output id="snap-out">off</output></span></div></section>
+<section class="windows-lab" aria-labelledby="insp-title"><h2 id="insp-title">Inspector</h2><p class="notes">Select a link to see its distances, its alignment guide and a handle on its gap (arrow keys change it, Escape cancels). Every change is an undo step. Overlays only annotate: they never take a click or move focus.</p><div id="inspector" class="inspector"></div></section>
+<section class="windows-lab" aria-labelledby="groups-title"><h2 id="groups-title">Groups and conditions</h2>
+<p class="notes">Off by default, so the comparison above stays independent. Turn it on (with Constrain) and every window titled "Terminal" joins one group with equal widths; the preview follows the editor only while it floats, and both go below instead of beside when the desktop is narrower than 720 px.</p>
+<div class="lab-controls" role="group" aria-label="Groups and conditions"><label><input id="groups-on" type="checkbox"> Automatic groups and conditions</label>
+<button id="term-open" type="button">Open a terminal</button><button id="term-close" type="button">Close the last terminal</button><button id="term-rename" type="button">Rename the last terminal out of (and back into) the group</button>
+<button id="preview-mode" type="button" aria-pressed="false">Tile the preview</button></div>
+<p>Groups: <output id="groups-out">off</output></p></section>
+<section class="windows-code" aria-labelledby="code-title"><h2 id="code-title">The code</h2><pre><code>const floating = floatingWindows({ stage });
+const wm = createWindowManager({ policies: floating.policies, extensionData: floating.extensionData, history: true });
+const connection = floating.connect(wm);
+connection.add({ id: 'pair', members: ['editor', 'preview'], gap: 24, size: 'both' });
+connection.add({ id: 'under', members: ['editor', 'console'], axis: 'y', gap: 12, size: 'none', span: ['editor', 'preview'] });
+
+const snap = createSnap(wm, connection);            // Shift on release keeps a snap as a link
+const view = createLinkOverlay(createOverlay({ root, wm }), { wm, connection, snap });
+const groups = createGroups(wm, connection);
+groups.define({ id: 'terminals', match: { field: 'title', op: 'startsWith', value: 'Terminal' },
+  link: { size: 'width', gap: 8 }, otherwise: { axis: 'y', gap: 8, size: 'width' },
+  when: { input: 'stageWidth', op: 'gte', value: 720, hysteresis: 20 } });</code></pre></section></main>
+<!-- demo-shell:footer -->
+<script type="module" src="./compare.mjs"></script></body></html>
