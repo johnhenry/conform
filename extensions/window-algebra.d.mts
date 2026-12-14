@@ -217,3 +217,115 @@ export function exportLinks(state:object):LinksDocument;
 export function checkLinkDocument(document:unknown):{ok:true;links:readonly LinkRecord[]}|LinkFailure;
 /** Turn a `command/rejected` event the links caused into what a host shows. */
 export function describeRejection(event:object,command?:unknown):LinkRejection;
+
+// ---- persistent snapping (constrain#8) ----
+/** Where a snap candidate puts the dropped window relative to its target: `before` or `after` it along the axis, in placement order. */
+export type SnapSide='before'|'after';
+/** One link a drop could become. `kind` is `edge` when the windows are flush and `gap` otherwise; `rect` is where the dropped window lands; `link` is the link it would add (pass it to `connection.add` with an id). */
+export interface SnapCandidate {readonly key:string;readonly window:string;readonly target:string;readonly axis:'x'|'y';readonly side:SnapSide;readonly kind:'edge'|'gap';readonly gap:number;readonly align:'start'|'center'|'end';readonly distance:number;readonly cross:number;readonly score:number;readonly rect:Rect;readonly link:{members:readonly [string,string];axis:'x'|'y';order:'logical';gap:number;size:'width'|'height'|'both'|'none';align:'start'|'center'|'end'}}
+/** A candidate that was left out because the two windows are already linked. */
+export interface SnapSkipped {readonly key:string;readonly target:string;readonly reason:'duplicate';readonly link:string}
+export interface SnapCandidatesOptions {threshold?:number;gap?:'measured'|number;size?:'width'|'height'|'both'|'none';axes?:readonly ('x'|'y')[];links?:readonly {id:string;members:readonly string[]}[]}
+/** The candidates, nearest first, and what was skipped. */
+export interface SnapCandidates {readonly candidates:readonly SnapCandidate[];readonly skipped:readonly SnapSkipped[]}
+/** The live preview of a persistent snap: the chosen candidate, whether the windows can take it and where each would go (or why not). */
+export interface SnapPreview {readonly candidate:SnapCandidate;readonly spec:object;readonly ok:boolean;readonly moves:readonly MoveReport[];readonly failure?:LinkFailure}
+export interface SnapState {readonly phase:'idle'|'previewing';readonly window:string|undefined;readonly candidates:readonly SnapCandidate[];readonly skipped:readonly SnapSkipped[];readonly selected:number|null;readonly preview:SnapPreview|null;readonly active:boolean;readonly armed:boolean}
+export interface SnapOptions extends SnapCandidatesOptions {modifier?:string;name?:string}
+/** The persistent-snap controller made by `createSnap`. */
+export interface SnapController extends Disposable {
+ readonly closed:boolean;readonly active:boolean;readonly armed:boolean;readonly state:SnapState;readonly threshold:number;readonly modifier:string;
+ arm():void;disarm():void;hold():Release;
+ attach(target?:EventTarget,options?:{key?:string;window?:EventTarget}):Release;
+ propose(id:string,options?:{rect?:Rect}):{ok:true;window:string;candidates:readonly SnapCandidate[];skipped:readonly SnapSkipped[]}|LinkFailure;
+ select(delta:number):boolean;
+ link(id:string,options?:{target?:string;key?:string;index?:number;place?:boolean;name?:string;dryRun?:boolean}):(LinkResult&{candidate?:SnapCandidate});
+ unlink(id:string,options?:{target?:string}):LinkResult|{ok:true;outcome:string;removed:readonly string[]};
+ subscribe(listener:(state:SnapState)=>void):Release;
+ cancel():void;dispose():void;
+}
+/** The links a window could take from where it was dropped, nearest first. Pure and deterministic. @example const {candidates}=snapCandidates({id:'mars',rect},[{id:'earth',rect:earth}],{threshold:24}); */
+export function snapCandidates(window:{id:string;rect:Rect},others:readonly {id:string;rect:Rect}[],options?:SnapCandidatesOptions):SnapCandidates;
+/** Watch the manager's gestures and turn a modified release into a link, committed with the drop as one undo step. @example const snap=createSnap(wm,connection);snap.attach(document); */
+export function createSnap(wm:WindowManagerLike&{readonly subscribeGestures:(...args:never[])=>unknown},connection:Connection,options?:SnapOptions):SnapController;
+
+// ---- seeing and explaining links (constrain#9) ----
+/** One rule a link stands for: what it relates, which fields of which windows it can set, and a sentence for it. */
+export interface LinkRule {readonly id:string;readonly kind:'link-gap'|'link-size'|'link-align'|'link-span';readonly link:string;readonly windows:readonly string[];readonly fields:Readonly<Record<string,readonly string[]>>;readonly text:string}
+/** One field of an edit: what was asked, what was accepted, whether it was `requested`, `adjusted` (not what was asked) or `indirect` (another window a rule moved), and the rules and native limits behind it. */
+export interface FieldExplanation {readonly window:string;readonly field:'x'|'y'|'width'|'height';readonly requested:unknown;readonly accepted:unknown;readonly status:'requested'|'adjusted'|'indirect';readonly because:readonly LinkRule[];readonly limits:readonly {kind:'native-limit';window:string;limit:string;value:unknown}[]}
+export interface EditExplanation {readonly ok:boolean;readonly window:string|undefined;readonly fields:readonly FieldExplanation[];readonly requested:readonly string[];readonly adjusted:readonly string[];readonly indirect:readonly string[];readonly rules:readonly LinkRule[]}
+/** A way out of a refusal. `action` is what `applyRecovery` does. */
+export interface RecoveryAction {readonly id:string;readonly action:'cancel'|'undo'|'bypass-next'|'set-gap'|'disable-link'|'remove-link';readonly label:string;readonly link?:string;readonly patch?:{readonly gap:number}}
+/** What to draw for one link. */
+export interface LinkDescription {readonly id:string;readonly enabled:boolean;readonly status:LinkStatus;readonly members:readonly string[];readonly axis:'x'|'y';readonly order:'logical'|'physical';readonly gap:number;readonly size:'width'|'height'|'both'|'none';readonly align:'start'|'center'|'end';readonly span?:readonly string[];readonly rules:readonly LinkRule[];readonly rects:Readonly<Record<string,Rect>>;readonly distances:readonly {between:readonly [string,string];value:number;expected:number;holds:boolean;a:{x:number;y:number};b:{x:number;y:number};label:string}[];readonly guides:readonly {axis:'x'|'y';at:number;from:number;to:number;align:string;label:string}[];readonly outline:Rect|null;readonly complete:boolean}
+export interface LinkScene {readonly links:readonly LinkDescription[];readonly groups:readonly {id:string;links:readonly string[];members:readonly string[];outline:Rect|null}[];readonly direction:'ltr'|'rtl'}
+/** A Window Algebra overlay annotation (plain data). */
+export type OverlayAnnotation={id?:string;kind:string;[key:string]:unknown};
+/** The part of Window Algebra's overlay the adapter uses (`createOverlay({ root, wm })`). */
+export interface OverlayLike {show(annotation:OverlayAnnotation):unknown;remove(id:string):unknown;session(name?:string):{show(annotation:OverlayAnnotation):unknown;cancel():unknown;commit():unknown}}
+/** The links drawn on a Window Algebra overlay. */
+export interface LinkOverlay extends Disposable {
+ readonly closed:boolean;readonly selected:string|null;
+ select(id:string|null):boolean;
+ trace(target:string|{window:string;field:string}):readonly LinkRule[];untrace():void;
+ propose(result:LinkResult,note?:string):void;cancel():void;refresh():void;clear():void;dispose():void;
+}
+export interface LinkOverlayOptions {wm:WindowManagerLike;connection:Connection;snap?:SnapController;gapHandle?:boolean;onSelect?:(id:string|null)=>void;onPreview?:(event:{kind:'snap'|'gap';state?:SnapState;result?:LinkResult})=>void}
+/** The rules a link stands for. @example linkRules({id:'row',members:['a','b'],axis:'x',gap:10,size:'width',align:'start'}) */
+export function linkRules(link:Pick<LinkRecord,'id'|'members'|'axis'|'gap'|'size'|'align'>&{span?:readonly string[]}):readonly LinkRule[];
+/** The rules of the enabled links that can set `field` of `window`. */
+export function traceField(source:object|readonly LinkRecord[],window:string,field:string):readonly LinkRule[];
+/** Every window a rule involves. */
+export function affectedBy(rule:LinkRule):readonly string[];
+/** What an edit did, field by field. */
+export function explainEdit(input:{command?:object;result:object;state?:object}):EditExplanation;
+/** The ways out of a refusal the links caused. */
+export function recoveryFor(refusal:object):readonly RecoveryAction[];
+/** Run one recovery action. */
+export function applyRecovery(context:{wm:WindowManagerLike&{readonly canUndo:boolean;readonly undo:(...args:never[])=>unknown};connection:Connection},action:{action:string;link?:string;patch?:object}):LinkResult;
+/** What to draw for every link of the workspace. */
+export function describeLinks(wm:WindowManagerLike,connection:Connection):LinkScene;
+/** The overlay annotations for a scene. */
+export function linkAnnotations(scene:LinkScene,options?:{selected?:string}):readonly OverlayAnnotation[];
+/** Draw links with Window Algebra's overlay. */
+export function createLinkOverlay(overlay:OverlayLike,options:LinkOverlayOptions):LinkOverlay;
+
+// ---- automatic groups and conditional activation (constrain#26, #27) ----
+export type PredicateValue=string|number|boolean|null;
+/** A serializable predicate: `all`, `any`, `not`, a test of a window field, an external input, or another window's field. Thresholds (`gt`, `gte`, `lt`, `lte`) may carry a `hysteresis` band. */
+export type Predicate=
+ |{all:readonly Predicate[]}|{any:readonly Predicate[]}|{not:Predicate}
+ |{field:string;op:'equals'|'notEquals'|'startsWith'|'endsWith'|'includes';value:PredicateValue}|{field:string;op:'in';value:readonly PredicateValue[]}|{field:string;op:'gt'|'gte'|'lt'|'lte';value:number;hysteresis?:number}|{field:string;op:'exists'}
+ |{input:string;op:'equals'|'notEquals'|'startsWith'|'endsWith'|'includes';value:PredicateValue}|{input:string;op:'in';value:readonly PredicateValue[]}|{input:string;op:'gt'|'gte'|'lt'|'lte';value:number;hysteresis?:number}|{input:string;op:'exists'}
+ |{window:string;field:string;op:'equals'|'notEquals'|'startsWith'|'endsWith'|'includes';value:PredicateValue}|{window:string;field:string;op:'in';value:readonly PredicateValue[]}|{window:string;field:string;op:'gt'|'gte'|'lt'|'lte';value:number;hysteresis?:number}|{window:string;field:string;op:'exists'};
+/** The link options a group gives its members (never `span`). */
+export interface GroupLink {axis?:'x'|'y';order?:'logical'|'physical';gap?:number;size?:'width'|'height'|'both'|'none';align?:'start'|'center'|'end'}
+/** A group: who belongs (`match` or `members`), how they are bucketed and ordered, the link they get, and when it acts (`when`, with the layout `otherwise`). A function for `match` or `when` works but is not portable: it is never saved silently. */
+export interface GroupDefinition {id:string;match?:Predicate|((window:object,state:object)=>boolean);members?:readonly string[];groupBy?:'none'|'workspace'|'parent'|{field:string};order?:'id'|'title'|'created';link?:GroupLink;otherwise?:GroupLink|null;when?:Predicate|((scope:{inputs:object;state:object})=>boolean);release?:'keep'|'restore';minMembers?:number;overflow?:'truncate'|'skip';priority?:number;exclude?:readonly string[];missing?:'inactive'|'hold'}
+export interface GroupBucketStatus {readonly key:string;readonly link:string;readonly members:readonly string[];readonly left:readonly {id:string;reason:string}[];readonly state:'linked'|'singleton'|'empty'|'limited'|'blocked'}
+/** Where a group stands. After a refusal: `failure` and `blockedBy` say what prevented the change; the group is as it was. */
+export interface GroupStatus {readonly state:'new'|'active'|'inactive'|'suspended'|'failed';readonly active?:boolean;readonly condition?:{value:boolean;missing:readonly string[]};readonly buckets?:readonly GroupBucketStatus[];readonly failure?:{reason?:string;category?:string;message?:string;detail?:unknown};readonly blockedBy?:readonly Blocker[]}
+export interface GroupChange {group:string;change:'added'|'updated'|'removed'|'activated'|'released';link?:string;members?:readonly string[];joined?:readonly string[];left?:readonly string[];geometry?:'placed'|'retained'|'restored'}
+export interface ReconcileResult {ok:boolean;outcome:'applied'|'unchanged'|'deferred';changes:readonly GroupChange[];groups:Readonly<Record<string,GroupStatus>>}
+export interface GroupsDocument {kind:'constrain/window-algebra/groups';version:number;groups:readonly GroupDefinition[];exclusions:readonly string[];dismissed:readonly string[];nonportable:readonly {id:string;options:readonly string[]}[]}
+export interface GroupsController extends Disposable {
+ readonly closed:boolean;readonly inputs:Readonly<Record<string,unknown>>;readonly groups:readonly string[];
+ define(definition:GroupDefinition):(ReconcileResult&{group:string;portable:boolean;nonportable:readonly string[]})|LinkFailure;
+ undefine(id:string,options?:{links?:'remove'|'keep'}):LinkResult|{ok:true;outcome:string;removed:readonly string[];kept?:readonly string[]};
+ suspend(id:string):LinkResult|{ok:true;outcome:string;suspended:string};resume(id:string):ReconcileResult|LinkFailure|{ok:true;outcome:string};
+ exclude(window:string,options?:{group?:string}):ReconcileResult|LinkFailure;include(window:string,options?:{group?:string}):ReconcileResult|LinkFailure;
+ dismiss(group:string,bucket:string):ReconcileResult|LinkFailure;undismiss(group:string,bucket:string):ReconcileResult|LinkFailure;
+ setInputs(patch:Record<string,unknown>):boolean;
+ reconcile():ReconcileResult|LinkFailure;flush():ReconcileResult|LinkFailure;retry(id?:string):ReconcileResult|LinkFailure;
+ get(id:string):Readonly<GroupDefinition>|undefined;
+ status():Readonly<Record<string,GroupStatus>>;status(id:string):GroupStatus|undefined;
+ export(options?:{strict?:boolean}):GroupsDocument|LinkFailure;import(document:GroupsDocument):(ReconcileResult&{groups:Readonly<Record<string,GroupStatus>>})|LinkFailure;
+ subscribe(listener:(status:Readonly<Record<string,GroupStatus>>)=>void):Release;dispose():void;
+}
+/** Check a predicate without evaluating it: `{ ok: true }` or an `invalid-input` refusal whose `detail.path` points at the fault. */
+export function checkPredicate(predicate:unknown):{ok:true}|LinkFailure;
+/** Evaluate a predicate against `{ window?, state?, inputs?, memory? }`: `{ value, missing }`. */
+export function evaluatePredicate(predicate:Predicate,scope?:{window?:object;state?:object;inputs?:Record<string,unknown>;memory?:Map<string,boolean>}):{value:boolean;missing:readonly string[]};
+/** Keep the links of automatic groups in step with the windows, and switch them with external conditions. @example const groups=createGroups(wm,connection);groups.define({id:'terminals',match:{field:'title',op:'startsWith',value:'Terminal'},link:{size:'width',gap:8}}); */
+export function createGroups(wm:WindowManagerLike,connection:Connection,options?:{schedule?:(task:()=>void)=>unknown;inputs?:Record<string,unknown>}):GroupsController;
