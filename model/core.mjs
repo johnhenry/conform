@@ -241,3 +241,41 @@ export const readValues=state=>{
  if(layout?!(Array.isArray(snapshot.nodes)&&snapshot.nodes.every(node=>plain(node)&&typeof node.id==='string')):!plain(snapshot.values))throw new TypeError('Expected a state created by createState: the state has no readable values (a layout needs snapshot.nodes, scalars and palettes need snapshot.values)');
  return valuesOf(snapshot);
 };
+
+const LAYOUT_FIELDS=['x','y','width','height','left','top','right','bottom','centerX','centerY'];
+const flatKeys=(value,prefix='',out=[])=>{for(const [key,item] of Object.entries(value))typeof item==='number'?out.push(prefix+key):flatKeys(item,prefix+key+'.',out);return out;};
+const targetKnown=(snapshot,target,patch)=>{
+ if(snapshot.kind==='layout'||Array.isArray(snapshot.nodes)){
+  const names=snapshot.nodes.map(node=>node.id);
+  const [id,field,...rest]=target.split('.');
+  return !rest.length&&names.includes(id)&&(field===undefined?patch:LAYOUT_FIELDS.includes(field));
+ }
+ if(snapshot.kind==='palette'){
+  const [name,channel,...rest]=target.split('.');
+  return !rest.length&&Object.hasOwn(snapshot.values,name)&&(channel===undefined?patch:Object.hasOwn(snapshot.values[name],channel));
+ }
+ return !patch&&flatKeys(snapshot.values).includes(target);
+};
+const COMMAND_CAN_BREAK=new Set(['edit','add','replace','enable']);
+
+/** Check a command against a state without applying it: its shape, rule shapes, rule IDs that exist and edit targets that exist.
+ * It runs no solver. `needsSimulation` says whether the command can still be refused by the model (a value that conflicts with a rule); reduce is that simulation.
+ * @example const check=checkCommand(state,{type:'remove',ids:['r9']});
+ */
+export const checkCommand=(state,command,options)=>{
+ const {solver}=settingsOf(options,['solver']);
+ const opened=open(state,solver);
+ if(!opened.ok)return opened;
+ const {snapshot}=opened.model;
+ const copied=copyData(command,'command');
+ if(!copied.ok)return reject('invalid-input',copied.message,{detail:{path:copied.path}});
+ const commands=[],problem=leaf(copied.value,'command',snapshot,commands,0);
+ if(problem)return reject(problem.reason??'invalid-input',problem.message,{detail:{path:problem.path}});
+ const adds=commands.some(c=>c.type==='add'||c.type==='replace');
+ for(let i=0;i<commands.length;i++){
+  const c=commands[i],at=copied.value.type==='batch'?{index:i}:{};
+  if(c.type==='edit'&&!targetKnown(snapshot,c.target,typeof c.value==='object'))return reject('unknown-target',`Unknown edit target ${JSON.stringify(c.target)}`,{detail:{...at,path:'command.target'}});
+  if(c.ids&&!adds)for(const id of c.ids)if(!snapshot.rules.some(rule=>rule.id===id))return reject('unknown-rule',`Unknown rule ${JSON.stringify(id)}`,{detail:{...at,path:'command.ids'}});
+ }
+ return {ok:true,needsSimulation:commands.some(c=>COMMAND_CAN_BREAK.has(c.type))};
+};
