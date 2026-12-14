@@ -978,9 +978,9 @@ export const referenceGroups = [
       {
         "name": "checkCommand",
         "signature": "checkCommand(state, command, { solver }?)",
-        "description": "Check a command against a state without applying it: its shape, its rules, the rule IDs it names and the edit targets it uses. No solver runs. It separates what a state can tell you from what needs a simulation.",
-        "arguments": "A state and any value. Rules may carry add-time checks (a recipe attaches them); they are validated too. A solver is needed only to read a nonlinear state.",
-        "returns": "{ ok: true, needsSimulation } or a failure with reason, category, message and detail.path. needsSimulation is true when the model can still refuse or adjust the command (edit, add, replace, enable, batch); reduce is the simulation.",
+        "description": "Check a command against a state without applying it. It is reduce run as a simulation on a state you keep, so the two cannot disagree: whatever reduce rejects as invalid input, a missing target or rule or a bad version, checkCommand rejects with the same reason, category and detail. A conflict with the rules is the model's own answer to a well-formed command, not a fault in it, so it comes back ok with needsSimulation true.",
+        "arguments": "A state and any value. Rules may carry add-time checks (a recipe attaches them); they are validated and run too. A solver is needed only to read a nonlinear state. The state is not changed and nothing is kept.",
+        "returns": "{ ok: true, needsSimulation } or a failure with reason, category, message and detail.path. needsSimulation is true when the model can still refuse or adjust the command (edit, add, replace, enable, batch), or already refused it as a conflict; reduce gives the full answer.",
         "example": "const check = checkCommand(state, { type: \"remove\", ids: [\"r9\"] });\nif (!check.ok) console.log(check.reason);"
       }
     ]
@@ -991,10 +991,10 @@ export const referenceGroups = [
     "items": [
       {
         "name": "recordEdits",
-        "signature": "recordEdits(model, { limit = 1000, attempts = false, source?, timestamps = false, now?, solver?, gestures = \"final\" }?)",
+        "signature": "recordEdits(model, { limit = 1000, attempts = false, source?, timestamps = false, now?, solver?, gestures = \"final\", onRebase?, schedule = queueMicrotask }?)",
         "description": "Record the committed edits of a live model as a portable log that replays on the pure core. Opt-in: a model with no recorder keeps nothing and computes nothing for one. Entries are accepted commands in order; a transaction is one batch entry, a committed gesture one entry, undo and redo entries of whole steps. Add and replace commands carry the rule IDs the live model assigned, so a replay is exact even after simulations burned IDs.",
-        "arguments": "A layout, scalar model or palette. limit bounds the entries; older ones fold into the origin, which stays a complete state. attempts also keeps rejected attempts apart from the accepted entries. Nonlinear models need the solver they were made with. The log is rebased (its origin moves to the model as it is) when something a command cannot express happens: resize, addObject, deleteObject, reset, an undo past the start of the log, or edits made while paused.",
-        "returns": "A recorder with export(), pause(), resume(), stop(), clear(), checkpoint(label), source, active, paused, size, stats and [Symbol.dispose]. export() returns a detached Recording: plain JSON, safe to store or send.",
+        "arguments": "A layout, scalar model or palette. limit bounds the entries; older ones fold into the origin, which stays a complete state. Folding runs off the edit path, in slices, through schedule (a function that takes a task; the default is queueMicrotask), so the log can pass the limit until the next task; export() finishes any fold first. attempts also keeps rejected attempts apart from the accepted entries. Nonlinear models need the solver they were made with. The log is rebased (its origin moves to the model as it is) when something a command cannot express happens: resize, addObject, deleteObject, reset, an undo past the start of the log, or edits made while paused. A rebase is never silent: onRebase({ reason, dropped, lostCheckpoints }) is called and the same is kept in notes; a checkpoint at the current position survives, an earlier one is named as lost. If folding cannot replay what the live model did, the log is kept and flagged (diverged) and onRebase is called with diverged: true. A recorder started while a gesture is open waits (waiting) and takes its origin when the gesture ends.",
+        "returns": "A recorder with export(), pause(), resume(), stop(), clear(), checkpoint(label), source, active, paused, waiting, size, stats and [Symbol.dispose]. export() returns a detached Recording: plain JSON, safe to store or send.",
         "example": "const recorder = recordEdits(layout);\nlayout.edit(\"photo\", { x: 40 });\nconst log = recorder.export();"
       },
       {
@@ -1026,14 +1026,14 @@ export const referenceGroups = [
         "signature": "verifyBugReport(report, { solver?, tolerance = 1e-6 }?)",
         "description": "Replay a bug report and compare it with what it expects: the final snapshot and each entry's outcome and diff, which are the intermediate states. Use it as a regression fixture: it passes while the behaviour is unchanged.",
         "arguments": "A report from createBugReport. A newer report version is refused. tolerance is a nonnegative number.",
-        "returns": "{ ok: true, matches, differences, replay } where differences lists final, length, outcome and diff mismatches, or a failure when the check could not run.",
+        "returns": "{ ok: true, matches, differences, replay } where differences lists final, sequence, length, outcome and diff mismatches, or a failure when the check could not run.",
         "example": "const checked = verifyBugReport(JSON.parse(text));\nif (checked.ok && !checked.matches) console.log(checked.differences);"
       },
       {
         "name": "redactRecording",
-        "signature": "redactRecording(recording)",
-        "description": "Return a copy of a recording without free text: rule names, transaction names, sources, checkpoint labels and attempt messages. Numbers, object and path names and rule shapes stay because a replay needs them.",
-        "arguments": "A recording. Rename sensitive objects before recording; nothing here renames them.",
+        "signature": "redactRecording(recording, { solver }?)",
+        "description": "Return a copy of a recording without free text: rule names, transaction names, sources, checkpoint labels and attempt messages. Numbers, object and path names and rule shapes stay because a replay needs them. A preset instance's rule name (preset:<id>:<instance>) is an identifier the library made and stays, so a redacted recording still says which preset it came from.",
+        "arguments": "A recording, and the solver of a nonlinear recording. Rename sensitive objects before recording; nothing here renames them.",
         "returns": "{ ok: true, recording } with redacted: true, or a failure.",
         "example": "const { recording } = redactRecording(recorder.export());"
       }
@@ -1047,7 +1047,7 @@ export const referenceGroups = [
         "name": "describeCommands",
         "signature": "describeCommands(state, { presets?, solver? }?)",
         "description": "Describe every command a state supports with its title, fields, the choices the state offers (targets with their current values and bounds, rules by label) and whether it is available now, with the reason when it is not. Read from the state without a solver, so it can drive a form, documentation or a command palette without repeating validation. Presets are described too when given.",
-        "arguments": "A state. A command with validation 'static' is fully checked by checkCommand; one with 'simulation' (edit, add, replace, enable, batch) can still be refused or adjusted by the rules, and reduce is the simulation. The description holds no UI: no markup, no framework.",
+        "arguments": "A state. A command with validation 'static' cannot be refused by the rules once it is well formed; one with 'simulation' (edit, add, replace, enable, batch) can still be refused or adjusted by them, and reduce (or checkCommand, which runs it) is the simulation. The fields of add, replace and batch list what a host needs to compose them: the properties a rule can name with the terms each stands for, and the kinds of command a batch can hold. Palette ranges are the model's own (hue wraps, so none is listed). The description holds no UI: no markup, no framework.",
         "returns": "{ ok: true, commands, presets? } or a failure for an unreadable state. Each command has type, title, description, validation, fields and availability (with disabledReason when disabled).",
         "example": "const { commands } = describeCommands(state);\nconst edit = commands.find(command => command.type === \"edit\");"
       },
@@ -1063,7 +1063,7 @@ export const referenceGroups = [
         "name": "presetCommand",
         "signature": "presetCommand(state, preset, { mode = \"apply\", instance = preset.id, params?, solver? }?)",
         "description": "Make the command that applies, replaces, resets or removes one instance of a preset. It is an ordinary add, replace or remove: run it with reduce, so it is atomic (a refusal changes nothing and burns no rule ID), recordable and replayable. Rules carry the name preset:<id>:<instance>, which is how an instance is found again.",
-        "arguments": "apply adds an instance and is refused as invalid-input with detail.collision when the instance exists. replace swaps an existing instance for new parameters; reset replaces it with the defaults; remove deletes its rules. replace, reset and remove on a missing instance are unknown-target. Parameters are validated before anything is built.",
+        "arguments": "apply adds an instance and is refused as duplicate-id (category conflict) with detail.collision when the instance exists; describeCommands says so beforehand (actions.apply.collision) and offers the next free instance name. replace swaps an existing instance for new parameters; reset replaces it with the defaults; remove deletes its rules. replace, reset and remove on a missing instance are unknown-target. Parameters are validated before anything is built.",
         "returns": "{ ok: true, command, instance, preset, params?, replaces? } or a failure with reason, category, message and detail.path.",
         "example": "const { command } = presetCommand(state, row, { params: { gap: 24 } });\nconst next = reduce(state, command).state;"
       },
@@ -1083,9 +1083,9 @@ export const referenceGroups = [
     "items": [
       {
         "name": "hostSync",
-        "signature": "hostSync(model, { transport, id?, onProblem?, solver? })",
+        "signature": "hostSync(model, { transport, id?, onProblem?, solver?, maxPeers = 64, welcomeInterval = 100, now? })",
         "description": "Make a model the one writer of a synchronized pair or group. Followers receive its state when they join and every committed change after: commands travel as commands with a digest of the state they reach; undo, redo and anything a command cannot express travel as the resulting state. The host owns undo and never accepts a write from a peer.",
-        "arguments": "transport is anything with send(message) and subscribe(listener) returning an unsubscribe function (see fromPort). Messages are validated plain data. Nothing uses a timer: call heartbeat() on your own schedule so a follower notices a lost change. A second host on the channel is reported through onProblem as host-conflict and ignored.",
+        "arguments": "transport is anything with send(message) and subscribe(listener) returning an unsubscribe function (see fromPort). Messages are validated plain data. Nothing uses a timer: call heartbeat() on your own schedule so a follower notices a lost change. A second host on the channel is reported through onProblem as host-conflict and ignored. A model or solver the host cannot read as a state is a TypeError at the call, before anything is subscribed or sent. A welcome carries the nonce of the follower's hello; the host welcomes at most maxPeers peers, answers a repeated question once and a peer that asks again within welcomeInterval a few times, and answers a newer protocol version with version-mismatch. A host started in the middle of a gesture sends the committed state when the gesture ends.",
         "returns": "A host with id, epoch, seq, peers, stats, heartbeat(), announce(), pause(), resume(), close() and [Symbol.dispose]. close is idempotent, removes the listener this host added and leaves the transport usable.",
         "example": "const host = hostSync(layout, { transport: fromPort(new BroadcastChannel(\"doc\")) });"
       },
@@ -1093,8 +1093,8 @@ export const referenceGroups = [
         "name": "joinSync",
         "signature": "joinSync({ transport, id?, window = 8, onProblem?, solver? })",
         "description": "Follow a host with a read-only replica held as a State. It joins with a versioned handshake, takes the host's state in one message (late join included), applies changes in order, holds a few out-of-order ones, drops duplicates and stale epochs, and asks for the state again after a gap or a mismatch.",
-        "arguments": "The follower has no write API; its state is a plain State. Call resync() after a reconnect. window is how many out-of-order changes are held before a resync is requested. Treat the host as trusted for what it shows and the channel as unauthenticated: see docs/sync.md.",
-        "returns": "A follower with state, values, joined, live, host, epoch, seq, stats, subscribe(listener), resync(), pause(), resume(), close() and [Symbol.dispose].",
+        "arguments": "The follower has no write API; its state is a plain State. Call resync() after a reconnect. window is how many out-of-order changes are held before a resync is requested. Only a welcome that answers the follower's own outstanding hello is believed, and a message addressed to another peer is dropped before it is copied. When the host says bye, or resync() finds it not live, the next host that welcomes the follower is adopted (a fresh epoch and its full state); retarget(hostId?) moves it on purpose. Ids are names, not credentials: treat every peer on the channel as able to speak for the host (see docs/sync.md).",
+        "returns": "A follower with state, values, joined, live, host, epoch, seq, stats, subscribe(listener), resync(), retarget(hostId?), pause(), resume(), close() and [Symbol.dispose].",
         "example": "const view = joinSync({ transport: fromPort(channel) });\nview.subscribe(state => draw(readValues(state)));"
       },
       {

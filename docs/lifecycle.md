@@ -51,7 +51,8 @@ Every failure, from a mutation or from a snapshot function, has the same fields:
 | `unknown-target` | `missing` | Absent target | An object, path or color that does not exist |
 | `foreign-reference` | `missing` | Absent target | A reference from another model or a deleted object |
 | `unknown-rule` | `missing` | Absent target | A handle or rule ID that is not installed |
-| `limit-exceeded` | `conflict` | Refused | More than 16 objects, 64 rule groups or 2048 constraints |
+| `limit-exceeded` | `conflict` | Refused | More than 16 objects, 64 rule groups or 2048 constraints (or, in the core, a state that has issued every rule ID) |
+| `duplicate-id` | `conflict` | Refused | `presetCommand` when the instance of a preset is already applied (`detail.collision`); the `commands` module only |
 | `infeasible` | `conflict` | Infeasible | Required rules and built-in limits cannot all hold |
 | `domain` | `conflict` | Refused value | Palette gamut, square root of a negative, divide by zero |
 | `unresolved` | `failed` | Inconclusive | The local nonlinear search did not converge. This does not prove infeasibility |

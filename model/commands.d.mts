@@ -4,16 +4,17 @@ import type {Command,State,PortableRule,ScratchModel} from './core.mjs';
 
 /** What a form control for a field is: a choice among targets, a number, free text, a choice among rule IDs, rules or commands to compose, or one fixed option. */
 export type FieldKind='target'|'number'|'text'|'choice'|'rule-ids'|'rules'|'commands';
-/** One option of a field. `current` and `min`/`max` describe a value target; `paused` marks a paused rule. */
-export interface FieldChoice {value:string|number;label:string;current?:number;min?:number;max?:number;paused?:boolean}
+/** One option of a field. `current` and `min`/`max` describe a value target; `paused` marks a paused rule; `terms` is what a property of a `rules` field stands for (an edge is its x plus its width), so a host can build rules from names. */
+export interface FieldChoice {value:string|number;label:string;current?:number;min?:number;max?:number;paused?:boolean;terms?:Record<string,number>}
 /** One input of a command or preset. `choices` are listed when the state offers a fixed set. */
 export interface FieldDescription {name:string;label:string;kind:FieldKind;required:boolean;multiple?:boolean;choices?:FieldChoice[];default?:number|string;min?:number;max?:number;integer?:true}
 /** Whether a command can be used now; a disabled one says why. */
 export type Availability={availability:'available'}|{availability:'disabled';disabledReason:string};
-/** A command a state supports. `validation: 'static'` commands are fully checked by `checkCommand`; `'simulation'` commands can still be refused or adjusted by the model and `reduce` is the simulation. */
+/** A command a state supports. `validation: 'static'` commands cannot be refused by the model once they are well formed; `'simulation'` commands can still be refused or adjusted by it. `checkCommand` and `reduce` are the checks. */
 export type CommandDescription={type:Command['type'];title:string;description:string;validation:'static'|'simulation';fields:FieldDescription[]}&Availability;
 /** An action a control offers on a preset instance. */
-export type PresetActions=Record<'apply'|'replace'|'reset'|'remove',Availability>;
+/** `apply` is available under `instance` (the preset's own name, or the next free one when that is taken, with `collision: true`). */
+export type PresetActions=Record<'replace'|'reset'|'remove',Availability>&{apply:Availability&{instance:string;collision?:true}};
 /** The instances of a preset currently installed. */
 export interface PresetInstance {instance:string;ruleIds:string[];paused:boolean}
 export interface PresetDescription {id:string;title:string;description?:string;fields:FieldDescription[];instances:PresetInstance[];actions:PresetActions}

@@ -70,7 +70,8 @@ export const readValues:(state:State)=>StateValues;
 
 /** The result of checking a command against a state without applying it. `needsSimulation` is true when the model can still refuse the command (a value that conflicts with a rule): `reduce` is that simulation. */
 export type CommandCheck={ok:true;needsSimulation:boolean}|{ok:false;outcome:'rejected';reason:FailureCode|SnapshotFailureReason;category:FailureCategory;message:string;detail?:Record<string,unknown>};
-/** Check a command's shape, its rules, the rule IDs it names and its edit targets against a state, without running a solver.
+/** Check a command against a state. It is `reduce` run as a simulation, so the two cannot disagree: whatever `reduce` rejects as invalid input, a missing target or rule or a bad version, this rejects with the same reason, category and detail.
+ * A conflict with the state's rules is the model's own answer, not a fault of the command: it comes back `ok` with `needsSimulation: true`. The state is never changed.
  * @example const check=checkCommand(state,{type:'remove',ids:['r9']});
  */
 export const checkCommand:(state:State,command:unknown,options?:{solver?:NonlinearSolver})=>CommandCheck;

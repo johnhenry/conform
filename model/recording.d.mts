@@ -22,9 +22,13 @@ export interface Checkpoint {label:string;index:number}
 /** Where a log was cut: entries folded into the origin by the bound, and times the origin moved because something could not be expressed as a command. */
 export interface Truncation {folded:number;rebased:number}
 /** Why the origin moved. */
-export interface RebaseNote {reason:string;dropped:number}
+export interface RebaseNote {reason:string;dropped:number;lostCheckpoints:string[]}
+/** What `onRebase` is told. `diverged: true` means folding could not replay the log and the log was kept (see `Recording.diverged`); otherwise the origin moved. */
+export interface RebaseInfo {reason:string;dropped:number;lostCheckpoints:string[];diverged?:true;detail?:Record<string,unknown>}
+/** Set when folding could not replay an entry the live model had accepted: the log is kept as evidence. `skipped` counts entries not stored after the log doubled its limit. */
+export interface Divergence {reason:string;message:string;index:number;skipped:number;detail?:Record<string,unknown>}
 /** A portable log: plain JSON. `origin` is a complete state, so the entries replay from it without anything that came before. */
-export interface Recording {format:'constrain-recording';version:1;origin:State;entries:RecordingEntry[];attempts?:RejectedAttempt[];checkpoints?:Checkpoint[];truncation:Truncation;notes?:RebaseNote[];redacted?:true}
+export interface Recording {format:'constrain-recording';version:1;history?:{limit:number};origin:State;entries:RecordingEntry[];attempts?:RejectedAttempt[];checkpoints?:Checkpoint[];truncation:Truncation;notes?:RebaseNote[];diverged?:Divergence;redacted?:true}
 export interface RecordOptions {
  /** Most entries kept; older ones fold into the origin. 1 to 100000, default 1000. */
  limit?:number;
@@ -39,15 +43,19 @@ export interface RecordOptions {
  solver?:NonlinearSolver;
  /** `final` records a gesture as its last update when that reproduces the result, otherwise all updates; `updates` always records them all. */
  gestures?:'final'|'updates';
+ /** Called whenever the origin moves (or folding fails): the reason, how many entries were dropped and the checkpoints that could not be kept. A rebase is never silent. */
+ onRebase?:(info:RebaseInfo)=>void;
+ /** Where folding runs: called with a task that does a bounded slice of the work and asks for the next. Default `queueMicrotask`. */
+ schedule?:(task:()=>void)=>void;
 }
-export interface RecorderStats {entries:number;attempts:number;folded:number;rebased:number;undoable:number;redoable:number}
+export interface RecorderStats {entries:number;attempts:number;folded:number;rebased:number;undoable:number;redoable:number;diverged:boolean;waiting:boolean}
 /** Handle returned by recordEdits. */
 export interface Recorder {
  export():Recording;
  pause():void;resume():void;stop():void;clear():void;
  checkpoint(label:string):void;
  source:string|undefined;
- readonly active:boolean;readonly paused:boolean;readonly size:number;readonly stats:RecorderStats;
+ readonly active:boolean;readonly paused:boolean;/** True while a gesture that was open at the start has not ended: nothing is recorded until it does. */readonly waiting:boolean;readonly size:number;readonly stats:RecorderStats;
  [Symbol.dispose]():void;
 }
 /** Record the committed edits of a live model as a portable log that replays on the pure core. Opt-in: nothing is kept until you call it.
@@ -78,8 +86,9 @@ export type ReportDifference=
  |{kind:'final';diff:SnapshotDiff}
  |{kind:'length';expected:number;actual:number}
  |{kind:'outcome';index:number;expected:string;actual:string}
- |{kind:'diff';index:number;expected:unknown;actual:unknown};
+ |{kind:'diff';index:number;expected:unknown;actual:unknown}
+ |{kind:'sequence';expected:number;actual:number};
 /** `ok` says the check could run, `matches` says nothing differed. */
 export const verifyBugReport:(report:unknown,options?:{solver?:NonlinearSolver;tolerance?:number})=>{ok:true;matches:boolean;differences:ReportDifference[];replay:Replayed}|RecordingFailure|ReplayFailure;
-/** A copy of a recording without free text: rule names, transaction names, sources, checkpoint labels and attempt messages. Numbers and object names stay. */
-export const redactRecording:(recording:unknown)=>{ok:true;recording:Recording}|RecordingFailure;
+/** A copy of a recording without free text: rule names (a `preset:<id>:<instance>` name stays), transaction names, sources, checkpoint labels and attempt messages. Numbers and object names stay. */
+export const redactRecording:(recording:unknown,options?:{solver?:NonlinearSolver})=>{ok:true;recording:Recording}|RecordingFailure;

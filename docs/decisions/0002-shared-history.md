@@ -73,6 +73,20 @@ Maintenance: the history semantics have been changed in both repositories by dif
 3. **No core-to-core dependency**, in either direction. Constrain's core stays free of `@johnhenry/window-algebra`, which `AGENTS.md` already requires.
 4. Revisit if ecmanim (or a third library) needs the same stack: three consumers with one entry type would justify a package of `record` / `undo` / `redo` with `equals` and `copy`; two do not.
 
+## Vendoring the fixtures
+
+The shared part is two files with no dependency on either library: **`tooling/history-fixtures/fixtures.json`** (the data) and **`tooling/history-fixtures/runner.mjs`** (`runFixtures(fixtures, adapter)` and `assertFixtures(results, { allowedNa })`, plain `node:assert`). Copy both into the other repository, write an adapter beside them (`{ name, caps, create(setup) -> { run(step), observe(), close() } }`, documented at the top of `runner.mjs`; `window-algebra-adapter.mjs` is a worked one), and call it from its own test:
+
+```js
+import {readFile} from 'node:fs/promises';
+import {runFixtures, assertFixtures} from './history-fixtures/runner.mjs';
+import * as adapter from './history-fixtures/adapter.mjs';
+const fixtures = JSON.parse(await readFile(new URL('./history-fixtures/fixtures.json', import.meta.url), 'utf8'));
+assertFixtures(await runFixtures(fixtures, adapter), { allowedNa: ['disposed-manager-only-reads'] });
+```
+
+A fixture that needs a capability the adapter does not declare is reported `na`, never a pass. Rejected and failed steps assert the **`category`** (`invalid`, `missing`, `conflict`, `failed`, the contract both libraries share) and the **`reason`**; where the two name the same fault differently (`unknown-target` against `unknown-window`) the fixture carries a per-library `reason` override and a `why`.
+
 ## Follow-ups
 
-None required. If Window Algebra adopts the fixtures, add its test file there; the two `expect` overrides (`unnamed-edit-label`, `restore-a-saved-state`) are the only places the libraries are expected to disagree.
+None required. If Window Algebra adopts the fixtures (a change in that repository), add its test file there; the `expect` overrides (`unnamed-edit-label`, `restore-a-saved-state`, and the `reason` of the three refused steps) are the only places the libraries are expected to disagree.
