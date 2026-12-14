@@ -20,6 +20,36 @@ console.log(layout.values);
 
 `layout.object(nameOrOriginalObject)` returns x/y/width/height expressions plus left/top/right/bottom/centerX/centerY. Left/top alias x/y; other edges and centers are derived expressions. `.plus()` and `.times()` build affine expressions. References are not selectors, numbers, or DOM elements. Names and original objects both work for edits and deletion. Do not mix references from different layouts. Deleted references remain invalid if a name is reused; undo restores the old identity. `layout.container` references fixed canvas geometry; change it with `resize`.
 
+## Geometry types and names
+
+Three structural types describe geometry. Each defaults to numbers, and `T` changes what the fields hold:
+
+| Type | Fields | Where it appears |
+| --- | --- | --- |
+| `Point<T = number>` | `x`, `y` | Diagram route points; the position half of a `Rect` |
+| `Size<T = number>` | `width`, `height` | `createLayout({ bounds })`; `Partial<Size>` for `layout.resize` patches |
+| `Rect<T = number>` | `x`, `y`, `width`, `height` | `objects`, `addObject`, `layout.values`; `Partial<Rect>` for `layout.edit` patches |
+
+`layout.object(name)` and `layout.refs.name` are read-only `Rect<Expression>` values with derived edges and centers added: `left` (= `x`), `top` (= `y`), `right`, `bottom`, `centerX`, `centerY`. The same names appear in paths such as `'photo.right'`, and `layout.container` has them too. The vocabulary is fixed:
+
+- **Axes:** `x` is horizontal, `y` is vertical, both measured from the top-left of the container. Layouts do not flip for right-to-left writing; `left` always means the smaller `x`.
+- **Dimensions:** `width` and `height`. A resize patch accepts only these two.
+- **Edges and centers:** `left`, `top`, `right`, `bottom`, `centerX`, `centerY`. They are read-only references for use in rules. You cannot edit one directly; edit `x`, `y`, `width` or `height`, or add a rule on the edge.
+- **Inset:** `createLayout({ inset })` is one number, the minimum distance between every object and the container edge on all four sides. There is no per-side inset type yet. `minSize` is the minimum `width` and `height`.
+- **Corners:** not exposed. Combine an x edge with a y edge, such as `right` with `bottom`.
+
+All numeric geometry must be finite numbers within the model limit. CSS lengths such as `'12px'`, `'50%'` and `'2rem'`, numeric strings, `null`, `NaN` and objects with `valueOf` are rejected: constructors throw `TypeError`, and mutations return `{ ok: false, reason: 'invalid' }` without changing the model. Resolve CSS units in your own code, with a measured layout, before passing numbers in.
+
+### Coordinate convention
+
+`Point`, `Size` and `Rect` are structural only. They carry no units, origin, space, anchor or timestamp, and Constrain assigns none beyond this one rule for layouts: a layout's numbers are **unit-less solver coordinates** in one plane whose origin is the container's top-left corner, **x grows right and y grows down**, and a `Rect`'s `x` and `y` name its top-left corner. `top` is therefore the smaller `y`, and `bottom` the larger. Nothing is pinned to pixels. Layouts work in any unit, as long as the numbers stay finite and within the model limits.
+
+Anything else is the caller's job to convert before and after solving, and to state separately: a scene that is centered and Y-up, a stage that is right-to-left, a world, camera or viewport space, an anchor other than top-left, and the time a measurement was taken. An adapter normalizes its source rectangles to this convention, solves, and maps the accepted rectangles back; the structural types alone do not make positions from different conventions interchangeable.
+
+Measurements and references are separate things. A measurement is an immutable numeric `Rect` (what you pass to `createLayout`, `addObject` or `edit`, and what `layout.values` returns as a detached copy). A reference is a read-only `Rect<Expression>` that is only meaningful to the layout that issued it. Pin a measured size with a required rule, such as `equal(ref.width, measured.width)`; do not treat a reference as data.
+
+The names match Window Algebra's `Point`, `Size` and `Rect` ([johnhenry/window-algebra#21](https://github.com/johnhenry/window-algebra/issues/21)), so numeric rectangles can pass between the libraries. Deliberate differences: Window Algebra also exports `Insets<T>` and logical (inline/block) edges for right-to-left stages and has stage, output, viewport and world spaces, while Constrain exposes only physical edges and one numeric `inset`, because a layout is solved in a single left-origin plane and the caller converts spaces. Window Algebra's `center(rect)` returns a point; Constrain's `centerX` and `centerY` are separate expressions so they can be used in rules. Constrain does not depend on Window Algebra and does not import it.
+
 ## Equality versus allocation
 
 `share([a.right,b.right,c.right])` requires all values to be equal. Cross-axis sharing is legal: `share([a.width,b.height])`. Every group has one removable ID, even when it expands into several equations.
@@ -82,7 +112,7 @@ console.log(model.value(small.plus(4))); // 16
 
 All expressions provide `plus`, `minus`, `times`, and `dividedBy`; the latter two take numeric constants in the default affine model. `sum(array)` accepts expressions and numbers. Mixing owners is invalid. `value(expressionOrPath)` reads accepted state. References do not observe mutations of the original input objects.
 
-Scalar and palette models use the same `add`, `remove`, `replace`, `edit`, `beginEdit`, `undo`, and `redo` lifecycle as layout. Scalar gestures accept numbers. Layout-object gestures accept box patches, and palette-color gestures accept channel patches. Scalar `values` is a detached nested object. Scalar `snapshot` is a detached diagnostic record, not yet a public persistence/import contract. Strong edits precede medium and weak preferences, then accepted-value stays. Required rules can prevent an edit from reaching its target; inspect the accepted values.
+Scalar and palette models use the same `add`, `remove`, `replace`, `edit`, `beginEdit`, `undo`, and `redo` lifecycle as layout. Scalar gestures accept numbers. Layout-object gestures accept `Partial<Rect>` patches, and palette-color gestures accept channel patches. Scalar `values` is a detached nested object. Scalar `snapshot` is a detached diagnostic record, not yet a public persistence/import contract. Strong edits precede medium and weak preferences, then accepted-value stays. Required rules can prevent an edit from reaching its target; inspect the accepted values.
 
 ## Breaking migration
 

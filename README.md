@@ -12,7 +12,7 @@ Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Cons
 
 ## Get started
 
-The repository is public. The experimental npm package is marked private. To try the examples locally, clone the repository and install dependencies with Node.js 22.12+ and npm.
+The repository is public and the package is prepared for npm as `@johnhenry/constrain`, but nothing has been published yet. It requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Try the [live demo](https://johnhenry.github.io/constrain/), or clone the repository and install dependencies with Node.js 26+ and npm to run the examples locally.
 
 ```sh
 git clone https://github.com/johnhenry/constrain.git
@@ -150,7 +150,7 @@ The experimental scalar solver also supports `x.times(y)`, `x.dividedBy(y)`, `x.
 ## Manage edits
 
 - `model.subscribe(celsius, render)` watches one value. Call its returned function to unsubscribe. For scoped observation use `using subscription = model.observe(render)`.
-- `model.preview(m => m.edit(celsius, 80))` returns a candidate and rolls back. `model.transaction(fn)` groups successful mutations into one undo step and rolls back on failure.
+- `model.simulate(m => m.edit(celsius, 80))` runs the callback you would give `model.transaction(fn, { name })` and always rolls back, returning the candidate or failure. `transaction` groups successful mutations into one undo step and rolls back on failure. See [Editing state](docs/lifecycle.md#make-changes-safely).
 - `disable(handle)` and `enable(handle)` suspend and restore rules. `explain(ref)` checks individual rules by replaying a limited edit. Built-in bounds and jointly binding rules can leave the list empty.
 - `createModel.from(model.snapshot)` restores a detached model. Layouts and palettes have matching factories. `clone()` branches from current state. `reset()` restores the initial state.
 - `using edit = model.beginEdit(celsius)` cancels an uncommitted gesture on scope exit. Use explicit commit or cancel across UI events.
@@ -184,7 +184,7 @@ console.log(layout.value(caption.left.minus(photo.right))); // 24
 
 **References describe relationships. Values are numbers.** `const { refs } = layout` gives you every named object. `refs.photo.right` is the same expression as `layout.variable('photo.right')`. You can also resolve a name or the original registered object with `layout.object(target)`. Read `layout.refs` again after adding or deleting objects. The canvas is available separately as `layout.container`.
 
-To render a box, read its `x`, `y`, `width`, and `height` from `layout.values`. Apply those values in pixels to an absolutely positioned element inside a relatively positioned container, or draw them in SVG or Canvas. Constrain leaves the original input objects and DOM untouched.
+To render an object, read its `x`, `y`, `width`, and `height` from `layout.values`. Apply those values in pixels to an absolutely positioned element inside a relatively positioned container, or draw them in SVG or Canvas. Constrain leaves the original input objects and DOM untouched.
 
 ## Choose a rule
 

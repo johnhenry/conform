@@ -54,19 +54,26 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    try{send();}catch(error){if(globalThis.reportError)globalThis.reportError(error);else console.error(error);}
   }}finally{notifying=false;}
  };
- const run=(fn,preview,{name}={})=>{
+ const run=(fn,simulating,{name}={})=>{
   guard();
   if(name!==undefined&&(typeof name!=='string'||!name.trim()||name.length>128))throw new TypeError('Invalid transaction name');
   if(batch||typeof fn!=='function'||fn.constructor?.name==='AsyncFunction')throw new TypeError('Use a synchronous, non-nested callback');
   const before=capture(),undo=past.slice(),redo=future.slice(),last=trace.last;
   batch={original:api.values};let commit=false;
+  // The callback gets a view that stops working when this call ends, so a
+  // deferred edit from an async callback cannot reach the live model.
+  let open=true;
+  const guarded=new Proxy(api,Object.fromEntries(['get','set','has','deleteProperty','defineProperty','ownKeys','getOwnPropertyDescriptor'].map(trap=>[trap,(target,...args)=>{
+   if(!open)throw new TypeError('The model passed to a simulate or transaction callback is no longer valid after the call returned; use it synchronously');
+   return Reflect[trap](target,...args);
+  }])));
   try{
-   const returned=fn(api);
+   const returned=fn(guarded);
    if(returned?.then)throw new TypeError('Use a synchronous callback');
    if(batch.failure)return {...batch.failure,values:batch.original};
-   const answer=result();commit=!preview;return answer;
+   const answer=result();commit=!simulating;return answer;
   }finally{
-   batch=undefined;past.splice(0,past.length,...undo);future.splice(0,future.length,...redo);
+   open=false;batch=undefined;past.splice(0,past.length,...undo);future.splice(0,future.length,...redo);
    if(commit){remember(before);if(name&&past.at(-1)===before)labels.set(before,name);notify();}
    else{restore(before);trace.last=last;}
   }
@@ -95,7 +102,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    guard();if(batch)throw new Error('History is unavailable in a transaction');
    past.length=future.length=0;
   },
-  transaction:(fn,options)=>run(fn,false,options),preview:fn=>run(fn,true),
+  transaction:(fn,options)=>run(fn,false,options),simulate:fn=>run(fn,true),
   reset:()=>{const before=capture();restore(initial);remember(before);return result();},
   disable:h=>toggle(h,true),enable:h=>toggle(h,false),
   explain:target=>{

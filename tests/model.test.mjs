@@ -35,3 +35,36 @@ test('descriptor inputs are copied, invalid ratios and duplicate targets fail ex
  const l=make(),a=l.object('a'),b=l.object('b'),ratio=[2,1];const rule=distribute([a.width,b.width],{total:300,ratio});ratio[0]=90;assert.ok(l.add(rule).ok);near(l.values.a.width,200);
  assert.throws(()=>distribute([a.width,a.width],{total:300}));assert.throws(()=>distribute([a.width,b.width],{total:300,ratio:[0,1]}));assert.equal(l.edit('missing',{x:40}).reason,'invalid');
 });
+
+test('layout geometry is numeric Rect/Size input and symbolic Rect<Expression> output',()=>{
+ const layout=createLayout({bounds:{width:400,height:300},objects:{a:{x:20,y:30,width:100,height:60}}});
+ const a=layout.refs.a;
+ // Symbolic reference: a Rect of expressions plus derived edges and centers, all read-only.
+ assert.deepEqual(Object.keys(a).sort(),['bottom','centerX','centerY','height','left','right','top','width','x','y']);
+ assert.ok(Object.isFrozen(a)&&Object.isFrozen(layout.container));
+ const read=ref=>Object.fromEntries(Object.entries(ref).map(([key,expression])=>[key,layout.value(expression)]));
+ assert.deepEqual(read(a),{x:20,y:30,width:100,height:60,left:20,top:30,right:120,bottom:90,centerX:70,centerY:60});
+ assert.deepEqual(read(layout.container),{x:0,y:0,width:400,height:300,left:0,top:0,right:400,bottom:300,centerX:200,centerY:150});
+ // Partial<Rect> edits, Partial<Size> resizes.
+ assert.ok(layout.edit('a',{x:40}).ok);assert.ok(layout.edit('a',{y:50,height:70}).ok);
+ assert.deepEqual(layout.values.a,{x:40,y:50,width:100,height:70});
+ assert.ok(layout.resize({width:500}).ok);assert.equal(layout.value('container.right'),500);
+ assert.ok(layout.resize({height:350}).ok);
+ // Size does not accept position, and Rect patches do not accept edges.
+ for(const patch of [{x:1,width:2,height:3,right:9},{left:5},{centerX:5},{}])assert.equal(layout.edit('a',patch).ok,false);
+ for(const bounds of [{x:1},{width:300,y:2},{},{right:30}])assert.equal(layout.resize(bounds).ok,false);
+});
+test('CSS lengths and other non-numbers are rejected as numeric geometry',()=>{
+ const objects={a:{x:20,y:30,width:100,height:60}};
+ const bad=['12px','50%','2rem','calc(10px + 1em)','auto','1e2','',' 10 ',null,undefined,true,NaN,Infinity,2e6,[10],{valueOf:()=>10}];
+ for(const value of bad){
+  assert.throws(()=>createLayout({bounds:{width:value,height:300},objects}),TypeError,String(value));
+  assert.throws(()=>createLayout({bounds:{width:400,height:300},objects:{a:{...objects.a,x:value}}}),TypeError,String(value));
+  const layout=createLayout({bounds:{width:400,height:300},objects}),before=layout.snapshot;
+  for(const result of [layout.edit('a',{width:value}),layout.resize({width:value}),layout.addObject('b',{x:10,y:10,width:value,height:60}),layout.edit('a.width',value)]){
+   assert.equal(result.ok,false,String(value));assert.equal(result.reason,'invalid');
+  }
+  assert.deepEqual(layout.snapshot,before);
+  assert.throws(()=>equal(layout.refs.a.width,value),TypeError,String(value));
+ }
+});

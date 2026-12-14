@@ -1,6 +1,8 @@
 # Local installation
 
-This package is private and experimental. Use Node.js 22.12+, `npm ci`, and `npm run dev`.
+The package is experimental and not yet published. It needs **Node.js 26 or later** (`engines.node` is `>=26.0.0` in `package.json` and the lockfile root, and CI, the demo deployment and the publish workflow all run Node 26). Use `npm ci` and `npm run dev` from a checkout. Older Node versions are not tested.
+
+Benchmark figures in [benchmarks](benchmarks.md) record the runtime they were measured on and are not updated when the baseline moves.
 
 Import the unified API from `@johnhenry/constrain` or its equivalent `@johnhenry/constrain/model` subpath. Both have TypeScript declarations. The JavaScript engine is a pinned package dependency; there is no separate global-variable API or browser controller. `/relationships`, `/affine`, `/compiler`, `/vite`, and `/auto` are no longer package exports.
 

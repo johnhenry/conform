@@ -204,10 +204,10 @@ share([photo.bottom, caption.bottom]);
 // Cross-property equality:
 share([photo.width, caption.height]);</code></pre><div><h3>Derived properties are real expressions.</h3><p><code>right = x + width</code>, <code>bottom = y + height</code>, and <code>centerX = x + width / 2</code>. The solver can change the underlying geometry to satisfy them.</p><p>Names and original objects identify members. A deleted reference stays invalid if the same name is reused; undo restores its original identity. References from different layouts cannot be combined.</p><p>Edits are strong preferences. Explicit preference tiers precede size preservation, then position preservation. Required rules and bounds always hold. Equal-cost outcomes are not a stable tie-break contract.</p></div></div><h3>Rendering remains explicit.</h3><pre><code>const result = layout.edit(photo, { x: 80 });
 if (result.ok) {
-  const box = layout.values.photo;
+  const rect = layout.values.photo;
   Object.assign(photoElement.style, {
-    position: "absolute", left: `${box.x}px`, top: `${box.y}px`,
-    width: `${box.width}px`, height: `${box.height}px`,
+    position: "absolute", left: `${rect.x}px`, top: `${rect.y}px`,
+    width: `${rect.width}px`, height: `${rect.height}px`,
   });
 }</code></pre><p>The containing element uses <code>position: relative</code>. A rejected edit preserves the last accepted values. No DOM binding or selector lookup is implicit.</p></section>
 <section id="recipes"><h2>Compose rules with recipes</h2><p>Import names for common relationships from <code>@johnhenry/constrain/recipes</code>. They compose the same primitives, with the same solving, failure recovery, and history. Resolve objects with <code>layout.object</code> first.</p><pre><code>import { equalWidth, rightOf, centerOn } from "@johnhenry/constrain/recipes";

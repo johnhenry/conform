@@ -83,12 +83,12 @@ prefer();
 // @ts-expect-error Options alone are not a rule.
 prefer({weight:2});
 
-import {hypot, max, clamp, sum, weightedSum, type Box, type NonlinearExpression} from '@johnhenry/constrain';
+import {hypot, max, clamp, sum, weightedSum, type Point, type Size, type Rect, type Expression, type NonlinearExpression} from '@johnhenry/constrain';
 layout.variable('container.centerX');
 layout.clone().inspect('photo.right');
 layout.subscribe('photo.height', height=>height?.toFixed());
 layout.transaction(draft=>draft.object('photo'));
-const objects: Record<string, Box> = {};
+const objects: Record<string, Rect> = {};
 createLayout({objects,bounds:{width:500,height:300}}).object('future');
 const dynamic=createLayout<string>({objects:{photo:layout.values.photo},bounds:{width:600,height:400}});
 dynamic.variable('future.width');
@@ -157,3 +157,30 @@ const literal=constrain({nested:{x:3}} as const);
 literal.edit('nested.x',4);
 // @ts-expect-error Editable leaves widen to number after construction.
 const initial:3=literal.values.nested.x;
+
+// Geometry vocabulary shared with Window Algebra: Point, Size and Rect default to numbers.
+const point: Point = {x: 1, y: 2};
+const size: Size = {width: 3, height: 4};
+const rect: Rect = {...point, ...size};
+const css: Rect<string> = {x: '1px', y: '2px', width: '3px', height: '4px'};
+const symbolic: Rect<Expression> = layout.refs.photo;
+const asPoint: Point<Expression> = layout.refs.photo;
+createLayout({bounds: size, objects: {photo: rect}});
+layout.addObject('extra', rect);
+layout.resize(size);layout.resize({width: 400});
+layout.edit('photo', {x: 1});layout.edit('photo', {width: 3, height: 4, x: 1, y: 2});
+// @ts-expect-error CSS lengths are not numeric geometry.
+createLayout({bounds: size, objects: {photo: css}});
+// @ts-expect-error Bounds need both dimensions.
+createLayout({bounds: {width: 3}, objects: {}});
+// @ts-expect-error A resize patch has no position.
+layout.resize({x: 1});
+// @ts-expect-error An edit cannot set a derived edge.
+layout.edit('photo', {right: 1});
+// @ts-expect-error CSS strings are not numeric patches.
+layout.edit('photo', {width: '10px'});
+// @ts-expect-error Symbolic references are read-only.
+layout.refs.photo.width = layout.refs.photo.height;
+// @ts-expect-error Box was replaced by Rect before publication.
+import type {Box} from '@johnhenry/constrain';
+void [symbolic, asPoint];
