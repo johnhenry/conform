@@ -129,7 +129,7 @@ export interface Connection extends Disposable {
  preview(commandOrCallback:object|((staged:never)=>unknown),options?:object):PreviewResult|LinkFailure;
  onRejected(listener:(rejection:LinkRejection)=>void):Release;
  export():LinksDocument;
- import(document:LinksDocument,options?:PlaceOptions&{mode?:'replace'|'merge'}):LinkResult;
+ import(document:LinksDocument,options?:PlaceOptions&{mode?:'replace'|'merge';only?:readonly string[]}):LinkResult;
  /** Restore a workspace snapshot (or its JSON string) after checking its links. A refusal changes nothing. */
  restore(saved:object|string):LinkResult;
  dispose():void;

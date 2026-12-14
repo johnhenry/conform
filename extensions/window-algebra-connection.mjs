@@ -470,7 +470,8 @@ export const connect=(floating,wm,options={})=>{
   /** The links as plain, versioned data (no callbacks, no references): the same document `import` reads. */
   export(){return exportLinks(state());},
   /** Replace or merge links from a document, placing the windows, in one step. */
-  import(doc,{mode='replace',place:placing=true}={}){
+  import(doc,opts={}){
+   const {mode='replace',place:placing=true,only}=opts;
    const bad=guard();if(bad)return bad;
    const read=checkLinkDocument(doc);
    if(!read.ok)return read;
@@ -482,9 +483,12 @@ export const connect=(floating,wm,options={})=>{
    const list=[...keep,...read.links];
    const big=overCap(list);if(big)return big;
    let moves=[];
-   if(placing){const p=planned(st,list,read.links.filter(l=>l.enabled).map(l=>l.id));if(!p.ok)return p.failure;moves=p.moves;}
+   // `only` limits placing to the named links (a reconcile that changes one group places that group, not every link in the list).
+   const target=only===undefined?read.links.filter(l=>l.enabled).map(l=>l.id):only;
+   if(placing){const p=planned(st,list,target);if(!p.ok)return p.failure;moves=p.moves;}
    else{const bad=contradicts(list);if(bad)return bad;}
-   return run('Import links',m=>{place(m,moves);persist(m,st,list);},{result:()=>({links:read.links.map(l=>l.id),moved:Object.freeze(moves)})});
+   const {history,gesture,dryRun=false,name:label}=opts;
+   return run('Import links',m=>{place(m,moves,{history,gesture});persist(m,st,list,{quiet:history===false,gesture});},{dryRun,gesture,label,result:()=>({links:read.links.map(l=>l.id),moved:Object.freeze(moves)})});
   },
   /** Restore a saved workspace (`wm.snapshot()` data or its JSON string). Link data is checked first; a refusal changes nothing, in the manager or in the links. */
   restore(saved){

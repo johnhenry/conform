@@ -5,6 +5,7 @@ import {createStage} from './window-algebra-stage.mjs';
 import {createPolicies} from './window-algebra-policy.mjs';
 import {connect,exportLinks,checkLinkDocument,describeRejection} from './window-algebra-connection.mjs';
 import {snapCandidates,createSnap} from './window-algebra-snap.mjs';
+import {createGroups,checkPredicate,evaluatePredicate} from './window-algebra-groups.mjs';
 import {linkRules,traceField,affectedBy,explainEdit,recoveryFor,applyRecovery,describeLinks,linkAnnotations,createLinkOverlay} from './window-algebra-inspect.mjs';
 import {readLinks,registration,LINK_VERSION,NAMESPACE,MAX_COMPONENT,POLICY_NAME,INTEGRITY_NAME} from './window-algebra-links.mjs';
 const KEYS=['stage','weight','contain'];
@@ -20,4 +21,4 @@ export const floatingWindows=(options={})=>{
  const floating={policies,extensionData:Object.freeze({[NAMESPACE]:registration}),stage,options:{weight,contain},links:state=>readLinks(state).links,connect:(wm,o)=>connect(floating,wm,o)};
  return Object.freeze(floating);
 };
-export {createStage,snapCandidates,createSnap,linkRules,traceField,affectedBy,explainEdit,recoveryFor,applyRecovery,describeLinks,linkAnnotations,createLinkOverlay,readLinks,exportLinks,checkLinkDocument,describeRejection,LINK_VERSION,NAMESPACE,MAX_COMPONENT,POLICY_NAME,INTEGRITY_NAME};
+export {createStage,createGroups,checkPredicate,evaluatePredicate,snapCandidates,createSnap,linkRules,traceField,affectedBy,explainEdit,recoveryFor,applyRecovery,describeLinks,linkAnnotations,createLinkOverlay,readLinks,exportLinks,checkLinkDocument,describeRejection,LINK_VERSION,NAMESPACE,MAX_COMPONENT,POLICY_NAME,INTEGRITY_NAME};
