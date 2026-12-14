@@ -100,23 +100,25 @@ export const createVariantSelector=(options={})=>{
  };
  const decide=raw=>{
   const metrics=readMetrics(raw),previous=active;
-  if(forced){return {selected:forced,reason:'manual',previous,metrics,matches:[],note:`Manual override: ${forced}`};}
+  if(forced){return {selected:forced,basis:'manual',previous,metrics,matches:[],note:`Manual override: ${forced}`};}
   const matches=list.map(v=>{const strict=test(v,metrics,0),relaxed=hysteresis&&previous===v.id?test(v,metrics,hysteresis):strict;
    return {id:v.id,priority:v.priority,strict:strict.ok,relaxed:relaxed.ok,why:strict.why,portable:!v.fn};});
   const strictList=matches.filter(m=>m.strict).sort((a,b)=>(b.priority-a.priority)||(list.find(v=>v.id===a.id).order-list.find(v=>v.id===b.id).order));
   const cur=previous&&matches.find(m=>m.id===previous);
   const curPriority=cur?cur.priority:-Infinity;
   if(cur&&(cur.strict||cur.relaxed)&&!strictList.some(m=>m.priority>curPriority))
-   return {selected:previous,reason:cur.strict?'matched':'held',previous,metrics,matches,...(cur.strict?{}:{note:`${previous} no longer matches exactly but is inside the ${hysteresis} hysteresis margin`})};
+   return {selected:previous,basis:cur.strict?'matched':'held',previous,metrics,matches,...(cur.strict?{}:{note:`${previous} no longer matches exactly but is inside the ${hysteresis} hysteresis margin`})};
   if(strictList.length){
    const best=strictList[0],ties=strictList.filter(m=>m.priority===best.priority).map(m=>m.id);
-   return {selected:best.id,reason:'matched',previous,metrics,matches,...(ties.length>1?{note:`Tie between ${ties.join(', ')} broken by declaration order`}:{})};
+   return {selected:best.id,basis:'matched',previous,metrics,matches,...(ties.length>1?{note:`Tie between ${ties.join(', ')} broken by declaration order`}:{})};
   }
-  if(fallback==='reject')return {selected:null,reason:'no-match',previous,metrics,matches,note:'No variant matches and the fallback is reject'};
-  return {selected:fallback,reason:'fallback',previous,metrics,matches,note:fallback==='original'?'No variant matches: the original layout is used':`No variant matches: ${fallback} is the fallback`};
+  if(fallback==='reject')return {selected:null,basis:'no-match',previous,metrics,matches,note:'No variant matches and the fallback is reject'};
+  return {selected:fallback,basis:'fallback',previous,metrics,matches,note:fallback==='original'?'No variant matches: the original layout is used':`No variant matches: ${fallback} is the fallback`};
  };
  return {
   get active(){return active;},
+  /** The forced variant, or null. */
+  get overridden(){return forced;},
   get ids(){return list.map(v=>v.id);},
   /** The decision for these metrics without changing the selector. */
   peek:metrics=>{try{const d=decide(metrics);return d.selected===null?{ok:false,...failure('no-match',d.note,{matches:d.matches}),decision:d}:{ok:true,...d};}catch(error){return caught(error);}},
@@ -211,7 +213,9 @@ export const createVariantScene=(options={})=>{
   /** Replace measurements (translated or changed content) and re-solve the current format. All or nothing. */
   replaceContent(next){
    try{
-    const merged=content.map(i=>{const n=next.find(x=>x.id===i.id);return n?{...i,...n,rect:n.rect?copy(n.rect):i.rect}:i;});
+    if(!Array.isArray(next))bad('invalid-input','replaceContent needs a list of { id, rect }');
+    next.forEach((n,i)=>{if(!n||typeof n.id!=='string'||!isRect(n.rect))bad('invalid-input',`replaceContent[${i}] needs an id and a finite rectangle`,{index:i});});
+    const merged=content.map(i=>{const n=next.find(x=>x.id===i.id);return n?{...i,...n,rect:copy(n.rect)}:i;});
     for(const n of next)if(!content.some(i=>i.id===n.id))merged.push({...n,rect:copy(n.rect)});
     const before=content;content=merged;
     if(!current)return {ok:true,outcome:'unchanged'};
@@ -224,12 +228,12 @@ export const createVariantScene=(options={})=>{
   /** Force a variant now, or release with null. A variant that fails to solve is refused and the override is not set. */
   override(id){
    if(id===null){selector.override(null);return current?api.update(current.metrics):{ok:true,outcome:'unchanged'};}
-   const r=selector.override(id);if(!r.ok)return r;
+   const was=selector.overridden,r=selector.override(id);if(!r.ok)return r;
    const solved=solveFormat(id,current?.metrics??{});
-   if(!solved.ok){selector.override(null);return {...solved,retained:current?{variant:current.variant,rects:{...current.rects}}:null};}
+   if(!solved.ok){selector.override(was);return {...solved,retained:current?{variant:current.variant,rects:{...current.rects}}:null};}
    current={...solved,metrics:current?.metrics??{}};
    const prev=selector.active;selector.commit({ok:true,selected:id});
-   return {ok:true,outcome:'switched',variant:id,previous:prev,rects:{...solved.rects},decision:{selected:id,reason:'manual'}};
+   return {ok:true,outcome:'switched',variant:id,previous:prev,rects:{...solved.rects},decision:{selected:id,basis:'manual'}};
   }
  };
  return api;

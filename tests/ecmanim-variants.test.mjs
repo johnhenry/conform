@@ -15,7 +15,7 @@ test('conditions are data: exact thresholds, orientation, all/any/not and missin
  assert.equal(s.peek({width:100,height:100.0001}).selected,'original','just below: no match, fallback to the original layout');
  const n=createVariantSelector({variants:[{id:'b',when:{all:[{width:{lt:500}},{not:{orientation:'square'}}]}}]});
  assert.equal(n.peek({width:400,height:900}).selected,'b');
- assert.equal(n.peek({width:400,height:400}).reason,'fallback','square is excluded by not');
+ assert.equal(n.peek({width:400,height:400}).basis,'fallback','square is excluded by not');
  const missing=s.peek({width:1000,height:2000});
  assert.equal(missing.selected,'original');assert.equal(missing.matches[1].why[0].missing,true);
  assert.equal(s.peek({width:1000,height:2000,lines:3}).selected,'c');
@@ -45,7 +45,7 @@ test('hysteresis: no flapping at the threshold, but a real change still switches
  assert.equal(s.select({width:1.05,height:1}).selected,'beside');
  assert.equal(sel({}).select({width:.999,height:1}).selected,'below');
  const held=sel({hysteresis:.05});held.select({width:2,height:1});
- const d=held.select({width:.97,height:1});assert.equal(d.reason,'held');assert.match(d.note,/hysteresis/);
+ const d=held.select({width:.97,height:1});assert.equal(d.basis,'held');assert.match(d.note,/hysteresis/);
 });
 
 test('no-match: fallback to the original, to a named variant, or reject',()=>{
@@ -55,9 +55,9 @@ test('no-match: fallback to the original, to a named variant, or reject',()=>{
  const r=createVariantSelector({variants:one,fallback:'reject'}).select({width:1,height:1});
  assert.equal(r.ok,false);assert.equal(r.reason,'no-match');assert.equal(r.category,'conflict');
  const s=createVariantSelector({variants:one});
- assert.equal(s.override('wide').override,'wide');assert.equal(s.select({width:1,height:1}).reason,'manual');
+ assert.equal(s.override('wide').override,'wide');assert.equal(s.select({width:1,height:1}).basis,'manual');
  assert.equal(s.override('nope').reason,'unknown-target');
- s.override(null);assert.equal(s.select({width:1,height:1}).reason,'fallback');
+ s.override(null);assert.equal(s.select({width:1,height:1}).basis,'fallback');
 });
 
 const make=extra=>createVariantScene({frame:LAND,items,rules:s=>[],variants:[
@@ -115,7 +115,7 @@ test('override switches now, rolls back when infeasible, and releases to the sel
  const vs=make();
  vs.update({width:1920,height:1080});
  const o=vs.override('below');assert.equal(o.ok,true);assert.equal(vs.variant,'below');
- assert.equal(vs.update({width:1920,height:1080}).decision.reason,'manual');
+ assert.equal(vs.update({width:1920,height:1080}).decision.basis,'manual');
  const released=vs.override(null);assert.equal(released.variant,'beside');
  assert.equal(vs.override('nope').reason,'unknown-target');
 });

@@ -5,6 +5,7 @@
 // small data operations that is previewed on a copy and never applied by itself. `accept` applies one only if the composition has not changed
 // since it was suggested; `restore` goes back. Detection, authored exceptions (`ignore`, `allowOverlap`) and solving are independent.
 import {above,below,leftOf,rightOf} from '../model/recipes.mjs';
+import {diffSnapshots} from '../model/index.mjs';
 import {createScene,failure,caught,categoryOf,fingerprintOf} from './ecmanim-scene.mjs';
 import {checkPlacements,placeAround} from './ecmanim-placement.mjs';
 
@@ -16,6 +17,18 @@ const bad=(reason,message,detail)=>{throw Object.assign(new TypeError(message),{
 const RELATIVE={above,below,leftOf,rightOf};
 const COST={'shrink-gap':1,translate:0,'release-axis':2,unpin:3,relax:2,widen:4,variant:5,wrap:5,reflow:5,drop:6};
 const eps=1e-6;
+// A model diff (#18) of two solved compositions with the layout's object names (`o1`, `o2`, ...) replaced by item ids. When the movable items differ (a dropped item renumbers the
+// rest), the layouts are not comparable and only the membership change is reported.
+const changesOf=(before,after)=>{
+ const a=before?.internals,b=after?.internals;
+ if(!a||!b)return {ok:false,reason:'unavailable',message:'One side did not solve, so there is nothing to compare'};
+ const same=a.ids.length===b.ids.length&&a.ids.every((id,i)=>id===b.ids[i]);
+ if(!same)return {ok:true,empty:false,membership:{removed:a.ids.filter(id=>!b.ids.includes(id)),added:b.ids.filter(id=>!a.ids.includes(id))},paths:[],values:[],rules:{}};
+ const d=diffSnapshots(a.snapshot,b.snapshot);
+ if(!d.ok)return {ok:false,reason:d.reason,message:d.message};
+ const text=JSON.stringify(d.diff).replace(/\bo(\d+)\b/g,(m,n)=>a.ids[n-1]!==undefined?JSON.stringify(a.ids[n-1]).slice(1,-1):m);
+ return {ok:true,...JSON.parse(text)};
+};
 
 const idsOfSpec=(spec,extra)=>{
  if(typeof spec==='function')return [...(extra??[])];
@@ -56,15 +69,17 @@ const normalizeEntry=(name,spec,options={})=>{
  * @example const comp=createComposition({frame,items,entries:[{name:'title-pin',spec:{kind:'pin',id:'Title',at:{y:3}}}]});
  */
 export const createComposition=(options={})=>{
- const {frame,items,safe=frame,space,entries=[],allowOverlap=[],ignore=[],repairs={}}=options;
+ const {frame,items,safe=frame,space,entries=[],allowOverlap=[],ignore=[],dropped=[],repairs={}}=options;
  if(!isRect(frame)||!Array.isArray(items))bad('invalid-input','A composition needs a frame and items');
  const policy={widen:(repairs.widen??[]).map(w=>{if(typeof w?.name!=='string'||!isRect(w.safe))bad('invalid-input','A widening needs a name and a safe rectangle');return {name:w.name,safe:copy(w.safe)};}),
   wrap:(repairs.wrap??[]).map(w=>{if(typeof w?.id!=='string'||!isRect(w.rect))bad('invalid-input','A wrap fallback needs an id and a rectangle');return {id:w.id,name:w.name??'wrapped',rect:copy(w.rect),policy:w.policy==='variant'?'variant':'reflow'};}),
   drop:[...(repairs.drop??[])],approve:[...(repairs.approve??[])]};
+ for(const [i,pair] of allowOverlap.entries())if(!Array.isArray(pair)||pair.length!==2||pair.some(id=>typeof id!=='string'||!id))bad('invalid-input',`allowOverlap[${i}] must be a pair of ids`,{index:i});
+ if(!Array.isArray(dropped)||dropped.some(id=>!items.some(i=>i.id===id)))bad('invalid-input','dropped lists ids of items');
  let counter=0,revision=0;
  const fresh=()=>++revision;
  let state={revision:fresh(),frame:copy(frame),safe:copy(safe),safeName:'safe',space,items:items.map(i=>({...i,rect:i.rect&&isRect(i.rect)?copy(i.rect):i.rect})),entries:[],
-  allowOverlap:allowOverlap.map(p=>[...p]),ignore:ignore.map(i=>({...i})),dropped:[]};
+  allowOverlap:allowOverlap.map(p=>[...p]),ignore:ignore.map(i=>({...i})),dropped:[...dropped]};
  const seenNames=new Set();
  for(const e of entries){const n=normalizeEntry(e.name,e.spec,e);if(seenNames.has(n.name))bad('invalid-input',`Duplicate entry ${n.name}`);seenNames.add(n.name);state.entries.push(n);}
  const history=[],visited=new Set(),rejected=new Set(),candidates=new Map();
@@ -87,7 +102,7 @@ export const createComposition=(options={})=>{
   const out=extra=>({...base,...extra,entries:st.entries.map(e=>({name:e.name,role:e.role,state:states[e.name]}))});
   if(violations.length){
    for(const e of st.entries)if(states[e.name]==='pending')states[e.name]='unreachable';
-   return out({ok:false,reason:'infeasible',category:'conflict',message:`${violations[0].ids[0]} is larger than the safe area (${violations[0].axis}: ${violations[0].requested} > ${violations[0].available})`,violations,limiting:[],conflict:null});
+   return out({ok:false,outcome:'rejected',reason:'infeasible',category:'conflict',message:`${violations[0].ids[0]} is larger than the safe area (${violations[0].axis}: ${violations[0].requested} > ${violations[0].available})`,violations,limiting:[],conflict:null});
   }
   let scene;
   try{scene=createScene({frame:st.frame,safe:st.safe,space:st.space,items});}
@@ -103,7 +118,7 @@ export const createComposition=(options={})=>{
     const limiting=[...new Set(names.filter(n=>n in states))];
     for(const n of limiting)if(states[n]==='pending'||states[n]==='applied')states[n]='limiting';
     const sizes=names.filter(n=>n.startsWith('size:'));
-    return out({ok:false,reason:r.reason,category:r.category,message:r.message,violations:[],limiting:limiting.length?limiting:[e.name],blockedBy:e.name,conflict:r.conflict??null,...(sizes.length?{sizeRules:sizes}:{})});
+    return out({ok:false,outcome:'rejected',reason:r.reason,category:r.category,message:r.message,violations:[],limiting:limiting.length?limiting:[e.name],blockedBy:e.name,conflict:r.conflict??null,...(sizes.length?{sizeRules:sizes}:{})});
    }
    states[e.name]='applied';
   }
@@ -115,9 +130,17 @@ export const createComposition=(options={})=>{
   const proposed=Object.fromEntries(moving.map(id=>{const m=items.find(i=>i.id===id).rect;return [id,{dx:rects[id].x-m.x,dy:rects[id].y-m.y}];}));
   return out({ok:true,outcome:after.length?'violations':'satisfied',rects,scene,violations:after,ignored,allowedOverlaps:check.allowedOverlaps.map(v=>({kind:v.reason,ids:v.ids})),limiting:[],proposed,conflict:null});
  };
- const strip=r=>{const {scene,...rest}=r;return rest;};
+ const strip=r=>{
+  const {scene,...rest}=r;
+  if(scene)Object.defineProperty(rest,'internals',{value:{snapshot:scene.layout.snapshot,ids:scene.ids},enumerable:false});
+  return rest;
+ };
  const unsupported=Object.freeze(['contrast','hidden-ink','arbitrary-occlusion']);
- const inspectState=st=>{const r=solve(st);return {...strip(r),revision:st.revision,unsupported:[...unsupported]};};
+ const inspectState=st=>{
+  const r=strip(solve(st)),out={...r,revision:st.revision,unsupported:[...unsupported]};
+  if(r.internals)Object.defineProperty(out,'internals',{value:r.internals,enumerable:false});
+  return out;
+ };
  const explainText=r=>{
   if(r.ok&&!r.violations.length)return ['Every entry holds and no violation remains.'];
   const lines=[];
@@ -174,7 +197,10 @@ export const createComposition=(options={})=>{
    }catch(error){return caught(error);}
   },
   /** Allow a pair to overlap on purpose (an authored exception; `'*'` matches any id). It never depends on the solver. */
-  allowOverlap(a,b){history.push(state);state={...state,revision:fresh(),allowOverlap:[...state.allowOverlap,[a,b]]};return {ok:true,outcome:'applied',revision:state.revision};},
+  allowOverlap(a,b){
+   if(typeof a!=='string'||typeof b!=='string'||!a||!b)return failure('invalid-input','allowOverlap needs two item ids (or "*" for any)');
+   for(const id of [a,b])if(id!=='*'&&!state.items.some(i=>i.id===id))return failure('unknown-target',`Unknown item ${id}`,{ids:[id]});
+   history.push(state);state={...state,revision:fresh(),allowOverlap:[...state.allowOverlap,[a,b]]};return {ok:true,outcome:'applied',revision:state.revision};},
   /** Mute a kind of violation for some ids (`{ kind, ids }`). Muted violations are listed under `ignored`, never removed from the report. */
   ignore(scope){
    if(!scope||typeof scope!=='object')return failure('invalid-input','ignore needs { kind?, ids? }');
@@ -214,12 +240,13 @@ export const createComposition=(options={})=>{
      solves++;
      const next=apply(state,ops),r=inspectState(next);
      cand.preview={ok:r.ok,rects:r.ok?r.rects:undefined,moved:moved(r,next),violations:r.violations,...(r.ok?{}:{reason:r.reason,limiting:r.limiting})};
+     cand.changes=changesOf(current,r);
      cand.resolves=r.ok&&!r.violations.length;
      cand.improves=r.ok&&(!current.ok||r.violations.length<current.violations.length);
      cand.displacement=r.ok?moved(r,next).reduce((n,m)=>n+Math.abs(m.dx)+Math.abs(m.dy),0):Infinity;
      if(!cand.resolves&&!(includeUnresolved&&cand.improves))return;
     }else{cand.resolves=false;cand.displacement=Infinity;}
-    candidates.set(id,{ops,key:key(apply(state,ops))});
+    candidates.set(id,{ops,key:key(apply(state,ops)),base,blocked,requires:extra.needs});
     found.push(cand);
    };
    // translation: keep every rule, move items as little as collisions require
@@ -263,16 +290,17 @@ export const createComposition=(options={})=>{
   },
   /** Apply one suggested repair. A candidate made for an older state is stale and nothing changes; so is one that would return to a state already visited. */
   accept(candidate){
+   // only what this composition recorded when it suggested the repair counts: a copy or a doctored candidate carries no authority
    const stored=candidates.get(candidate?.id);
    if(!stored)return failure('unknown-candidate','That candidate was not suggested by this composition');
-   if(candidate.base!==state.revision)return failure('stale-candidate','The composition changed after this repair was suggested; suggest again',{base:candidate.base,revision:state.revision});
-   if(candidate.blocked)return failure('not-approved',`This repair needs approval for ${candidate.requires}`,{requires:candidate.requires});
+   if(stored.base!==state.revision)return failure('stale-candidate','The composition changed after this repair was suggested; suggest again',{base:stored.base,revision:state.revision});
+   if(stored.blocked)return failure('not-approved',`This repair needs approval for ${stored.requires}`,{requires:stored.requires});
    if(visited.has(stored.key))return failure('repeated-state','This repair returns to a composition that was already tried',{id:candidate.id});
-   const before=state,next=apply(before,stored.ops),r=inspectState(next);
+   const before=state,next=apply(before,stored.ops),r=inspectState(next),prior=inspectState(before);
    if(!r.ok||r.violations.length)return failure('plan-rejected','The repair no longer resolves the composition after re-inspection',{inspection:r});
    visited.add(key(before));history.push(before);state=next;visited.add(stored.key);
    accepted={revision:next.revision,rects:clone(r.rects)};candidates.clear();
-   return {ok:true,outcome:'applied',inspection:r,revision:next.revision,restorable:history.length};
+   return {ok:true,outcome:'applied',inspection:r,changes:changesOf(prior,r),revision:next.revision,restorable:history.length};
   },
   /** Remember that a repair was declined: it is not suggested again. */
   reject(candidate){if(!candidate?.id)return failure('invalid-input','reject needs a candidate');rejected.add(candidate.id);return {ok:true,outcome:'applied'};},
@@ -284,7 +312,7 @@ export const createComposition=(options={})=>{
   },
   /** The authored data. Entries built from functions are named but not portable; everything else loads back with `createComposition`. */
   toJSON(){
-   return clone({version:1,frame:state.frame,safe:state.safe,space:state.space,items:state.items.filter(i=>!state.dropped.includes(i.id)),allowOverlap:state.allowOverlap,ignore:state.ignore,
+   return clone({version:1,frame:state.frame,safe:state.safe,space:state.space,items:state.items,dropped:state.dropped,allowOverlap:state.allowOverlap,ignore:state.ignore,
     entries:state.entries.map(e=>({name:e.name,role:e.role,enabled:e.enabled,locked:e.locked,minGap:e.minGap,strength:e.strength,...(portable(e.spec)?{spec:e.spec}:{portable:false}),ids:e.ids,
      relax:e.relax.filter(r=>r.spec===null||portable(r.spec))})),
     repairs:{widen:policy.widen,wrap:policy.wrap,drop:policy.drop,approve:policy.approve}});
