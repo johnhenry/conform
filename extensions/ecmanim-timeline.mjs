@@ -25,7 +25,11 @@ export const easings=Object.freeze({
 });
 const easingOf=(e,at)=>{
  if(e===undefined)return easings.linear;
- if(typeof e==='function')return {f:e,monotone:false,custom:true};
+ if(typeof e==='function'){
+  const f0=e(0),f1=e(1);
+  if(!finite(f0)||!finite(f1)||Math.abs(f0)>1e-6||Math.abs(f1-1)>1e-6)bad('invalid-input',`${at}: a custom easing must return 0 at progress 0 and 1 at progress 1 (it returned ${f0} and ${f1}); otherwise the value jumps at a keyframe`,{f0,f1});
+  return {f:e,monotone:false,custom:true};
+ }
  if(typeof e==='string'&&easings[e])return easings[e];
  bad('invalid-input',`${at}: easing is a name (${Object.keys(easings).join(', ')}) or a function`);
 };
@@ -35,7 +39,9 @@ void wrapEase;
 /** A numeric parameter over time.
  * `keyframes: [{ t, value, easing? }]`, sorted by time. The easing of a keyframe shapes the segment that starts there: a name (`linear`, `easeIn`, `easeOut`, `easeInOut`, `cubicInOut`,
  * `backOut`, `hold`, `step`) or a function from progress 0..1. `hold` keeps its own value until the next keyframe; `step` takes the next value as soon as it starts.
- * Two keyframes at the same time make a jump: `value(t, { side: 'left' | 'right' })` reads either side (default `'right'`).
+ * Two keyframes at the same time make a jump: `value(t, { side: 'left' | 'right' })` reads either side (default `'right'`). Asking for a `side` reads the limit from that side, also at a single `hold` or `step` keyframe: `hold` still shows the previous
+ * value from the left, `step` already shows the next value from the right (without a side the value at a keyframe is its own). A custom easing must return 0 at 0 and 1 at 1 (a TypeError with reason `invalid-input` otherwise), so a segment always ends at its keyframe's value.
+ * The reversed track pairs `track.value(t, { side })` with `reversed.value(start + end - t, { side: the other side })` everywhere.
  * `extrapolate: 'clamp'` (default) holds the end values outside the range; `'reject'` makes `sample` fail and `value` throw a RangeError.
  * @example const gap=createTrack([{t:0,value:.2,easing:'easeInOut'},{t:2,value:1}]); gap.value(1);
  */
@@ -57,7 +63,8 @@ export const createTrack=(keyframes,options={})=>{
   const p=Math.min(1,Math.max(0,(t-a.t)/(b.t-a.t)));
   return a.value+(b.value-a.value)*a.e.f(p);
  };
- const sample=(t,{side='right'}={})=>{
+ const sample=(t,o={})=>{
+  const side=o?.side??'right',explicit=o?.side!==undefined;
   if(!finite(t))return failure('invalid-input','t must be finite');
   if(!['left','right'].includes(side))return failure('invalid-input','side accepts left or right');
   if(t<start||t>end){
@@ -65,12 +72,13 @@ export const createTrack=(keyframes,options={})=>{
    return {ok:true,value:t<start?kf[0].value:kf.at(-1).value,clamped:true,t,side};
   }
   const same=kf.map((k,i)=>i).filter(i=>kf[i].t===t);
-  if(same.length===2){
-   if(side==='right')return {ok:true,value:kf[same[1]].value,t,side,jump:true};
-   const prev=same[0]>0?kf[same[0]-1]:null;
-   return {ok:true,value:prev&&prev.e.hold?prev.value:kf[same[0]].value,t,side,jump:true};
-  }
-  if(same.length===1)return {ok:true,value:kf[same[0]].value,t,side};
+  // the limit from the right of keyframe i is the start of the segment that leaves it (`step` already takes the next value); from the left it is the end of the segment that arrives
+  // (`hold` still shows the previous value). The two sides of a reversed track therefore swap.
+  const right=i=>{const a=kf[i],b=kf[i+1];return b&&a.e.step?b.value:a.value;};
+  const left=i=>{const a=kf[i-1];return a&&a.e.hold?a.value:kf[i].value;};
+  // without an explicit side the value AT a keyframe is its own value (the second one of a jump); a side asks for the limit
+  if(same.length===2)return {ok:true,value:!explicit&&side==='right'?kf[same[1]].value:side==='right'?right(same[1]):left(same[0]),t,side,jump:true};
+  if(same.length===1)return {ok:true,value:!explicit?kf[same[0]].value:side==='right'?right(same[0]):left(same[0]),t,side};
   let i=0;for(let k=0;k<kf.length;k++)if(kf[k].t<t)i=k;
   return {ok:true,value:evalSeg(i,t),t,side,segment:i};
  };
@@ -87,22 +95,29 @@ export const createTrack=(keyframes,options={})=>{
    if(a.e.step){if(a.value===target)push(a.t);if(b.value===target)intervals.push([a.t,b.t]);continue;}
    if(a.value===b.value&&a.e.monotone){if(a.value===target)intervals.push([a.t,b.t]);continue;}
    const g=p=>a.value+(b.value-a.value)*a.e.f(p)-target;
-   let prev=g(0),pp=0;
-   if(prev===0)push(a.t);
+   const before=times.length+intervals.length;
+   const gs=[];for(let k=0;k<=resolution;k++)gs.push(g(k/resolution));
+   if(gs[0]===0)push(a.t);
    for(let k=1;k<=resolution;k++){
-    const p=k/resolution,cur=g(p);
+    const p=k/resolution,pp=(k-1)/resolution,cur=gs[k],prev=gs[k-1];
     if(cur===0)push(a.t+p*(b.t-a.t));
     else if(prev!==0&&prev*cur<0){
      let lo=pp,hi=p,glo=prev;
      for(let n=0;n<60;n++){const mid=(lo+hi)/2,gm=g(mid);if(gm*glo<=0)hi=mid;else{lo=mid;glo=gm;}}
      push(a.t+((lo+hi)/2)*(b.t-a.t));
     }
-    prev=cur;pp=p;
+    // a root that only touches zero (a tangent) has no sign change: look for a minimum of |g| between neighbours and accept it when it reaches zero
+    if(k<resolution&&cur!==0&&Math.sign(prev)===Math.sign(cur)&&Math.sign(gs[k+1])===Math.sign(cur)&&Math.abs(cur)<=Math.abs(prev)&&Math.abs(cur)<=Math.abs(gs[k+1])){
+     let lo=pp,hi=(k+1)/resolution;
+     for(let n=0;n<80;n++){const m1=lo+(hi-lo)/3,m2=hi-(hi-lo)/3;if(Math.abs(g(m1))<Math.abs(g(m2)))hi=m2;else lo=m1;}
+     const pm=(lo+hi)/2;
+     if(Math.abs(g(pm))<=1e-9*Math.max(1,Math.abs(target)))push(a.t+pm*(b.t-a.t));
+    }
    }
-   if(!a.e.monotone&&(times.length||intervals.length))nonMonotone=true;
+   if(!a.e.monotone&&times.length+intervals.length-before>1)nonMonotone=true;
   }
   times.sort((x,y)=>x-y);
-  return {ok:true,times,intervals,ambiguous:times.length+intervals.length>1||nonMonotone,...(nonMonotone?{note:'A non-monotone easing can reach a value more than once; every solution is listed'}:{})};
+  return {ok:true,times,intervals,ambiguous:times.length+intervals.length>1,...(nonMonotone?{note:'A non-monotone easing reached this value more than once in one segment; every solution is listed'}:{})};
  };
  const track={
   start,end,duration:end-start,extrapolate,
@@ -169,18 +184,23 @@ export const createTimeline=(options={})=>{
   return k;
  };
  const weight=(entry,t)=>entry.duration>0&&t<entry.at+entry.duration?entry.easing.f?entry.easing.f(Math.min(1,Math.max(0,(t-entry.at)/entry.duration))):0:1;
+ // What is in force at time t from schedule index k. A transition blends from whatever was in force just before it, so when a transition starts before the previous one has finished
+ // it starts from the previous one's in-progress value (the blends nest) and no position jumps.
+ const mix=(k,t,hold)=>{
+  const cur=plan[k],w=k===0?1:weight(cur,t);
+  if(w>=1){const r=solveArrangement(cur.arrangement,t,hold);return r.ok?{...r,blend:null}:r;}
+  const from=mix(k-1,t,hold),to=solveArrangement(cur.arrangement,t,hold);
+  if(!from.ok)return from;if(!to.ok)return to;
+  return {ok:true,rects:Object.fromEntries(Object.keys(from.rects).map(id=>[id,lerpRect(from.rects[id],to.rects[id],w)])),from:plan[k-1].arrangement,blend:w};
+ };
  const evaluate=(t,{freezeParameters}={})=>{
   try{
    if(!finite(t))return failure('invalid-input','t must be finite');
    const k=active(t);
    const hold=freezeParameters;
    if(k<0)return {...solveArrangement(null,t,hold),time:t,arrangement:null,blend:null};
-   const cur=plan[k],w=weight(cur,t);
-   if(w>=1||k===0){const r=solveArrangement(cur.arrangement,t,hold);return r.ok?{...r,time:t,arrangement:cur.arrangement,blend:null,parameters:paramsAt(t,hold)}:r;}
-   const from=solveArrangement(plan[k-1].arrangement,t,hold),to=solveArrangement(cur.arrangement,t,hold);
-   if(!from.ok)return from;if(!to.ok)return to;
-   const rects=Object.fromEntries(Object.keys(from.rects).map(id=>[id,lerpRect(from.rects[id],to.rects[id],w)]));
-   return {ok:true,rects,time:t,arrangement:cur.arrangement,from:plan[k-1].arrangement,blend:w,parameters:paramsAt(t,hold)};
+   const r=mix(k,t,hold);
+   return r.ok?{...r,time:t,arrangement:plan[k].arrangement,parameters:paramsAt(t,hold)}:r;
   }catch(error){return caught(error);}
  };
  const tl={
