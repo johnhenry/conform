@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WA,near,place,desk,assertLinked} from './window-algebra-helpers.mjs';
-import {MAX_COMPONENT} from '../extensions/window-algebra-links.mjs';
+import {MAX_COMPONENT,NAMESPACE,LINK_VERSION,carrier} from '../extensions/window-algebra-links.mjs';
 import {clearSolveCache,solveCount} from '../extensions/window-algebra-solve.mjs';
 
 const sync={schedule:task=>task()};
@@ -10,7 +10,7 @@ const origin={x:20,y:40,width:300,height:200};
 const move=(id,phase,x,gesture='g1')=>({type:'window/move',id:'earth',x,y:40,gesture,intent:{id:gesture,kind:'move',phase,origin,source:'mouse',direction:'ltr'}});
 
 test('S1: one joint solve serves a whole command, in every window count',()=>{
- for(const n of [2,4,8]){
+ for(const n of [2,4,MAX_COMPONENT]){
   const windows={};for(let i=0;i<n;i+=1)windows['w'+i]={x:i*110,y:50,width:100,height:100};
   const {wm}=desk({windows,stage:{width:4000,height:1000},link:{id:'A',members:Object.keys(windows),gap:5}});
   clearSolveCache();
@@ -173,17 +173,22 @@ test('S10: a component bigger than the cap is refused when the link is added',()
 test('S11: a restore or import with contradictory links is refused, changing nothing',()=>{
  const {wm,connection}=desk({link:true});
  const snap=wm.snapshot();
- const rules=snap.config.rules.slice();
  const contradictory=structuredClone(snap);
- const carrier=structuredClone(rules[0]);carrier.id='constrain/link:x';
- carrier.match.app=carrier.match.app.replace('"gap":24','"gap":0');
- contradictory.config.rules.push(carrier);
+ contradictory.extensions[NAMESPACE].links.push({...contradictory.extensions[NAMESPACE].links[0],id:'x',gap:0});
  const before=wm.getState(),log=wm.log.length;
- const out=connection.restore(contradictory);
- assert.equal(out.ok,false);assert.equal(out.reason,'infeasible');assert.equal(out.category,'conflict');
- assert.ok(out.detail.blockedBy.length>0);
+ for(const out of [connection.restore(contradictory),wm.restoreState(contradictory)]){
+  assert.equal(out.ok,false);assert.equal(out.category,out.reason==='infeasible'?'conflict':'invalid');
+  assert.ok(['infeasible','invalid-extension-data'].includes(out.reason),out.reason);
+ }
+ const via=connection.restore(contradictory);
+ assert.equal(via.reason,'infeasible');assert.ok(via.detail.blockedBy.length>0);
  assert.equal(wm.getState(),before);assert.equal(wm.log.length,log);
- const imp=connection.import({kind:'constrain/window-algebra/links',version:1,links:[{id:'p',members:['earth','mars'],gap:5},{id:'q',members:['earth','mars'],gap:50}]},{place:false});
+ // a 0.2.0 state with the same contradiction
+ const old=structuredClone(snap);
+  old.version=3;delete old.extensions;delete old.extensionVersions;
+ old.config.rules=[carrier(snap.extensions[NAMESPACE].links[0]),carrier({...snap.extensions[NAMESPACE].links[0],id:'x',gap:0})];
+ assert.equal(connection.restore(old).reason,'infeasible');
+ const imp=connection.import({kind:'constrain/window-algebra/links',version:LINK_VERSION,links:[{id:'p',members:['earth','mars'],gap:5},{id:'q',members:['earth','mars'],gap:50}]},{place:false});
  assert.equal(imp.ok,false);assert.equal(imp.reason,'infeasible');
  assert.equal(wm.getState(),before);
  const add=connection.add({id:'z',members:['earth','mars'],gap:3},{place:false});
@@ -196,9 +201,9 @@ test('nits: a rejection carries the shared contract only, with extra information
   connection.add({members:['earth','zzz']}),
   connection.remove('nope'),
   connection.restore('{bad'),
-  (()=>{const s=wm.snapshot();s.config.rules[0].match.app+='x';return connection.restore(s);})(),
+  (()=>{const s=wm.snapshot();s.extensions[NAMESPACE].links[0].gap='x';return connection.restore(s);})(),
   connection.add({id:'pair',members:['earth','mars']}),
-  (()=>{const s=wm.snapshot();s.config.rules[0].match.app=s.config.rules[0].match.app.replace('"v":1','"v":9');return connection.restore(s);})(),
+  (()=>{const s=wm.snapshot();s.extensionVersions[NAMESPACE]=9;return connection.restore(s);})(),
  ];
  for(const r of bad){
   assert.equal(r.ok,false);assert.equal(r.outcome,'rejected');
@@ -226,4 +231,75 @@ test('nits: a stage change that moves several groups is one transaction, and the
  for(let w=650;w<=1000;w+=10)floating.stage.set({width:w,height:600});
  assert.ok(notified<=1+60,'at most one notification per stage change');
  assertLinked(wm,{a:'a',b:'b',stage:{width:1000,height:600}});
+});
+
+test('B1: a host requirement that clamps a companion refuses the whole command, naming the host policy',()=>{
+ const clamp={name:'cap-mars',kind:'requirement',constrain:(r,ctx)=>ctx.id==='mars'&&r.x>600?{x:600}:null};
+ const {wm,connection}=desk({link:true,policies:[clamp]});
+ const rejected=[];connection.onRejected(info=>rejected.push(info));
+ const before=wm.getState(),log=wm.log.length;
+ const out=wm.move('earth',{x:400});
+ assert.equal(out.ok,false);assert.equal(out.reason,'policy-violation');assert.equal(out.category,'conflict');
+ assert.equal(out.detail.policy,'constrain/links:integrity');
+ assert.ok(['link-broken','link-infeasible'].includes(out.detail.reason),out.detail.reason);
+ assert.equal(out.detail.blockedBy[0].kind,'host-policy');assert.equal(out.detail.blockedBy[0].window,'mars');
+ assert.equal(wm.getState(),before,'nothing was committed');assert.equal(wm.log.length,log);
+ assert.deepEqual(rejected[0].blockedBy[0].policies,['cap-mars'],'the host policy is named for the host');
+ assert.match(rejected[0].message,/another policy kept mars/);
+ // a placement the clamp does not touch is fine, and the preview says the same as the commit
+ assert.equal(connection.preview({type:'window/move',id:'earth',x:100,y:40}).ok,true);
+ assert.equal(wm.move('earth',{x:100}).ok,true);assertLinked(wm);
+ assert.equal(connection.preview({type:'window/move',id:'earth',x:400,y:40}).ok,false);
+ // the same through a gesture
+ const refusedGesture=wm.dispatch(move('earth','update',420));
+ assert.equal(refusedGesture.ok,false);
+});
+
+test('B1: a host requirement that clamps the edited window itself is followed by the links, not refused',()=>{
+ const clamp={name:'cap-earth',kind:'requirement',constrain:(r,ctx)=>ctx.id==='earth'&&r.x>300?{x:300}:null};
+ const {wm}=desk({link:true,policies:[clamp]});
+ assert.ok(wm.move('earth',{x:500}).ok);
+ near(place(wm,'earth').x,300);assertLinked(wm);
+});
+
+test('S7: setRules, config/set and rule operations leave the links alone; the links are not rules',()=>{
+ const {wm,connection}=desk({link:true});
+ const slot=wm.getState().extensions[NAMESPACE];
+ assert.deepEqual(wm.rules.map(r=>r.id),[],'wm.rules lists no carriers');
+ assert.ok(wm.setRules([{id:'host',match:{app:'term'},set:{draggable:false}}]).ok);
+ assert.ok(wm.dispatch({type:'config/set',rules:[]}).ok);
+ assert.ok(wm.addRule({id:'h2',match:{app:'term'},set:{draggable:false}},{index:0}).ok);
+ assert.equal(wm.getState().extensions[NAMESPACE],slot);
+ assert.equal(connection.links.length,1);
+ wm.move('earth',{x:100});assertLinked(wm);
+ assert.deepEqual(wm.rulesFor('earth').matching,[]);
+ // a rule edit is not a link edit: one undo takes the rule, the link stays
+ wm.undo();assert.equal(connection.links.length,1);
+});
+
+test('the links live in Window Algebra\'s slot: namespaced, versioned, one undo step with their placements, replayed and cloned',()=>{
+ const {wm,floating,connection}=desk({windows:{earth:{x:20,y:40,width:300,height:200},mars:{x:500,y:70,width:300,height:200}}});
+ assert.equal(wm.getState().extensions[NAMESPACE],undefined);
+ connection.add({id:'pair',members:['earth','mars'],gap:24});
+ assert.equal(wm.getState().extensionVersions[NAMESPACE],LINK_VERSION);
+ assert.deepEqual(Object.keys(wm.extensionData(NAMESPACE)),['links']);
+ assert.equal(wm.undoLabel,'Link windows');
+ assert.deepEqual(WA.replay(wm.origin,wm.log,wm.extensions,{extensionData:floating.extensionData}),wm.getState());
+ assert.equal(wm.clone().extensionData(NAMESPACE).links[0].id,'pair');
+ wm.undo();assert.equal(wm.extensionData(NAMESPACE),undefined);near(place(wm,'mars').x,500,'the placements went back with it');
+ wm.redo();assertLinked(wm);
+ connection.remove('pair');assert.equal(wm.extensionData(NAMESPACE),undefined,'the last link leaves no data behind');
+ // unrelated namespaces are untouched by link edits
+ wm.setExtensionData('other/pkg',{a:1});connection.add({id:'again',members:['earth','mars'],gap:24});
+ assert.deepEqual(wm.extensionData('other/pkg'),{a:1});
+ // the registration is required, and says so
+ const bare=WA.createWindowManager({policies:floating.policies});
+ assert.throws(()=>floating.connect(bare),/extensionData/);
+});
+
+test('S9: the repair after a change of limits is not an undo step of its own even through a transaction',()=>{
+ const {wm}=desk({link:true});
+ wm.transaction(m=>{m.dispatch({type:'window/set-constraints',id:'mars',constraints:{maxWidth:200}});},{name:'Limit mars'});
+ assertLinked(wm);near(place(wm,'earth').width,200);
+ wm.undo();near(place(wm,'earth').width,300);near(place(wm,'mars').width,300);
 });

@@ -18,9 +18,12 @@ export interface WindowManagerLike {
  readonly ref:(...args:never[])=>WindowRefLike;
  readonly snapshot:(...args:never[])=>unknown;
  readonly restoreState:(...args:never[])=>unknown;
+ /** The extension-data slot the links are kept in (Window Algebra 0.3). */
+ readonly setExtensionData:(...args:never[])=>unknown;
+ readonly extensionNamespaces:readonly {readonly namespace:string;readonly version:number}[];
 }
 /** What a geometry policy is told. Window Algebra's `PolicyContext` satisfies it. */
-export interface PolicyContextLike {readonly id:string;readonly kind:'move'|'resize'|'snap'|'detach';readonly state:object;readonly window:object;readonly command:object;readonly intent:object}
+export interface PolicyContextLike {readonly id:string;readonly root:string;readonly proposal:Readonly<Record<string,ProposedRectLike>>;readonly kind:'move'|'resize'|'snap'|'detach';readonly state:object;readonly window:object;readonly command:object;readonly intent:object;readonly companion?:object}
 /** The numeric fields of a proposed placement. */
 export type ProposedRectLike=Partial<Rect>;
 
@@ -62,9 +65,10 @@ export type Blocker=
  |{kind:'native-limit';window:string;limit:string;value?:unknown}
  |{kind:'pinned';window:string;fields:readonly string[]}
  |{kind:'stage';width?:number;height?:number}
+ |{kind:'host-policy';window:string;expected:Rect;proposed:Rect;policies?:readonly string[]}
  |{kind:'unknown'};
-/** A refusal. `reason` is the stable code and `category` the shared coarse class. A manager refusal keeps its own reason and is under `wa`. */
-export interface LinkFailure {ok:false;outcome:'rejected';reason:string;category:FailureCategory;message:string;detail?:Record<string,unknown>;source?:'window-algebra';wa?:unknown}
+/** A refusal. `reason` is the stable code and `category` the shared coarse class; everything else is under `detail`. A manager refusal keeps its own reason, with `detail.source: 'window-algebra'`. */
+export interface LinkFailure {ok:false;outcome:'rejected';reason:string;category:FailureCategory;message:string;detail?:Record<string,unknown>}
 /** An accepted link edit. `moved` lists the windows it placed; `wa` is the manager's own result for the one transaction. */
 export interface LinkSuccess {ok:true;outcome:'applied'|'adjusted'|'unchanged';edits:readonly unknown[];moved?:readonly MoveReport[];link?:LinkHandle;links?:readonly string[];removed?:readonly string[];suspended?:readonly {id:string;reasons:readonly Suspension[]}[];steps?:readonly unknown[];wa?:unknown}
 export type LinkResult=LinkSuccess|LinkFailure;
@@ -100,8 +104,8 @@ export interface Connection extends Disposable {
  readonly closed:boolean;
  /** Every link in the workspace, with its status. */
  readonly links:readonly LinkView[];
- /** Link carriers that could not be read (malformed, stale or future version). */
- readonly problems:readonly {reason:string;category:FailureCategory;message:string;id:string;rule:string}[];
+ /** Stored links that could not be read (malformed, or a carrier of an unreadable version). */
+ readonly problems:readonly LinkProblem[];
  readonly bypass:Bypass;
  link(id:string):LinkHandle|undefined;
  add(spec:LinkOptions,options?:PlaceOptions):LinkResult;
@@ -143,26 +147,31 @@ export interface StageControl {
  /** Follow an element's content box (clientWidth and clientHeight). A hidden or detached element is `stage-hidden`. */
  observe(element:{readonly isConnected:boolean;readonly clientWidth:number;readonly clientHeight:number},options?:{ResizeObserver?:new(callback:(...args:never[])=>void)=>{observe(target:unknown):void;disconnect():void}}):Release;
 }
-/** The preference: it answers for the edited window and names the others as companions. Weight 1 by default; bypassable by `bypass: true`, this name or `link:<id>`. */
+/** The preference: it answers for the edited window, the nearest placement the links allow. Weight 1 by default; bypassable by `bypass: ['constrain/links']` or `['link:<id>']` (a bare `bypass: true` skips it, but the integrity requirement still moves the other members). */
 export interface LinksPolicy {
  readonly name:'constrain/links';readonly kind:'preference';readonly weight:number;
  applies(ctx:PolicyContextLike):boolean;
  prefer(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):ProposedRectLike|null;
- companions(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):Record<string,ProposedRectLike>|null;
 }
-/** The requirement: a placement no link can live with is refused whole, with `detail.reason: 'link-infeasible'` and `detail.blockedBy`. It stands aside exactly when the preference does. */
+/** The requirement: it names the other members as companions, refuses a placement no link can live with (`detail.reason: 'link-infeasible'`) and, once per command over the final joint placement, one a host policy broke (`'link-broken'`), with `detail.blockedBy`. It stands aside only for `bypass: ['constrain/links']` and the links named `link:<id>`. */
 export interface LinksIntegrityPolicy {
  readonly name:'constrain/links:integrity';readonly kind:'requirement';
  applies(ctx:PolicyContextLike):boolean;
- check(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):true|{ok:false;reason:string;detail:{window:string;links:readonly string[];blockedBy:readonly Blocker[];message:string}};
+ companions(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):Record<string,ProposedRectLike>|null;
+ check(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):true|LinkVerdict;
+ checkAll(ctx:PolicyContextLike):true|LinkVerdict;
 }
+/** A refusing verdict of the integrity requirement. */
+export type LinkVerdict={ok:false;reason:string;detail:{window:string;links:readonly string[];blockedBy:readonly Blocker[];message:string}};
 /** The two policies, as a tuple of those exact types (not a widened list or map). Pass them as `createWindowManager({ policies })`. */
 export type FloatingWindowPolicies=readonly [LinksPolicy,LinksIntegrityPolicy];
 /** `stage` is a reading, a function returning one, or a control from `createStage`. `weight` (default 1) is the preference's weight. `contain: false` lets linked windows leave the stage (an unbounded canvas, `config.bounds: 'none'`, does that already). */
 export interface FloatingWindowsOptions {stage?:StageInput|(()=>StageInput)|StageControl;weight?:number;contain?:boolean}
-/** What `floatingWindows` returns: the policies, the stage control, a reader of a state's links and the connection factory. */
+/** What `floatingWindows` returns: the policies, the extension-data registration, the stage control, a reader of a state's links and the connection factory. */
 export interface FloatingWindows {
  readonly policies:FloatingWindowPolicies;
+ /** Pass as `createWindowManager({ extensionData })`: the manager then validates the links and refuses a newer payload wherever a state arrives. */
+ readonly extensionData:{readonly '@johnhenry/constrain/window-algebra':LinksRegistration};
  readonly stage:StageControl;
  readonly options:{readonly weight:number;readonly contain:boolean};
  /** The links a manager state holds (pure; no manager needed). */
@@ -170,22 +179,32 @@ export interface FloatingWindows {
  /** Connect a manager that was created with these policies. `schedule` (default: the next animation frame) says when a coalesced reflow runs. */
  connect(wm:WindowManagerLike,options?:{schedule?:(task:()=>void)=>unknown}):Connection;
 }
-/** The links and the carrier rules that could not be read, from a manager state. */
-export interface LinksRead {readonly links:readonly LinkRecord[];readonly problems:readonly {reason:string;category:FailureCategory;message:string;id:string;rule:string}[]}
-/** The current version of the link data. Older data is refused as `unsupported-version`, newer as `future-version`. */
-export const LINK_VERSION:1;
+/** A stored link that could not be read: `id` is the link (or its position), `rule` the carrier rule of a 0.2.0 state. */
+export interface LinkProblem {readonly reason:'malformed'|'unsupported-version'|'future-version';readonly category:FailureCategory;readonly message:string;readonly id:string;readonly index?:number;readonly rule?:string;readonly option?:string;readonly version?:number}
+/** The registration the manager keeps for the links: Window Algebra's `{ version, validate, migrate }`. */
+export interface LinksRegistration {readonly version:number;validate(value:PlainJson):true|{reason:string;detail?:Record<string,unknown>};migrate(fromVersion:number,value:PlainJson):PlainJson}
+/** Plain JSON, what the extension-data slot holds. */
+export type PlainJson=null|boolean|number|string|PlainJson[]|{[key:string]:PlainJson};
+/** The links of a manager state and what could not be read. `legacy` is true for a state saved by Window Algebra 0.2.0, whose links are carrier rules (the connection converts them). */
+export interface LinksRead {readonly links:readonly LinkRecord[];readonly problems:readonly LinkProblem[];readonly legacy:boolean}
+/** The current version of the link data (the slot's schema version, and a links document's). Newer data is refused as `future-version`. */
+export const LINK_VERSION:2;
+/** The extension-data namespace the links are kept under in `state.extensions`. */
+export const NAMESPACE:'@johnhenry/constrain/window-algebra';
+/** The most windows one group (links joined by shared members) may hold: a link that would make a bigger one is refused with `limit-exceeded`. */
+export const MAX_COMPONENT:6;
 /** The preference's name, also the `bypass` name that skips every link. */
 export const POLICY_NAME:'constrain/links';
 /** The requirement's name. */
 export const INTEGRITY_NAME:'constrain/links:integrity';
 /** Create the geometry policies, the stage control and the connection factory for linked floating windows.
  * @example const floating = floatingWindows({ stage: { width: 1280, height: 720 } });
- * const wm = createWindowManager({ policies: floating.policies, history: true });
+ * const wm = createWindowManager({ policies: floating.policies, extensionData: floating.extensionData, history: true });
  */
 export function floatingWindows(options?:FloatingWindowsOptions):FloatingWindows;
 /** Create a stage control: a size or rectangle that can change, with subscribers and an element observer. */
 export function createStage(source?:StageInput|(()=>StageInput)):StageControl;
-/** Read the links from a manager state, and the carrier rules that are malformed or from another version. Pure. */
+/** Read the links from a manager state, and the entries that are malformed or from another version. Pure. */
 export function readLinks(state:object):LinksRead;
 /** The links of a manager state as a versioned plain-data document. */
 export function exportLinks(state:object):LinksDocument;

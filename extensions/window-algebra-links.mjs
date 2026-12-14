@@ -1,9 +1,16 @@
 // Link records for the Window Algebra adapter (constrain#1, #4, #6).
 //
-// A link is data: an ordered list of window IDs plus how they relate. It lives in the manager's own state, as one inert
-// carrier rule per link in `config.rules`, so it is saved, restored, undone, redone, replayed and cloned with the
-// workspace and can never drift from it. Nothing here imports Window Algebra; it reads the plain state objects.
-export const LINK_VERSION=1;
+// A link is data: an ordered list of window IDs plus how they relate. The links live in the manager's own state, in
+// Window Algebra's extension-data slot under one namespace (`state.extensions[NAMESPACE]`, `{ links: [...] }`), so they are
+// saved, restored, undone, redone, replayed and cloned with the workspace and can never drift from it, and no rule operation
+// touches them. The manager validates and migrates them through `registration`. A state saved by Window Algebra 0.2.0 kept
+// each link as an inert carrier rule in `config.rules` (payload version 1): those are still read, and converted on first write.
+// Nothing here imports Window Algebra; it reads the plain state objects.
+export const LINK_VERSION=2;
+/** The extension-data namespace the links are kept under. */
+export const NAMESPACE='@johnhenry/constrain/window-algebra';
+/** The version of the legacy carrier payload (Window Algebra 0.2.0 states). */
+export const CARRIER_VERSION=1;
 export const POLICY_NAME='constrain/links';
 export const INTEGRITY_NAME='constrain/links:integrity';
 export const RULE_PREFIX='constrain/link:';
@@ -48,7 +55,7 @@ export const checkLink=(raw,{enabled=true}={})=>{
  if(typeof flag!=='boolean')return bad('enabled is a boolean',{option:'enabled'});
  return {ok:true,link:freeze({id:raw.id,members,axis,order,gap,size,align,enabled:flag})};
 };
-const payload=link=>JSON.stringify({v:LINK_VERSION,members:link.members,axis:link.axis,order:link.order,gap:link.gap,size:link.size,align:link.align});
+const payload=link=>JSON.stringify({v:CARRIER_VERSION,members:link.members,axis:link.axis,order:link.order,gap:link.gap,size:link.size,align:link.align});
 /** The rule that carries a link in `config.rules`. It acts on nothing: its `match` is no window's `app`, and it sets nothing. */
 export const carrier=link=>({id:RULE_PREFIX+link.id,...(link.enabled?{}:{enabled:false}),match:{app:APP_PREFIX+payload(link)}});
 /** Read one stored rule: `null` when it is not a link carrier, a link, or a problem (`malformed`, `unsupported-version`, `future-version`). */
@@ -61,7 +68,7 @@ export const decode=rule=>{
  try{data=JSON.parse(app.slice(APP_PREFIX.length));}catch{return problem('malformed','The link payload is not JSON');}
  if(!isObject(data)||!Number.isInteger(data.v))return problem('malformed','The link payload has no version');
  if(data.v<1)return problem('unsupported-version',`Link payload version ${data.v} is older than any readable version`,{version:data.v});
- if(data.v>LINK_VERSION)return problem('future-version',`Link payload version ${data.v} was saved by a newer release (this one reads ${LINK_VERSION})`,{version:data.v});
+ if(data.v>CARRIER_VERSION)return problem('future-version',`Link payload version ${data.v} was saved by a newer release (this one reads ${CARRIER_VERSION})`,{version:data.v});
  if(Object.keys(data).some(key=>!KEYS.includes(key)))return problem('malformed','The link payload has unknown fields');
  const {v:_version,...fields}=data;
  const checked=checkLink({id,...fields,enabled:rule.enabled!==false});
@@ -69,19 +76,79 @@ export const decode=rule=>{
  return {ok:true,link:checked.link};
 };
 const cache=new WeakMap();
-/** Every link and every unreadable carrier in a manager state, in rule order. Cached per rule list (a state is immutable). */
+/** The link record kept in the slot (a plain object of JSON values). */
+export const plain=link=>({id:link.id,members:[...link.members],axis:link.axis,order:link.order,gap:link.gap,size:link.size,align:link.align,enabled:link.enabled});
+const SLOT_KEYS=['links'];
+/** Read the slot's payload: the links, and a problem for each entry that is not one. `null` when `value` is not a payload at all. */
+export const decodeValue=value=>{
+ if(!isObject(value)||!Array.isArray(value.links)||Object.keys(value).some(key=>!SLOT_KEYS.includes(key)))return null;
+ const links=[],problems=[],seen=new Set();
+ for(const [index,raw] of value.links.entries()){
+  const checked=isObject(raw)&&typeof raw.enabled==='boolean'?checkLink(raw):failure('invalid-input','A stored link needs a boolean enabled');
+  const id=isObject(raw)&&typeof raw.id==='string'?raw.id:`#${index}`;
+  if(!checked.ok){problems.push(Object.freeze({ok:false,reason:'malformed',category:'invalid',message:checked.message,id,index,...(checked.detail?.option===undefined?{}:{option:checked.detail.option})}));continue;}
+  if(seen.has(checked.link.id)){problems.push(Object.freeze({ok:false,reason:'malformed',category:'invalid',message:`Link ${JSON.stringify(checked.link.id)} appears twice`,id,index}));continue;}
+  seen.add(checked.link.id);links.push(checked.link);
+ }
+ return {links,problems};
+};
+/** The legacy carriers (Window Algebra 0.2.0 states) in a rule list: their links, their problems and the rule ids to remove. */
+export const readCarriers=rules=>{
+ const links=[],problems=[],ids=[];
+ if(Array.isArray(rules))for(const rule of rules){
+  const item=decode(rule);
+  if(!item)continue;
+  if(item.ok){links.push(item.link);ids.push(rule.id);}else problems.push(Object.freeze(item));
+ }
+ return {links,problems,ids};
+};
+/** Every link and every unreadable entry in a manager state. The slot wins; a state with carrier rules and no slot (saved by Window Algebra 0.2.0) reads them (`legacy: true`). Cached per payload (a state is immutable). */
 export const readLinks=state=>{
+ const value=state?.extensions?.[NAMESPACE];
+ if(value!==undefined&&value!==null&&typeof value==='object'){
+  let hit=cache.get(value);
+  if(!hit){
+   const read=decodeValue(value)??{links:[],problems:[Object.freeze({ok:false,reason:'malformed',category:'invalid',message:'The link data is not a { links } object',id:NAMESPACE})]};
+   hit={links:Object.freeze(read.links),problems:Object.freeze(read.problems),legacy:false};
+   cache.set(value,hit);
+  }
+  return hit;
+ }
  const rules=state?.config?.rules;
- if(!Array.isArray(rules))return {links:[],problems:[]};
+ if(!Array.isArray(rules)||!rules.some(rule=>typeof rule?.id==='string'&&rule.id.startsWith(RULE_PREFIX)))return EMPTY;
  let hit=cache.get(rules);
  if(!hit){
-  const links=[],problems=[];
-  for(const rule of rules){const item=decode(rule);if(item?.ok)links.push(item.link);else if(item)problems.push(Object.freeze(item));}
-  hit={links:Object.freeze(links),problems:Object.freeze(problems)};
+  const read=readCarriers(rules);
+  hit={links:Object.freeze(read.links),problems:Object.freeze(read.problems),legacy:true,carriers:Object.freeze(read.ids)};
   cache.set(rules,hit);
  }
  return hit;
 };
+const EMPTY=Object.freeze({links:Object.freeze([]),problems:Object.freeze([]),legacy:false});
+/** `null`, or a refusal, when `links` cannot all hold (a group past the cap, contradicting links). Needs the solver: injected so this file stays data. */
+let judge=()=>null;
+export const setJudge=fn=>{judge=fn;};
+const verdictCache=new Map();
+/** The extension-data registration for Window Algebra's `createWindowManager({ extensionData })`: validates what is set and what arrives by load, restore, replay and clone, and migrates older payloads. */
+export const registration=Object.freeze({
+ version:LINK_VERSION,
+ validate(value){
+  const read=decodeValue(value);
+  if(!read)return {reason:'malformed',detail:{message:'The link data is { links: [...] }'}};
+  if(read.problems.length)return {reason:'malformed',detail:{message:read.problems[0].message,link:read.problems[0].id,index:read.problems[0].index}};
+  const key=JSON.stringify(value);
+  let verdict=verdictCache.get(key);
+  if(verdict===undefined){
+   const refusal=overCap(read.links)??judge(read.links);
+   verdict=refusal?{reason:refusal.reason,detail:{message:refusal.message,...refusal.detail}}:true;
+   verdictCache.set(key,verdict);
+   if(verdictCache.size>64)verdictCache.delete(verdictCache.keys().next().value);
+  }
+  return verdict;
+ },
+ // Data from before the first release of the slot form: links without an `enabled` flag are on.
+ migrate:(from,value)=>from>=LINK_VERSION||!isObject(value)||!Array.isArray(value.links)?value:{links:value.links.map(link=>isObject(link)?{enabled:true,...link}:link)},
+});
 const tiledBase=(state,win)=>win.workspace!==null&&win.sticky!==true&&state.workspaces?.[win.workspace]?.layout?.type!=='floating'&&win.role==='window'&&win.mode==='tiled'&&win.status!=='maximized';
 /** Why a window cannot take part in a link right now, or `null`. Linking is suspended, never an error, for these. */
 export const ineligibleReason=(state,id)=>{

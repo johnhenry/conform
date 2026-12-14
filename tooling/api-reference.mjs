@@ -1260,10 +1260,10 @@ export const referenceGroups = [
       {
         "name": "floatingWindows",
         "signature": "floatingWindows({ stage?, weight?, contain? })",
-        "description": "Create the geometry policies, the stage control and the connection factory that link floating Window Algebra windows. The policies plug into createWindowManager({ policies }); nothing overrides a command handler.",
-        "arguments": "stage is a size or rectangle in placement coordinates, a function returning one, or a control from createStage. weight (default 1) is the preference's weight. contain false lets linked windows leave the stage. An unknown option throws a TypeError. Window Algebra 0.2 and Node 26 or later are required; Constrain imports nothing from Window Algebra.",
-        "returns": "Returns { policies, stage, options, links(state), connect(wm, { schedule? }) }. policies is the tuple [constrain/links preference, constrain/links:integrity requirement]. connect returns a Connection and throws a TypeError when it is not given a Window Algebra manager.",
-        "example": "const floating = floatingWindows({ stage: { width: 1280, height: 720 } });\nconst wm = createWindowManager({ policies: floating.policies, history: true });\nconst connection = floating.connect(wm);\nconnection.add({ id: 'planets', members: ['earth', 'mars'], gap: 24 });"
+        "description": "Create the geometry policies, the extension-data registration, the stage control and the connection factory that link floating Window Algebra windows. The policies plug into createWindowManager({ policies, extensionData }); nothing overrides a command handler.",
+        "arguments": "stage is a size or rectangle in placement coordinates, a function returning one, or a control from createStage. weight (default 1) is the preference's weight. contain false lets linked windows leave the stage. An unknown option throws a TypeError. Window Algebra 0.3 and Node 26 or later are required; Constrain imports nothing from Window Algebra.",
+        "returns": "Returns { policies, extensionData, stage, options, links(state), connect(wm, { schedule? }) }. policies is the tuple [constrain/links preference, constrain/links:integrity requirement]. extensionData registers the links' namespace, so the manager validates them and refuses a newer payload. connect returns a Connection and throws a TypeError when it is not given a Window Algebra 0.3 manager created with both.",
+        "example": "const floating = floatingWindows({ stage: { width: 1280, height: 720 } });\nconst wm = createWindowManager({ policies: floating.policies, extensionData: floating.extensionData, history: true });\nconst connection = floating.connect(wm);\nconnection.add({ id: 'planets', members: ['earth', 'mars'], gap: 24 });"
       },
       {
         "name": "createStage",
@@ -1276,9 +1276,9 @@ export const referenceGroups = [
       {
         "name": "readLinks",
         "signature": "readLinks(state)",
-        "description": "Read the links a Window Algebra state holds and the carrier rules that could not be read. Pure: it needs no manager.",
-        "arguments": "state is a manager state or snapshot. A state without rules has no links.",
-        "returns": "Returns { links, problems }. links are frozen records. problems list a carrier that is malformed, from an older version (unsupported-version) or a newer one (future-version).",
+        "description": "Read the links a Window Algebra state holds (in its extension-data slot) and the entries that could not be read. Pure: it needs no manager.",
+        "arguments": "state is a manager state or snapshot. A state with no slot data and no carrier rules has no links. A state saved by Window Algebra 0.2.0 keeps its links as carrier rules; those are read too.",
+        "returns": "Returns { links, problems, legacy }. links are frozen records. problems list an entry that is malformed (or a 0.2.0 carrier of an unsupported or newer version). legacy is true when the links came from carrier rules.",
         "example": "const { links, problems } = readLinks(wm.getState());"
       },
       {
@@ -1301,22 +1301,22 @@ export const referenceGroups = [
         "name": "describeRejection",
         "signature": "describeRejection(event, command?)",
         "description": "Turn a command/rejected event that the links caused into what a host shows: the window, the links involved and what blocks the placement. Use it in createWindowManager({ onRejected }).",
-        "arguments": "event is the manager's rejection (reason policy-violation with detail.reason link-infeasible). Any other event yields a rejection with empty links and blockedBy.",
-        "returns": "Returns { window, command, reason, links, blockedBy, message, event }. blockedBy lists link-gap, link-size, link-align, native-limit, pinned and stage items.",
+        "arguments": "event is the manager's rejection (reason policy-violation with detail.reason link-infeasible or link-broken). Any other event yields a rejection with empty links and blockedBy.",
+        "returns": "Returns { window, command, reason, links, blockedBy, message, event }. blockedBy lists link-gap, link-size, link-align, native-limit, pinned, stage and host-policy items (a window another policy kept from where the links put it).",
         "example": "createWindowManager({ policies, onRejected: (event, command) => toast(describeRejection(event, command).message) });"
       },
       {
         "name": "LINK_VERSION",
         "signature": "LINK_VERSION",
-        "description": "The version of the link data this release reads and writes.",
-        "arguments": "A constant. Data from an older version is refused as unsupported-version; data from a newer one as future-version.",
-        "returns": "Returns the number 1.",
+        "description": "The version of the link data this release writes: the slot's schema version, and a links document's.",
+        "arguments": "A constant. Data from a newer version is refused as future-version; older data is migrated by the registration.",
+        "returns": "Returns the number 2.",
         "example": "if (document.version > LINK_VERSION) console.warn('saved by a newer release');"
       },
       {
         "name": "POLICY_NAME",
         "signature": "POLICY_NAME",
-        "description": "The name of the link preference. Naming it in a command's bypass skips every link for that command; bypass: true does the same.",
+        "description": "The name of the link preference. Naming it in a command's bypass skips every link for that command. A bare bypass: true skips only the preference: the requirement still moves the other members.",
         "arguments": "A constant. Skip one link with link:<id> in the same list.",
         "returns": "Returns 'constrain/links'.",
         "example": "wm.dispatch({ type: 'window/move', id: 'earth', x: 40, bypass: [POLICY_NAME] });"
@@ -1324,10 +1324,26 @@ export const referenceGroups = [
       {
         "name": "INTEGRITY_NAME",
         "signature": "INTEGRITY_NAME",
-        "description": "The name of the link requirement, which refuses a placement no link can live with. It stands aside exactly when the preference does.",
-        "arguments": "A constant. A requirement is never bypassed through Window Algebra's own bypass, so there is no reason to name this one.",
+        "description": "The name of the link requirement: it moves the other members, refuses a placement no link can live with and, over the final joint placement, one a host policy broke. It stands aside only for the explicit bypass names.",
+        "arguments": "A constant. A requirement is never bypassed through Window Algebra's own bypass, so naming this one does nothing.",
         "returns": "Returns 'constrain/links:integrity'.",
         "example": "wm.policies.map(policy => policy.name); // ['constrain/links', 'constrain/links:integrity']"
+      },
+      {
+        "name": "NAMESPACE",
+        "signature": "NAMESPACE",
+        "description": "The extension-data namespace the links are kept under in state.extensions.",
+        "arguments": "A constant. Rule operations and config/set never touch it.",
+        "returns": "Returns '@johnhenry/constrain/window-algebra'.",
+        "example": "wm.extensionData(NAMESPACE); // { links: [...] } or undefined"
+      },
+      {
+        "name": "MAX_COMPONENT",
+        "signature": "MAX_COMPONENT",
+        "description": "The most windows one group (links joined by shared members) may hold. A link that would make a bigger group is refused with limit-exceeded.",
+        "arguments": "A constant. A group is one joint solve per pointer move; the cap keeps that under a few milliseconds.",
+        "returns": "Returns the number 6.",
+        "example": "if (members.length > MAX_COMPONENT) splitIntoGroups(members);"
       }
     ]
   },

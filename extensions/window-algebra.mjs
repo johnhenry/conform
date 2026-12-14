@@ -1,10 +1,10 @@
 // @johnhenry/constrain/window-algebra: floating windows that move and resize together, as Window Algebra geometry policies.
 // Optional and structural: nothing here imports @johnhenry/window-algebra, and the core never imports this file. The manager
-// you create with `createWindowManager({ policies })` is the one that runs it.
+// you create with `createWindowManager({ policies, extensionData })` is the one that runs it.
 import {createStage} from './window-algebra-stage.mjs';
 import {createPolicies} from './window-algebra-policy.mjs';
 import {connect,exportLinks,checkLinkDocument,describeRejection} from './window-algebra-connection.mjs';
-import {readLinks,LINK_VERSION,POLICY_NAME,INTEGRITY_NAME} from './window-algebra-links.mjs';
+import {readLinks,registration,LINK_VERSION,NAMESPACE,MAX_COMPONENT,POLICY_NAME,INTEGRITY_NAME} from './window-algebra-links.mjs';
 const KEYS=['stage','weight','contain'];
 /** Create the geometry policies, the stage control and the connection factory for linked floating windows. */
 export const floatingWindows=(options={})=>{
@@ -15,7 +15,7 @@ export const floatingWindows=(options={})=>{
  const given=options.stage;
  const stage=given&&typeof given.read==='function'&&typeof given.set==='function'?given:createStage(given);
  const policies=createPolicies(stage,{weight,contain});
- const floating={policies,stage,options:{weight,contain},links:state=>readLinks(state).links,connect:(wm,o)=>connect(floating,wm,o)};
+ const floating={policies,extensionData:Object.freeze({[NAMESPACE]:registration}),stage,options:{weight,contain},links:state=>readLinks(state).links,connect:(wm,o)=>connect(floating,wm,o)};
  return Object.freeze(floating);
 };
-export {createStage,readLinks,exportLinks,checkLinkDocument,describeRejection,LINK_VERSION,POLICY_NAME,INTEGRITY_NAME};
+export {createStage,readLinks,exportLinks,checkLinkDocument,describeRejection,LINK_VERSION,NAMESPACE,MAX_COMPONENT,POLICY_NAME,INTEGRITY_NAME};

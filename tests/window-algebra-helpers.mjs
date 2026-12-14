@@ -16,7 +16,7 @@ export const place=(wm,id)=>({...wm.getState().windows[id].placement});
 /** A manager with floating windows, the policies and a connection. `windows` maps an id to a placement (and extra record fields). */
 export const desk=({windows={earth:{x:20,y:40,width:300,height:200},mars:{x:400,y:70,width:300,height:200}},stage=STAGE,history=true,policies=[],floating:floatOptions={},config,link,manager={},connect={}}={})=>{
  const floating=floatingWindows({stage,...floatOptions});
- const wm=WA.createWindowManager({policies:[...policies,...floating.policies],history,state:config?WA.createState({config}):undefined,...manager});
+ const wm=WA.createWindowManager({policies:[...policies,...floating.policies],extensionData:floating.extensionData,history,state:config?WA.createState({config}):undefined,...manager});
  for(const [id,spec] of Object.entries(windows)){
   wm.create({id,mode:'floating',...(spec.placement?spec:{placement:spec})});
  }

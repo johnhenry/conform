@@ -33,6 +33,8 @@ export const sceneOf=(state,id,command,stage,{contain=true}={})=>{
  return {component:{...component,direction},region};
 };
 const usable=scene=>scene&&scene.component;
+// What is stored and what the solver answered agree to a ten-thousandth of a unit.
+const near=(a,b)=>FIELDS.every(k=>Math.abs(a[k]-b[k])<=1e-4);
 /** Build the two policies over one stage control. */
 export const createPolicies=(stage,{weight=1,contain=true}={})=>{
  // What one command has been asked already: scenes (per window) and joint solutions (per edited window). Keyed by the command
@@ -94,18 +96,29 @@ export const createPolicies=(stage,{weight=1,contain=true}={})=>{
    }
    return Object.keys(answer).length?answer:null;
   },
+  // The edited window: when no placement works at all, say what blocks. The joint verdict is `checkAll`.
   check(rect,ctx){
+   if(ctx.companion)return true;
    const s=scene(ctx);if(!usable(s))return true;
-   const mine=full(ctx.window.placement,rect);
-   const root=ctx.companion?.path?.[0];
-   if(root!==undefined){
-    // A companion: it must end up where the joint solution for the edited window's final place put it.
-    const known=of(ctx).roots.get(root);
-    if(!known||!known.out.ok)return true;
-    return sameRect(known.out.rects[ctx.id]??mine,mine)?true:{ok:false,reason:'link-broken',detail:{window:ctx.id,links:s.component.links.map(l=>l.id),blockedBy:[{kind:'companion-moved',window:ctx.id}],message:`${ctx.id} cannot stay where its links put it`}};
-   }
-   const out=joint(s,ctx,mine);
+   const out=joint(s,ctx,full(ctx.window.placement,rect));
    return out.ok?true:refusal(ctx,s,out);
+  },
+  // Once per command, over what will be stored: every member of the group must be exactly where the joint solution for the
+  // edited window's final place puts it. A host requirement that clamps a companion (or a size limit the solver did not
+  // know) breaks the link, so the whole command is refused rather than committed with a link silently broken.
+  checkAll(ctx){
+   const s=scene({...ctx,id:ctx.root});if(!usable(s))return true;
+   const rootRect=ctx.proposal[ctx.root];
+   if(!rootRect)return true;
+   const out=joint(s,{...ctx,id:ctx.root},full(ctx.state.windows[ctx.root].placement,rootRect));
+   if(!out.ok)return refusal({...ctx,id:ctx.root},s,out);
+   const broken=[];
+   for(const id of s.component.members){
+    const proposed=ctx.proposal[id]??ctx.state.windows[id].placement,expected=out.rects[id];
+    if(!near(full(ctx.state.windows[id].placement,proposed),expected))broken.push({kind:'host-policy',window:id,expected:{...expected},proposed:full(ctx.state.windows[id].placement,proposed)});
+   }
+   if(!broken.length)return true;
+   return {ok:false,reason:'link-broken',detail:{window:ctx.root,links:s.component.links.map(l=>l.id),blockedBy:broken,message:sentence(broken)}};
   },
  };
  return Object.freeze([Object.freeze(preference),Object.freeze(integrity)]);

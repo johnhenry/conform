@@ -1,11 +1,11 @@
 // The live connection between floating windows and a Window Algebra manager (constrain#4, #5, #6, #7).
 //
-// Links are state (one inert carrier rule each, see window-algebra-links.mjs), so every edit below is an ordinary manager
-// transaction: one undo step for the link and the placements it caused, atomic, replayable, and saved with the workspace.
+// Links are state (Window Algebra's extension-data slot, see window-algebra-links.mjs), so every edit below is an ordinary
+// manager transaction: one undo step for the link and the placements it caused, atomic, replayable, and saved with the workspace.
 // The connection itself holds only what is not state: listeners, the one-gesture bypass, the stage subscription and the
 // placements a reflow should return to. Disposing it releases those; the links stay with the workspace.
-import {LINK_VERSION,POLICY_NAME,RULE_PREFIX,carrier,checkLink,decode,readLinks,suspensions,activeLinks,componentOf,failure,categoryOf,validLinkId,overCap} from './window-algebra-links.mjs';
-import {solve,sameRect,sentence,contradiction,EPSILON} from './window-algebra-solve.mjs';
+import {LINK_VERSION,POLICY_NAME,INTEGRITY_NAME,NAMESPACE,plain,decodeValue,readCarriers,registration,checkLink,readLinks,suspensions,activeLinks,componentOf,failure,categoryOf,validLinkId,overCap} from './window-algebra-links.mjs';
+import {solve,sameRect,sentence,contradicts,EPSILON} from './window-algebra-solve.mjs';
 const FIELDS=['x','y','width','height'];
 const GEOMETRY=new Set(['window/move','window/resize']);
 const ENDS=new Set(['commit','cancel','restore']);
@@ -31,21 +31,29 @@ const fromManager=(result,fallback)=>{
  const detail=result.detail??failed?.detail;
  return {ok:false,outcome:'rejected',reason,category:result.category??failed?.category??categoryOf(reason),message:`The manager refused: ${reason}`,detail:{...(detail===undefined?{}:isObject(detail)?detail:{value:detail}),source:'window-algebra'}};
 };
-/** The links that are contradictions of each other, or `null`: checked with stand-in windows, so it needs no placement. */
-const contradicts=list=>{
- const seen=new Set();
- for(const link of list){
-  if(!link.enabled||seen.has(link.id))continue;
-  const comp=componentOf(list.filter(l=>l.enabled),link.members[0]);
-  comp.links.forEach(l=>seen.add(l.id));
-  const out=contradiction({...comp});
-  if(out)return failure('infeasible',out.failure.message,{blockedBy:out.blockedBy,links:comp.links.map(l=>l.id)});
+/** The links a saved workspace holds: from the slot, or from the carrier rules of a 0.2.0 state. A rejection names what is wrong with them. */
+const linksOfData=data=>{
+ const value=data.extensions?.[NAMESPACE];
+ if(value!==undefined){
+  const version=data.extensionVersions?.[NAMESPACE]??0;
+  if(!Number.isInteger(version)||version<0)return failure('malformed','The link data has no readable version');
+  if(version>LINK_VERSION)return failure('future-version',`Link data version ${version} was saved by a newer release (this one reads ${LINK_VERSION})`,{version});
+  const migrated=registration.migrate(version,value),read=decodeValue(migrated);
+  if(!read)return failure('malformed','The link data is { links: [...] }');
+  if(read.problems.length)return failure('malformed',read.problems[0].message,{link:read.problems[0].id,index:read.problems[0].index});
+  return {ok:true,links:read.links,legacy:false};
  }
- return null;
+ const rules=data.config?.rules;
+ if(rules!==undefined&&!Array.isArray(rules))return failure('malformed','config.rules is a list');
+ const read=readCarriers(rules);
+ if(read.problems.length){const item=read.problems[0];return failure(item.reason,item.message,{link:item.id,rule:item.rule,...(item.version===undefined?{}:{version:item.version}),...(item.option===undefined?{}:{option:item.option})});}
+ return {ok:true,links:read.links,legacy:read.links.length>0,ids:read.ids};
 };
 /** Build the pure helpers and the connection. `floating` carries `stage`, `policies` and its `options`. */
 export const connect=(floating,wm,options={})=>{
  if(!wm||typeof wm.transaction!=='function'||typeof wm.getState!=='function')throw new TypeError('connect needs a Window Algebra manager (createWindowManager)');
+ if(typeof wm.setExtensionData!=='function')throw new TypeError('connect needs Window Algebra 0.3 or newer (the extension-data slot the links are kept in)');
+ if(!(wm.extensionNamespaces??[]).some(entry=>entry.namespace===NAMESPACE))throw new TypeError(`createWindowManager needs the links registered: createWindowManager({ policies: floating.policies, extensionData: floating.extensionData })`);
  const {stage}=floating,contain=floating.options.contain!==false;
  const schedule=options.schedule??(typeof globalThis.requestAnimationFrame==='function'?task=>globalThis.requestAnimationFrame(task):task=>queueMicrotask(task));
  let closed=false;
@@ -93,6 +101,23 @@ export const connect=(floating,wm,options={})=>{
   const out=wm.transaction(body,{name});
   if(!out.ok)return fromManager(out,'rejected');
   return {ok:true,outcome:out.outcome,edits:out.edits??[],steps:out.steps,wa:out,...(result?result(out):{})};
+ };
+
+ /** Write the whole link list into a staged manager (the slot), and drop the carrier rules a 0.2.0 state kept the links in. */
+ const persist=(m,st,list,{quiet=false}={})=>{
+  const meta=quiet?{history:false}:undefined;
+  const old=readLinks(st);
+  if(old.legacy)for(const id of old.carriers)m.dispatch({type:'rule/remove',id,...(quiet?{history:false}:{})});
+  if(list.length)m.setExtensionData(NAMESPACE,{links:list.map(plain)},meta);
+  else if(st.extensions?.[NAMESPACE]!==undefined)m.removeExtensionData(NAMESPACE,meta);
+ };
+
+ /** A state saved by Window Algebra 0.2.0 keeps its links as carrier rules: move them into the slot, quietly (no undo step of its own). */
+ const convertLegacy=()=>{
+  if(closed)return;
+  const st=state(),read=readLinks(st);
+  if(!read.legacy||!read.links.length)return;
+  wm.transaction(m=>persist(m,st,read.links,{quiet:true}),{name:'Convert links'});
  };
 
  // ---- members
@@ -159,7 +184,7 @@ export const connect=(floating,wm,options={})=>{
   const st=state();
   const built=build(st);
   if(!built.ok)return built;
-  const {list,op,around}=built;
+  const {list,around}=built;
   let moves=[];
   if(around!==undefined){const big=overCap(list,around);if(big)return big;}
   if(placing&&list.some(l=>l.id===id&&l.enabled)){
@@ -170,7 +195,7 @@ export const connect=(floating,wm,options={})=>{
    // Not placing: the links must still be able to hold together, whatever the windows are.
    const bad=contradicts(list);if(bad)return bad;
   }
-  const out=run(name,m=>{place(m,moves);op(m);},{result:()=>({link:handleFor(id),moved:Object.freeze(moves.map(x=>Object.freeze(x)))})});
+  const out=run(name,m=>{place(m,moves);persist(m,st,list);},{result:()=>({link:handleFor(id),moved:Object.freeze(moves.map(x=>Object.freeze(x)))})});
   return out;
  };
  const connection={
@@ -191,7 +216,7 @@ export const connect=(floating,wm,options={})=>{
    const missing=ensureWindows(st,checked.link.members);
    if(missing)return missing;
    const link=checked.link;
-   return edit('Link windows',id,s=>({ok:true,list:[...readLinks(s).links,link],around:link.members[0],op:m=>m.addRule(carrier(link))}),{placing});
+   return edit('Link windows',id,s=>({ok:true,list:[...readLinks(s).links,link],around:link.members[0],}),{placing});
   },
   /** Change a link's members or options. The id never changes. */
   update(id,patch,{place:placing=true}={}){
@@ -205,24 +230,24 @@ export const connect=(floating,wm,options={})=>{
    const st=state(),missing=ensureWindows(st,checked.link.members);
    if(missing)return missing;
    const link=checked.link;
-   return edit('Change link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?link:l),around:link.members[0],op:m=>m.replaceRule(RULE_PREFIX+id,carrier(link))}),{placing});
+   return edit('Change link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?link:l),around:link.members[0]}),{placing});
   },
   remove(id){
    const bad=guard();if(bad)return bad;
    if(!find(id))return failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});
-   return edit('Unlink windows',id,()=>({ok:true,list:[],op:m=>m.removeRule(RULE_PREFIX+id)}),{placing:false});
+   return edit('Unlink windows',id,s=>({ok:true,list:readLinks(s).links.filter(l=>l.id!==id)}),{placing:false});
   },
   /** Turn a link on. By default the windows are placed to satisfy it first (one step); `{ place: false }` only flips the flag, and the next edit of a member repairs the group. */
   enable(id,{place:placing=true}={}){
    const bad=guard();if(bad)return bad;
    const existing=find(id);
    if(!existing)return failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});
-   return edit('Enable link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?{...l,enabled:true}:l),around:existing.members[0],op:m=>m.enableRule(RULE_PREFIX+id)}),{placing});
+   return edit('Enable link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?{...l,enabled:true}:l),around:existing.members[0]}),{placing});
   },
   disable(id){
    const bad=guard();if(bad)return bad;
    if(!find(id))return failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});
-   return edit('Disable link',id,()=>({ok:true,list:[],op:m=>m.disableRule(RULE_PREFIX+id)}),{placing:false});
+   return edit('Disable link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?{...l,enabled:false}:l)}),{placing:false});
   },
   toggle(id,o){const l=find(id);return l?(l.enabled?connection.disable(id):connection.enable(id,o)):failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});},
   /** Place the members of a link (or of every enabled link) where the links want them: one step, nothing moves unless it must. */
@@ -240,7 +265,7 @@ export const connect=(floating,wm,options={})=>{
    const bad=guard();if(bad)return bad;
    const st=state(),gone=readLinks(st).links.filter(l=>l.members.some(id=>!Object.hasOwn(st.windows,id)));
    if(!gone.length)return {ok:true,outcome:'unchanged',removed:[]};
-   return run('Remove stale links',m=>{for(const l of gone)m.removeRule(RULE_PREFIX+l.id);},{result:()=>({removed:gone.map(l=>l.id)})});
+   return run('Remove stale links',m=>persist(m,st,readLinks(st).links.filter(l=>!gone.includes(l))),{result:()=>({removed:gone.map(l=>l.id)})});
   },
  };
 
@@ -337,7 +362,7 @@ export const connect=(floating,wm,options={})=>{
  };
  const unsubscribe=wm.subscribe((st,events,command)=>{
   remember(st);
-  if(command===null){if(!(events??[]).every(e=>e?.type==='state/load-rejected')){open.clear();queue();}}
+  if(command===null){if(!(events??[]).every(e=>e?.type==='state/load-rejected')){open.clear();convertLegacy();queue();}}
   else{
    for(const {id,gesture} of touched(command))for(const [gid,target] of open)if(target===id&&gid!==gesture)open.delete(gid);
   }
@@ -346,11 +371,14 @@ export const connect=(floating,wm,options={})=>{
   for(const event of events??[]){
    if(event?.type==='window/constrained'&&!repairing&&!reflowing&&typeof event.id==='string'){repair(event.id);continue;}
    if(event?.type!=='command/rejected'||event.reason!=='policy-violation'||typeof event.detail?.reason!=='string'||!event.detail.reason.startsWith('link-'))continue;
-   const info=describeRejection(event,command);
+   const hosts=(wm.policies??[]).filter(p=>p.kind==='requirement'&&p.name!==INTEGRITY_NAME).map(p=>p.name);
+   const raw=describeRejection(event,command);
+   const info=Object.freeze({...raw,blockedBy:raw.blockedBy.map(item=>item?.kind==='host-policy'?{...item,policies:hosts}:item)});
    for(const l of [...rejectionListeners])l(info);
   }
  });
  releases.add(unsubscribe);
+ convertLegacy();
  const unwatch=typeof wm.subscribeGestures==='function'?wm.subscribeGestures(({intent,command})=>{
   const gid=intent.id??command?.gesture;
   if(intent.phase==='start'||intent.phase==='update'){if(gid!==undefined&&typeof command?.id==='string')open.set(gid,command.id);}
@@ -444,12 +472,7 @@ export const connect=(floating,wm,options={})=>{
    let moves=[];
    if(placing){const p=planned(st,list,read.links.filter(l=>l.enabled).map(l=>l.id));if(!p.ok)return p.failure;moves=p.moves;}
    else{const bad=contradicts(list);if(bad)return bad;}
-   const rule=l=>RULE_PREFIX+l.id;
-   return run('Import links',m=>{
-    place(m,moves);
-    for(const l of existing)if(mode==='replace'||incoming.has(l.id))m.removeRule(rule(l));
-    for(const l of read.links)m.addRule(carrier(l));
-   },{result:()=>({links:read.links.map(l=>l.id),moved:Object.freeze(moves)})});
+   return run('Import links',m=>{place(m,moves);persist(m,st,list);},{result:()=>({links:read.links.map(l=>l.id),moved:Object.freeze(moves)})});
   },
   /** Restore a saved workspace (`wm.snapshot()` data or its JSON string). Link data is checked first; a refusal changes nothing, in the manager or in the links. */
   restore(saved){
@@ -457,21 +480,17 @@ export const connect=(floating,wm,options={})=>{
    let data=saved;
    if(typeof saved==='string'){try{data=JSON.parse(saved);}catch{return failure('malformed','The saved workspace is not JSON');}}
    if(!isObject(data))return failure('malformed','A saved workspace is an object');
-   const rules=data.config?.rules;
-   if(rules!==undefined&&!Array.isArray(rules))return failure('malformed','config.rules is a list');
-   const incoming=[];
-   for(const rule of rules??[]){
-    const item=decode(rule);
-    if(item&&!item.ok)return failure(item.reason,item.message,{link:item.id,rule:item.rule,...(item.version===undefined?{}:{version:item.version}),...(item.option===undefined?{}:{option:item.option})});
-    if(item)incoming.push(item.link);
-   }
+   const read=linksOfData(data);
+   if(!read.ok)return read;
    // Links that cannot all hold, or a group past the cap, are refused before anything changes.
-   const tooBig=overCap(incoming);if(tooBig)return tooBig;
-   const clash=contradicts(incoming);if(clash)return clash;
+   const tooBig=overCap(read.links);if(tooBig)return tooBig;
+   const clash=contradicts(read.links);if(clash)return clash;
+   // A state saved by Window Algebra 0.2.0 carries its links as rules: they are written into the slot as the state arrives, in the same step.
+   if(read.legacy)data={...data,config:{...data.config,rules:data.config.rules.filter(rule=>!read.ids.includes(rule.id))},extensions:{...(data.extensions??{}),[NAMESPACE]:{links:read.links.map(plain)}},extensionVersions:{...(data.extensionVersions??{}),[NAMESPACE]:LINK_VERSION}};
    const out=wm.restoreState(data);
    if(!out.ok)return {...fromManager(out,'restore-failed'),reason:out.reason??'restore-failed'};
-   const st=state(),read=readLinks(st).links;
-   return {ok:true,outcome:out.outcome,links:read.map(l=>l.id),suspended:read.filter(l=>l.enabled&&suspensions(st,l).length).map(l=>({id:l.id,reasons:suspensions(st,l)})),wa:out};
+   const st=state(),now=readLinks(st).links;
+   return {ok:true,outcome:out.outcome,links:now.map(l=>l.id),suspended:now.filter(l=>l.enabled&&suspensions(st,l).length).map(l=>({id:l.id,reasons:suspensions(st,l)})),wa:out};
   },
   dispose(){
    if(closed)return;

@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WA,place,desk,assertLinked} from './window-algebra-helpers.mjs';
-import {checkLinkDocument,readLinks,exportLinks,LINK_VERSION} from '../extensions/window-algebra.mjs';
+import {checkLinkDocument,readLinks,exportLinks,LINK_VERSION,NAMESPACE} from '../extensions/window-algebra.mjs';
+import {carrier} from '../extensions/window-algebra-links.mjs';
 
 const at=wm=>['earth','mars'].map(id=>place(wm,id));
 const ignore=['window/focus','window/blur','window/raise','window/lower'];
@@ -89,20 +90,34 @@ test('a link whose member is missing after a restore is suspended, never dropped
  assert.ok(out);
 });
 
+const slotOf=snapshot=>snapshot.extensions[NAMESPACE];
+/** What Window Algebra 0.2.0 saved: state version 3, each link a carrier rule, no slot. */
+const legacy=(snapshot,tamper=app=>app)=>{
+ const old=structuredClone(snapshot);
+ const rules=slotOf(old).links.map(link=>{const rule=carrier(link);return {...rule,match:{app:tamper(rule.match.app)}};});
+ delete old.extensions;delete old.extensionVersions;old.version=3;
+ old.config.rules=[...(old.config.rules??[]),...rules];
+ return old;
+};
+
 test('stale, future and malformed link data refuse the restore and preserve both the manager and the links',()=>{
  const a=desk({link:true});
  const good=a.wm.snapshot();
- const withApp=app=>{const s=structuredClone(good);s.config.rules[0].match.app=app;return s;};
- const payload=a.wm.getState().config.rules[0].match.app;
- const prefix=payload.slice(0,payload.indexOf('{'));
- const data=JSON.parse(payload.slice(prefix.length));
+ const withSlot=(value,version=LINK_VERSION)=>{const s=structuredClone(good);s.extensions[NAMESPACE]=value;s.extensionVersions[NAMESPACE]=version;return s;};
+ const link=slotOf(good).links[0];
  const cases={
-  'unsupported-version':withApp(prefix+JSON.stringify({...data,v:0})),
-  'future-version':withApp(prefix+JSON.stringify({...data,v:2})),
-  malformed:[withApp(prefix+'{nope'),withApp(prefix+JSON.stringify({...data,members:['earth']})),withApp(prefix+JSON.stringify({...data,gap:'24px'})),withApp(prefix+JSON.stringify({...data,extra:1})),withApp(prefix+JSON.stringify({v:1})),withApp('@johnhenry/constrain/window-algebra:42'),withApp('nothing')],
+  'future-version':[withSlot(slotOf(good),LINK_VERSION+1)],
+  malformed:[withSlot({links:'x'}),withSlot({links:[{...link,members:['earth']}]}),withSlot({links:[{...link,gap:'24px'}]}),withSlot({links:[{...link,extra:1}]}),withSlot({links:[{...link,enabled:undefined}]}),withSlot({links:[link,link]}),withSlot({links:[],more:1}),withSlot([]),withSlot(42),withSlot(slotOf(good),'two')],
  };
+ // a 0.2.0 state: carriers, with the payload versions they had
+ const carrierPayload=slotOf(good).links[0];
+ const stale=app=>app.replace('"v":1','"v":0'),future=app=>app.replace('"v":1','"v":2');
+ cases['unsupported-version']=[legacy(good,stale)];
+ cases['future-version'].push(legacy(good,future));
+ cases.malformed.push(legacy(good,app=>app.slice(0,app.indexOf('{'))+'{nope'),legacy(good,()=>'nothing'),legacy(good,app=>app.replace('"gap":24','"gap":"24px"')),legacy(good,app=>app.replace('"v":1','"v":1,"extra":1')));
+ assert.ok(carrierPayload);
  const target=desk({link:{id:'keep',members:['earth','mars'],gap:10}});
- for(const [reason,list] of Object.entries(cases))for(const bad of [].concat(list)){
+ for(const [reason,list] of Object.entries(cases))for(const bad of list){
   const state=target.wm.getState(),links=JSON.stringify(target.connection.export()),log=target.wm.log.length;
   const out=target.connection.restore(bad);
   assert.equal(out.ok,false);assert.equal(out.outcome,'rejected');assert.equal(out.reason,reason,JSON.stringify(out));assert.equal(out.category,'invalid');
@@ -112,6 +127,42 @@ test('stale, future and malformed link data refuse the restore and preserve both
   const state=target.wm.getState(),out=target.connection.restore(junk);
   assert.equal(out.ok,false);assert.equal(target.wm.getState(),state);assert.ok(['malformed','invalid-json','invalid-state','future-version'].includes(out.reason),out.reason);
  }
+ // the manager itself refuses the same data through the registration, and keeps its state
+ for(const bad of [withSlot({links:'x'}),withSlot(slotOf(good),LINK_VERSION+1),withSlot({links:[{...link,gap:-1}]})]){
+  const state=target.wm.getState(),out=target.wm.restoreState(bad);
+  assert.equal(out.ok,false);assert.ok(['invalid-extension-data','future-extension-version'].includes(out.reason),out.reason);assert.equal(out.category,'invalid');
+  assert.equal(target.wm.getState(),state);
+ }
+});
+
+test('a state saved by Window Algebra 0.2.0 (links as carrier rules) is read, and converted into the slot in one step',()=>{
+ const a=desk({link:true});
+ assert.ok(a.connection.add({id:'off',members:['earth','mars'],gap:5,enabled:false}).ok);
+ const old=legacy(a.wm.snapshot());
+ assert.equal(readLinks(old).links.length,2,'read without any manager');
+ assert.equal(readLinks(old).legacy,true);
+ // through the connection: converted as it arrives
+ const b=desk({windows:{}});
+ const out=b.connection.restore(old);
+ assert.equal(out.ok,true,JSON.stringify(out));assert.deepEqual(out.links,['pair','off']);
+ assert.equal(b.wm.getState().config.rules.length,0,'no carrier is left');
+ assert.equal(readLinks(b.wm.getState()).legacy,false);assert.equal(b.wm.getState().extensionVersions[NAMESPACE],LINK_VERSION);
+ b.wm.undo();assert.equal(b.connection.links.length,0,'one step took the restore and its links');
+ // straight into the manager: the connection converts it, with no undo step of its own
+ const c=desk({windows:{}});
+ const steps=c.wm.undoLabel;
+ assert.equal(c.wm.restoreState(old).ok,true);
+ assert.equal(c.wm.getState().config.rules.length,0);
+ assert.deepEqual(c.connection.links.map(l=>l.id),['pair','off']);
+ assert.deepEqual(WA.replay(c.wm.origin,c.wm.log,c.wm.extensions,{extensionData:c.floating.extensionData}),c.wm.getState());
+ assert.ok(steps!==undefined);
+ // connecting to a manager that already holds a 0.2.0 state converts it too
+ const d=WA.createWindowManager({state:WA.migrate(old).state,policies:c.floating.policies,extensionData:c.floating.extensionData});
+ const conn=c.floating.connect(d);
+ assert.equal(d.getState().config.rules.length,0);assert.equal(conn.links.length,2);
+ // editing a legacy state converts it as part of the edit
+ const e=WA.createWindowManager({state:WA.migrate(old).state,policies:c.floating.policies,extensionData:c.floating.extensionData,history:true});
+ assert.equal(readLinks(e.getState()).legacy,true);
 });
 
 test('links documents are versioned plain data: stale and future versions and malformed documents are refused',()=>{
@@ -127,12 +178,17 @@ test('links documents are versioned plain data: stale and future versions and ma
  assert.equal(connection.import(doc,{mode:'sideways'}).reason,'invalid-input');
 });
 
-test('a link read from state is frozen data; unreadable carriers are reported, not thrown',()=>{
+test('a link read from state is frozen data; unreadable entries are reported, not thrown',()=>{
  const {wm}=desk({link:true});
  const read=readLinks(wm.getState());
  assert.equal(Object.isFrozen(read.links[0]),true);assert.equal(read.problems.length,0);
- const broken=WA.update(wm.getState(),{type:'rule/add',rule:{id:'constrain/link:x',match:{app:'@johnhenry/constrain/window-algebra:{'}}}).state;
- assert.equal(readLinks(broken).problems[0].reason,'malformed');assert.equal(readLinks(broken).links.length,1);
+ const good=wm.getState().extensions[NAMESPACE].links[0];
+ const broken=WA.update(wm.getState(),{type:'extension/set',namespace:NAMESPACE,value:{links:[good,'junk',{...good,id:'z',members:['earth']}]}}).state;
+ assert.equal(readLinks(broken).problems.length,2);assert.equal(readLinks(broken).problems[0].reason,'malformed');assert.equal(readLinks(broken).links.length,1);
+ const odd=WA.update(wm.getState(),{type:'extension/set',namespace:NAMESPACE,value:{nope:1}}).state;
+ assert.equal(readLinks(odd).problems.length,1);
+ const carriers=WA.update(wm.getState(),{type:'rule/add',rule:{id:'constrain/link:x',match:{app:'@johnhenry/constrain/window-algebra:{'}}}).state;
+ assert.equal(readLinks(carriers).links.length,1,'the slot wins over a stray carrier');
  assert.deepEqual(readLinks({}).links,[]);
  assert.equal(exportLinks(wm.getState()).links.length,1);
 });
@@ -148,6 +204,6 @@ test('clone and reset keep the links the workspace has; undo after a restore and
  assert.equal(connection.restore(saved).ok,true);
  assert.equal(place(wm,'earth').x,200);
  wm.undo();assert.equal(place(wm,'earth').x,50);assertLinked(wm);
- assert.deepEqual(WA.replay(wm.origin,wm.log,wm.extensions),wm.getState());
+ assert.deepEqual(WA.replay(wm.origin,wm.log,wm.extensions,{extensionData:floating.extensionData}),wm.getState());
  wm.reset();assert.equal(connection.links.length,0,'the baseline is the state the manager was created with');
 });

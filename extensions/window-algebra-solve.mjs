@@ -8,7 +8,7 @@
 import {createLayout,equal,atLeast,atMost} from '../model/index.mjs';
 import {solveModel} from '../model/layout.mjs';
 import {rightOf,below,equalWidth,equalHeight,alignTop,alignBottom,alignCenterY,alignLeft,alignRight,alignCenterX,aspectRatio} from '../model/recipes.mjs';
-import {MIN_SIZE,failure} from './window-algebra-links.mjs';
+import {MIN_SIZE,failure,componentOf,setJudge} from './window-algebra-links.mjs';
 export const EPSILON=1e-6;
 const FIELDS=['x','y','width','height'];
 const round=v=>Math.round(v*1e6)/1e6;
@@ -63,6 +63,7 @@ const SENTENCE={
  'link-align':b=>`the ${b.link} link aligns ${b.align==='start'?'their start edges':b.align==='end'?'their end edges':'their centers'}`,
  'native-limit':b=>`${b.window} has a ${b.limit} limit${b.value===undefined?'':` of ${b.value}`}`,
  'pinned':b=>`${b.window} was asked to keep ${b.fields.join(' and ')}`,
+ 'host-policy':b=>`another policy kept ${b.window} from where the links put it`,
  'stage':()=>'the stage is that size',
  'unknown':()=>'another rule',
 };
@@ -266,3 +267,16 @@ export const contradiction=component=>{
  const out=solve({...component,direction:'ltr'},{windows},null,{});
  return !out.ok&&out.failure.reason==='infeasible'?out:null;
 };
+/** `null`, or an `infeasible` refusal naming what blocks, when the enabled links in `list` contradict each other whatever the windows are. */
+export const contradicts=list=>{
+ const enabled=list.filter(l=>l.enabled),seen=new Set();
+ for(const link of enabled){
+  if(seen.has(link.id))continue;
+  const comp=componentOf(enabled,link.members[0]);
+  comp.links.forEach(l=>seen.add(l.id));
+  const out=contradiction(comp);
+  if(out)return failure('infeasible',out.failure.message,{blockedBy:out.blockedBy,links:comp.links.map(l=>l.id)});
+ }
+ return null;
+};
+setJudge(contradicts);
