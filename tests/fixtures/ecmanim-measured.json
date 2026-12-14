@@ -1,0 +1,1752 @@
+{
+ "source": {
+  "commit": "ac4bfc2655aa8985a7c0c42b0cbfd62b15ba0eac",
+  "ref": "main",
+  "note": "Numbers rounded to 9 decimals."
+ },
+ "frame": {
+  "x": -7.111111,
+  "y": -4,
+  "width": 14.222222,
+  "height": 8
+ },
+ "anchorsWorld": [
+  {
+   "x": 3,
+   "y": 0.62
+  },
+  {
+   "x": 3,
+   "y": 0.5
+  },
+  {
+   "x": 3,
+   "y": 0.41
+  }
+ ],
+ "ids": [
+  "Text#0",
+  "Text#9",
+  "Text#16"
+ ],
+ "labels": {
+  "before": [
+   {
+    "id": "Text#0",
+    "bounds": {
+     "version": 1,
+     "id": "Text#0",
+     "name": "Revenue",
+     "kind": "Text",
+     "stamp": {
+      "id": "Text#0",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "geometry": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.41728,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.41728,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "stroke": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.41728,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "effects": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.41728,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "collision": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.41728,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "projected": {
+      "ok": true,
+      "space": {
+       "name": "frame",
+       "units": "px",
+       "origin": "top-left",
+       "yAxis": "down"
+      },
+      "envelope": {
+       "x": 1385.25,
+       "y": 428.9328,
+       "width": 295.596,
+       "height": 54.7344
+      },
+      "inkEnvelope": {
+       "x": 1385.25,
+       "y": 428.9328,
+       "width": 295.596,
+       "height": 54.7344
+      },
+      "onScreen": {
+       "ok": true,
+       "rect": {
+        "x": 1385.25,
+        "y": 428.9328,
+        "width": 295.596,
+        "height": 54.7344
+       }
+      },
+      "visibleFraction": 1,
+      "unprojectable": 0,
+      "complete": true
+     },
+     "visible": true,
+     "visibilityReasons": [],
+     "members": {
+      "counted": 7,
+      "hidden": 0
+     },
+     "approximations": []
+    },
+    "text": {
+     "version": 1,
+     "id": "Text#0",
+     "stamp": {
+      "id": "Text#0",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "source": "vector-glyphs",
+     "provisional": false,
+     "provisionalReasons": [],
+     "quality": {
+      "layout": "measured",
+      "baselines": "measured",
+      "verticalMetrics": "measured",
+      "capHeight": "measured",
+      "ink": "measured"
+     },
+     "lineCount": 1,
+     "lines": [
+      {
+       "index": 0,
+       "text": "Revenue",
+       "baseline": 0.42288,
+       "layout": {
+        "ok": true,
+        "rect": {
+         "x": 3.09568,
+         "y": 0.2588,
+         "width": 2.27248,
+         "height": 0.76272
+        }
+       },
+       "ink": {
+        "ok": true,
+        "rect": {
+         "x": 3.15,
+         "y": 0.41728,
+         "width": 2.1896,
+         "height": 0.40544
+        }
+       },
+       "advance": 2.27248
+      }
+     ],
+     "layout": {
+      "ok": true,
+      "rect": {
+       "x": 3.09568,
+       "y": 0.2588,
+       "width": 2.27248,
+       "height": 0.76272
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.41728,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "ascent": 0.59864,
+     "descent": 0.16408,
+     "capHeight": 0.39984,
+     "xHeight": 0.30016,
+     "emHeight": 0.56,
+     "lineAdvance": 0.48,
+     "fontSize": 0.4,
+     "lineSpacing": 1.2,
+     "font": {
+      "state": "ready",
+      "family": "Noto Sans",
+      "fontId": 1,
+      "shapingRequested": "opentype",
+      "shapingActive": "opentype",
+      "unitsPerEm": 1000
+     },
+     "key": "55542b4e"
+    }
+   },
+   {
+    "id": "Text#9",
+    "bounds": {
+     "version": 1,
+     "id": "Text#9",
+     "name": "Costs",
+     "kind": "Text",
+     "stamp": {
+      "id": "Text#9",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "geometry": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "stroke": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "effects": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "collision": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "projected": {
+      "ok": true,
+      "space": {
+       "name": "frame",
+       "units": "px",
+       "origin": "top-left",
+       "yAxis": "down"
+      },
+      "envelope": {
+       "x": 1385.25,
+       "y": 444.7548,
+       "width": 185.22,
+       "height": 55.4904
+      },
+      "inkEnvelope": {
+       "x": 1385.25,
+       "y": 444.7548,
+       "width": 185.22,
+       "height": 55.4904
+      },
+      "onScreen": {
+       "ok": true,
+       "rect": {
+        "x": 1385.25,
+        "y": 444.7548,
+        "width": 185.22,
+        "height": 55.4904
+       }
+      },
+      "visibleFraction": 1,
+      "unprojectable": 72,
+      "complete": false
+     },
+     "visible": true,
+     "visibilityReasons": [],
+     "members": {
+      "counted": 5,
+      "hidden": 0
+     },
+     "approximations": []
+    },
+    "text": {
+     "version": 1,
+     "id": "Text#9",
+     "stamp": {
+      "id": "Text#9",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "source": "vector-glyphs",
+     "provisional": false,
+     "provisionalReasons": [],
+     "quality": {
+      "layout": "measured",
+      "baselines": "measured",
+      "verticalMetrics": "measured",
+      "capHeight": "measured",
+      "ink": "measured"
+     },
+     "lineCount": 1,
+     "lines": [
+      {
+       "index": 0,
+       "text": "Costs",
+       "baseline": 0.30008,
+       "layout": {
+        "ok": true,
+        "rect": {
+         "x": 3.11584,
+         "y": 0.136,
+         "width": 1.43136,
+         "height": 0.76272
+        }
+       },
+       "ink": {
+        "ok": true,
+        "rect": {
+         "x": 3.15,
+         "y": 0.29448,
+         "width": 1.372,
+         "height": 0.41104
+        }
+       },
+       "advance": 1.43136
+      }
+     ],
+     "layout": {
+      "ok": true,
+      "rect": {
+       "x": 3.11584,
+       "y": 0.136,
+       "width": 1.43136,
+       "height": 0.76272
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "ascent": 0.59864,
+     "descent": 0.16408,
+     "capHeight": 0.39984,
+     "xHeight": 0.30016,
+     "emHeight": 0.56,
+     "lineAdvance": 0.48,
+     "fontSize": 0.4,
+     "lineSpacing": 1.2,
+     "font": {
+      "state": "ready",
+      "family": "Noto Sans",
+      "fontId": 1,
+      "shapingRequested": "opentype",
+      "shapingActive": "opentype",
+      "unitsPerEm": 1000
+     },
+     "key": "34ae4de8"
+    }
+   },
+   {
+    "id": "Text#16",
+    "bounds": {
+     "version": 1,
+     "id": "Text#16",
+     "name": "Margin",
+     "kind": "Text",
+     "stamp": {
+      "id": "Text#16",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "geometry": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.13644,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.13644,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "stroke": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.13644,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "effects": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.13644,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "collision": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.13644,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "projected": {
+      "ok": true,
+      "space": {
+       "name": "frame",
+       "units": "px",
+       "origin": "top-left",
+       "yAxis": "down"
+      },
+      "envelope": {
+       "x": 1385.25,
+       "y": 447.7194,
+       "width": 241.4664,
+       "height": 73.8612
+      },
+      "inkEnvelope": {
+       "x": 1385.25,
+       "y": 447.7194,
+       "width": 241.4664,
+       "height": 73.8612
+      },
+      "onScreen": {
+       "ok": true,
+       "rect": {
+        "x": 1385.25,
+        "y": 447.7194,
+        "width": 241.4664,
+        "height": 73.8612
+       }
+      },
+      "visibleFraction": 1,
+      "unprojectable": 18,
+      "complete": false
+     },
+     "visible": true,
+     "visibilityReasons": [],
+     "members": {
+      "counted": 6,
+      "hidden": 0
+     },
+     "approximations": []
+    },
+    "text": {
+     "version": 1,
+     "id": "Text#16",
+     "stamp": {
+      "id": "Text#16",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "source": "vector-glyphs",
+     "provisional": false,
+     "provisionalReasons": [],
+     "quality": {
+      "layout": "measured",
+      "baselines": "measured",
+      "verticalMetrics": "measured",
+      "capHeight": "measured",
+      "ink": "measured"
+     },
+     "lineCount": 1,
+     "lines": [
+      {
+       "index": 0,
+       "text": "Margin",
+       "baseline": 0.27084,
+       "layout": {
+        "ok": true,
+        "rect": {
+         "x": 3.09568,
+         "y": 0.10676,
+         "width": 1.88832,
+         "height": 0.76272
+        }
+       },
+       "ink": {
+        "ok": true,
+        "rect": {
+         "x": 3.15,
+         "y": 0.13644,
+         "width": 1.78864,
+         "height": 0.54712
+        }
+       },
+       "advance": 1.88832
+      }
+     ],
+     "layout": {
+      "ok": true,
+      "rect": {
+       "x": 3.09568,
+       "y": 0.10676,
+       "width": 1.88832,
+       "height": 0.76272
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.13644,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "ascent": 0.59864,
+     "descent": 0.16408,
+     "capHeight": 0.39984,
+     "xHeight": 0.30016,
+     "emHeight": 0.56,
+     "lineAdvance": 0.48,
+     "fontSize": 0.4,
+     "lineSpacing": 1.2,
+     "font": {
+      "state": "ready",
+      "family": "Noto Sans",
+      "fontId": 1,
+      "shapingRequested": "opentype",
+      "shapingActive": "opentype",
+      "unitsPerEm": 1000
+     },
+     "key": "68825c19"
+    }
+   }
+  ],
+  "after": [
+   {
+    "id": "Text#0",
+    "bounds": {
+     "version": 1,
+     "id": "Text#0",
+     "name": "Revenue",
+     "kind": "Text",
+     "stamp": {
+      "id": "Text#0",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "geometry": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.82552,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.82552,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "stroke": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.82552,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "effects": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.82552,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "collision": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.82552,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "projected": {
+      "ok": true,
+      "space": {
+       "name": "frame",
+       "units": "px",
+       "origin": "top-left",
+       "yAxis": "down"
+      },
+      "envelope": {
+       "x": 1385.25,
+       "y": 373.8204,
+       "width": 295.596,
+       "height": 54.7344
+      },
+      "inkEnvelope": {
+       "x": 1385.25,
+       "y": 373.8204,
+       "width": 295.596,
+       "height": 54.7344
+      },
+      "onScreen": {
+       "ok": true,
+       "rect": {
+        "x": 1385.25,
+        "y": 373.8204,
+        "width": 295.596,
+        "height": 54.7344
+       }
+      },
+      "visibleFraction": 1,
+      "unprojectable": 0,
+      "complete": true
+     },
+     "visible": true,
+     "visibilityReasons": [],
+     "members": {
+      "counted": 7,
+      "hidden": 0
+     },
+     "approximations": []
+    },
+    "text": {
+     "version": 1,
+     "id": "Text#0",
+     "stamp": {
+      "id": "Text#0",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "source": "vector-glyphs",
+     "provisional": false,
+     "provisionalReasons": [],
+     "quality": {
+      "layout": "measured",
+      "baselines": "measured",
+      "verticalMetrics": "measured",
+      "capHeight": "measured",
+      "ink": "measured"
+     },
+     "lineCount": 1,
+     "lines": [
+      {
+       "index": 0,
+       "text": "Revenue",
+       "baseline": 0.83112,
+       "layout": {
+        "ok": true,
+        "rect": {
+         "x": 3.09568,
+         "y": 0.66704,
+         "width": 2.27248,
+         "height": 0.76272
+        }
+       },
+       "ink": {
+        "ok": true,
+        "rect": {
+         "x": 3.15,
+         "y": 0.82552,
+         "width": 2.1896,
+         "height": 0.40544
+        }
+       },
+       "advance": 2.27248
+      }
+     ],
+     "layout": {
+      "ok": true,
+      "rect": {
+       "x": 3.09568,
+       "y": 0.66704,
+       "width": 2.27248,
+       "height": 0.76272
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.82552,
+       "width": 2.1896,
+       "height": 0.40544
+      }
+     },
+     "ascent": 0.59864,
+     "descent": 0.16408,
+     "capHeight": 0.39984,
+     "xHeight": 0.30016,
+     "emHeight": 0.56,
+     "lineAdvance": 0.48,
+     "fontSize": 0.4,
+     "lineSpacing": 1.2,
+     "font": {
+      "state": "ready",
+      "family": "Noto Sans",
+      "fontId": 1,
+      "shapingRequested": "opentype",
+      "shapingActive": "opentype",
+      "unitsPerEm": 1000
+     },
+     "key": "e7982a14"
+    }
+   },
+   {
+    "id": "Text#9",
+    "bounds": {
+     "version": 1,
+     "id": "Text#9",
+     "name": "Costs",
+     "kind": "Text",
+     "stamp": {
+      "id": "Text#9",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "geometry": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "stroke": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "effects": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "collision": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "projected": {
+      "ok": true,
+      "space": {
+       "name": "frame",
+       "units": "px",
+       "origin": "top-left",
+       "yAxis": "down"
+      },
+      "envelope": {
+       "x": 1385.25,
+       "y": 444.7548,
+       "width": 185.22,
+       "height": 55.4904
+      },
+      "inkEnvelope": {
+       "x": 1385.25,
+       "y": 444.7548,
+       "width": 185.22,
+       "height": 55.4904
+      },
+      "onScreen": {
+       "ok": true,
+       "rect": {
+        "x": 1385.25,
+        "y": 444.7548,
+        "width": 185.22,
+        "height": 55.4904
+       }
+      },
+      "visibleFraction": 1,
+      "unprojectable": 72,
+      "complete": false
+     },
+     "visible": true,
+     "visibilityReasons": [],
+     "members": {
+      "counted": 5,
+      "hidden": 0
+     },
+     "approximations": []
+    },
+    "text": {
+     "version": 1,
+     "id": "Text#9",
+     "stamp": {
+      "id": "Text#9",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "source": "vector-glyphs",
+     "provisional": false,
+     "provisionalReasons": [],
+     "quality": {
+      "layout": "measured",
+      "baselines": "measured",
+      "verticalMetrics": "measured",
+      "capHeight": "measured",
+      "ink": "measured"
+     },
+     "lineCount": 1,
+     "lines": [
+      {
+       "index": 0,
+       "text": "Costs",
+       "baseline": 0.30008,
+       "layout": {
+        "ok": true,
+        "rect": {
+         "x": 3.11584,
+         "y": 0.136,
+         "width": 1.43136,
+         "height": 0.76272
+        }
+       },
+       "ink": {
+        "ok": true,
+        "rect": {
+         "x": 3.15,
+         "y": 0.29448,
+         "width": 1.372,
+         "height": 0.41104
+        }
+       },
+       "advance": 1.43136
+      }
+     ],
+     "layout": {
+      "ok": true,
+      "rect": {
+       "x": 3.11584,
+       "y": 0.136,
+       "width": 1.43136,
+       "height": 0.76272
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      }
+     },
+     "ascent": 0.59864,
+     "descent": 0.16408,
+     "capHeight": 0.39984,
+     "xHeight": 0.30016,
+     "emHeight": 0.56,
+     "lineAdvance": 0.48,
+     "fontSize": 0.4,
+     "lineSpacing": 1.2,
+     "font": {
+      "state": "ready",
+      "family": "Noto Sans",
+      "fontId": 1,
+      "shapingRequested": "opentype",
+      "shapingActive": "opentype",
+      "unitsPerEm": 1000
+     },
+     "key": "34ae4de8"
+    }
+   },
+   {
+    "id": "Text#16",
+    "bounds": {
+     "version": 1,
+     "id": "Text#16",
+     "name": "Margin",
+     "kind": "Text",
+     "stamp": {
+      "id": "Text#16",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "geometry": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": -0.37264,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": -0.37264,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "stroke": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": -0.37264,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "effects": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": -0.37264,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "collision": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": -0.37264,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "projected": {
+      "ok": true,
+      "space": {
+       "name": "frame",
+       "units": "px",
+       "origin": "top-left",
+       "yAxis": "down"
+      },
+      "envelope": {
+       "x": 1385.25,
+       "y": 516.4452,
+       "width": 241.4664,
+       "height": 73.8612
+      },
+      "inkEnvelope": {
+       "x": 1385.25,
+       "y": 516.4452,
+       "width": 241.4664,
+       "height": 73.8612
+      },
+      "onScreen": {
+       "ok": true,
+       "rect": {
+        "x": 1385.25,
+        "y": 516.4452,
+        "width": 241.4664,
+        "height": 73.8612
+       }
+      },
+      "visibleFraction": 1,
+      "unprojectable": 18,
+      "complete": false
+     },
+     "visible": true,
+     "visibilityReasons": [],
+     "members": {
+      "counted": 6,
+      "hidden": 0
+     },
+     "approximations": []
+    },
+    "text": {
+     "version": 1,
+     "id": "Text#16",
+     "stamp": {
+      "id": "Text#16",
+      "space": {
+       "name": "world",
+       "units": "scene",
+       "origin": "center",
+       "yAxis": "up"
+      },
+      "anchor": "none",
+      "time": null,
+      "frameIndex": null
+     },
+     "source": "vector-glyphs",
+     "provisional": false,
+     "provisionalReasons": [],
+     "quality": {
+      "layout": "measured",
+      "baselines": "measured",
+      "verticalMetrics": "measured",
+      "capHeight": "measured",
+      "ink": "measured"
+     },
+     "lineCount": 1,
+     "lines": [
+      {
+       "index": 0,
+       "text": "Margin",
+       "baseline": -0.23824,
+       "layout": {
+        "ok": true,
+        "rect": {
+         "x": 3.09568,
+         "y": -0.40232,
+         "width": 1.88832,
+         "height": 0.76272
+        }
+       },
+       "ink": {
+        "ok": true,
+        "rect": {
+         "x": 3.15,
+         "y": -0.37264,
+         "width": 1.78864,
+         "height": 0.54712
+        }
+       },
+       "advance": 1.88832
+      }
+     ],
+     "layout": {
+      "ok": true,
+      "rect": {
+       "x": 3.09568,
+       "y": -0.40232,
+       "width": 1.88832,
+       "height": 0.76272
+      }
+     },
+     "ink": {
+      "ok": true,
+      "rect": {
+       "x": 3.15,
+       "y": -0.37264,
+       "width": 1.78864,
+       "height": 0.54712
+      }
+     },
+     "ascent": 0.59864,
+     "descent": 0.16408,
+     "capHeight": 0.39984,
+     "xHeight": 0.30016,
+     "emHeight": 0.56,
+     "lineAdvance": 0.48,
+     "fontSize": 0.4,
+     "lineSpacing": 1.2,
+     "font": {
+      "state": "ready",
+      "family": "Noto Sans",
+      "fontId": 1,
+      "shapingRequested": "opentype",
+      "shapingActive": "opentype",
+      "unitsPerEm": 1000
+     },
+     "key": "dc83a024"
+    }
+   }
+  ]
+ },
+ "plan": {
+  "rects": {
+   "Text#0": {
+    "x": 3.15,
+    "y": 0.82552,
+    "width": 2.1896,
+    "height": 0.40544
+   },
+   "Text#9": {
+    "x": 3.15,
+    "y": 0.29448,
+    "width": 1.372,
+    "height": 0.41104
+   },
+   "Text#16": {
+    "x": 3.15,
+    "y": -0.37264,
+    "width": 1.78864,
+    "height": 0.54712
+   }
+  },
+  "placements": [
+   {
+    "id": "Text#0",
+    "rect": {
+     "x": 3.15,
+     "y": 0.82552,
+     "width": 2.1896,
+     "height": 0.40544
+    },
+    "delta": {
+     "dx": 0,
+     "dy": 0.40824
+    }
+   },
+   {
+    "id": "Text#9",
+    "rect": {
+     "x": 3.15,
+     "y": 0.29448,
+     "width": 1.372,
+     "height": 0.41104
+    },
+    "delta": {
+     "dx": 0,
+     "dy": 0
+    }
+   },
+   {
+    "id": "Text#16",
+    "rect": {
+     "x": 3.15,
+     "y": -0.37264,
+     "width": 1.78864,
+     "height": 0.54712
+    },
+    "delta": {
+     "dx": 0,
+     "dy": -0.50908
+    }
+   }
+  ]
+ },
+ "pixelsPerUnit": 135.000002109,
+ "line": {
+  "id": "Line#24",
+  "bounds": {
+   "version": 1,
+   "id": "Line#24",
+   "name": "Line",
+   "kind": "Line",
+   "stamp": {
+    "id": "Line#24",
+    "space": {
+     "name": "world",
+     "units": "scene",
+     "origin": "center",
+     "yAxis": "up"
+    },
+    "anchor": "none",
+    "time": null,
+    "frameIndex": null
+   },
+   "geometry": {
+    "ok": true,
+    "rect": {
+     "x": -3,
+     "y": -1,
+     "width": 6,
+     "height": 1.62
+    }
+   },
+   "ink": {
+    "ok": true,
+    "rect": {
+     "x": -3,
+     "y": -1,
+     "width": 6,
+     "height": 1.62
+    }
+   },
+   "stroke": {
+    "ok": true,
+    "rect": {
+     "x": -3.014814815,
+     "y": -1.014814815,
+     "width": 6.02962963,
+     "height": 1.64962963
+    }
+   },
+   "effects": {
+    "ok": true,
+    "rect": {
+     "x": -3.014814815,
+     "y": -1.014814815,
+     "width": 6.02962963,
+     "height": 1.64962963
+    }
+   },
+   "collision": {
+    "ok": true,
+    "rect": {
+     "x": -3.014814815,
+     "y": -1.014814815,
+     "width": 6.02962963,
+     "height": 1.64962963
+    }
+   },
+   "projected": {
+    "ok": true,
+    "space": {
+     "name": "frame",
+     "units": "px",
+     "origin": "top-left",
+     "yAxis": "down"
+    },
+    "envelope": {
+     "x": 553,
+     "y": 454.3,
+     "width": 814,
+     "height": 222.7
+    },
+    "inkEnvelope": {
+     "x": 555,
+     "y": 456.3,
+     "width": 810,
+     "height": 218.7
+    },
+    "onScreen": {
+     "ok": true,
+     "rect": {
+      "x": 553,
+      "y": 454.3,
+      "width": 814,
+      "height": 222.7
+     }
+    },
+    "visibleFraction": 1,
+    "unprojectable": 0,
+    "complete": true
+   },
+   "visible": true,
+   "visibilityReasons": [],
+   "members": {
+    "counted": 1,
+    "hidden": 0
+   },
+   "approximations": []
+  },
+  "anchors": {
+   "version": 1,
+   "id": "Line#24",
+   "stamp": {
+    "id": "Line#24",
+    "space": {
+     "name": "world",
+     "units": "scene",
+     "origin": "center",
+     "yAxis": "up"
+    },
+    "anchor": "none",
+    "time": null,
+    "frameIndex": null
+   },
+   "basis": "ink",
+   "basisUsed": "ink",
+   "notes": [
+    "centroid is the mean of the control points (anchors and handles), not an area or arc-length centroid"
+   ],
+   "anchors": {
+    "center": {
+     "x": 0,
+     "y": -0.19
+    },
+    "top": {
+     "x": 0,
+     "y": 0.62
+    },
+    "bottom": {
+     "x": 0,
+     "y": -1
+    },
+    "left": {
+     "x": -3,
+     "y": -0.19
+    },
+    "right": {
+     "x": 3,
+     "y": -0.19
+    },
+    "top-left": {
+     "x": -3,
+     "y": 0.62
+    },
+    "top-right": {
+     "x": 3,
+     "y": 0.62
+    },
+    "bottom-left": {
+     "x": -3,
+     "y": -1
+    },
+    "bottom-right": {
+     "x": 3,
+     "y": -1
+    },
+    "start": {
+     "x": -3,
+     "y": -1
+    },
+    "end": {
+     "x": 3,
+     "y": 0.62
+    },
+    "centroid": {
+     "x": 0,
+     "y": -0.19
+    }
+   },
+   "undefinedAnchors": [],
+   "pathSamples": [
+    {
+     "x": -3,
+     "y": -1
+    },
+    {
+     "x": 0,
+     "y": -0.19
+    },
+    {
+     "x": 3,
+     "y": 0.62
+    }
+   ],
+   "degenerate": false
+  }
+ },
+ "empty": {
+  "id": "Mobject#73",
+  "anchors": {
+   "version": 1,
+   "id": "Mobject#74",
+   "stamp": {
+    "id": "Mobject#74",
+    "space": {
+     "name": "world",
+     "units": "scene",
+     "origin": "center",
+     "yAxis": "up"
+    },
+    "anchor": "none",
+    "time": null,
+    "frameIndex": null
+   },
+   "basis": "ink",
+   "basisUsed": "ink",
+   "notes": [
+    "centroid is the mean of the control points (anchors and handles), not an area or arc-length centroid"
+   ],
+   "anchors": {},
+   "undefinedAnchors": [
+    {
+     "anchor": "center",
+     "reason": "mobject has no measurable footprint"
+    },
+    {
+     "anchor": "top",
+     "reason": "mobject has no measurable footprint"
+    },
+    {
+     "anchor": "bottom",
+     "reason": "mobject has no measurable footprint"
+    },
+    {
+     "anchor": "left",
+     "reason": "mobject has no measurable footprint"
+    },
+    {
+     "anchor": "right",
+     "reason": "mobject has no measurable footprint"
+    },
+    {
+     "anchor": "top-left",
+     "reason": "mobject has no measurable footprint"
+    },
+    {
+     "anchor": "top-right",
+     "reason": "mobject has no measurable footprint"
+    },
+    {
+     "anchor": "bottom-left",
+     "reason": "mobject has no measurable footprint"
+    },
+    {
+     "anchor": "bottom-right",
+     "reason": "mobject has no measurable footprint"
+    },
+    {
+     "anchor": "start",
+     "reason": "no path"
+    },
+    {
+     "anchor": "end",
+     "reason": "no path"
+    },
+    {
+     "anchor": "centroid",
+     "reason": "no points"
+    }
+   ],
+   "pathSamples": [],
+   "degenerate": true
+  }
+ },
+ "textAnchors": {
+  "version": 1,
+  "id": "Text#0",
+  "stamp": {
+   "id": "Text#0",
+   "space": {
+    "name": "world",
+    "units": "scene",
+    "origin": "center",
+    "yAxis": "up"
+   },
+   "anchor": "none",
+   "time": null,
+   "frameIndex": null
+  },
+  "basis": "ink",
+  "basisUsed": "ink",
+  "notes": [
+   "centroid is the mean of the control points (anchors and handles), not an area or arc-length centroid"
+  ],
+  "anchors": {
+   "center": {
+    "x": 4.2448,
+    "y": 1.02824
+   },
+   "top": {
+    "x": 4.2448,
+    "y": 1.23096
+   },
+   "bottom": {
+    "x": 4.2448,
+    "y": 0.82552
+   },
+   "left": {
+    "x": 3.15,
+    "y": 1.02824
+   },
+   "right": {
+    "x": 5.3396,
+    "y": 1.02824
+   },
+   "top-left": {
+    "x": 3.15,
+    "y": 1.23096
+   },
+   "top-right": {
+    "x": 5.3396,
+    "y": 1.23096
+   },
+   "bottom-left": {
+    "x": 3.15,
+    "y": 0.82552
+   },
+   "bottom-right": {
+    "x": 5.3396,
+    "y": 0.82552
+   },
+   "start": {
+    "x": 3.15,
+    "y": 1.23096
+   },
+   "end": {
+    "x": 5.25644,
+    "y": 1.08564
+   },
+   "centroid": {
+    "x": 4.226141022,
+    "y": 0.992318841
+   }
+  },
+  "undefinedAnchors": [],
+  "pathSamples": [],
+  "degenerate": false
+ },
+ "problems": {
+  "default": {
+   "frameCenter": [
+    0,
+    0,
+    0
+   ],
+   "problem": {
+    "version": 1,
+    "stamp": {
+     "id": "placement",
+     "space": {
+      "name": "camera",
+      "units": "scene",
+      "origin": "center",
+      "yAxis": "up"
+     },
+     "anchor": "none",
+     "time": null,
+     "frameIndex": null
+    },
+    "space": {
+     "name": "camera",
+     "units": "scene",
+     "origin": "center",
+     "yAxis": "up"
+    },
+    "frame": {
+     "x": -7.111111111,
+     "y": -4,
+     "width": 14.222222222,
+     "height": 8
+    },
+    "safe": null,
+    "items": [
+     {
+      "id": "Text#25",
+      "name": "Revenue",
+      "rect": {
+       "x": 3.15,
+       "y": 0.41728,
+       "width": 2.1896,
+       "height": 0.40544
+      },
+      "movable": true
+     },
+     {
+      "id": "Text#34",
+      "name": "Costs",
+      "rect": {
+       "x": 3.15,
+       "y": 0.29448,
+       "width": 1.372,
+       "height": 0.41104
+      },
+      "movable": true
+     },
+     {
+      "id": "Text#41",
+      "name": "Margin",
+      "rect": {
+       "x": 3.15,
+       "y": 0.13644,
+       "width": 1.78864,
+       "height": 0.54712
+      },
+      "movable": true
+     }
+    ]
+   }
+  },
+  "panned": {
+   "frameCenter": [
+    2,
+    1,
+    0
+   ],
+   "problem": {
+    "version": 1,
+    "stamp": {
+     "id": "placement",
+     "space": {
+      "name": "camera",
+      "units": "scene",
+      "origin": "center",
+      "yAxis": "up"
+     },
+     "anchor": "none",
+     "time": null,
+     "frameIndex": null
+    },
+    "space": {
+     "name": "camera",
+     "units": "scene",
+     "origin": "center",
+     "yAxis": "up"
+    },
+    "frame": {
+     "x": -7.111111111,
+     "y": -4,
+     "width": 14.222222222,
+     "height": 8
+    },
+    "safe": null,
+    "items": [
+     {
+      "id": "Text#49",
+      "name": "Revenue",
+      "rect": {
+       "x": 1.15,
+       "y": -0.58272,
+       "width": 2.1896,
+       "height": 0.40544
+      },
+      "movable": true
+     },
+     {
+      "id": "Text#58",
+      "name": "Costs",
+      "rect": {
+       "x": 1.15,
+       "y": -0.70552,
+       "width": 1.372,
+       "height": 0.41104
+      },
+      "movable": true
+     },
+     {
+      "id": "Text#65",
+      "name": "Margin",
+      "rect": {
+       "x": 1.15,
+       "y": -0.86356,
+       "width": 1.78864,
+       "height": 0.54712
+      },
+      "movable": true
+     }
+    ]
+   }
+  }
+ }
+}

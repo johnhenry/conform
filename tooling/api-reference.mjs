@@ -1122,6 +1122,212 @@ export const referenceGroups = [
         "example": "const solve = async model => {\n  using runner = createGeometryRunner();\n  return await runner.run(model);\n};"
       }
     ]
+  },
+  {
+    "title": "Optional ecmanim adapter",
+    "scope": "@johnhenry/constrain/ecmanim",
+    "items": [
+      {
+        "name": "createScene",
+        "signature": "createScene({ frame, safe?, space?, items })",
+        "description": "Measure a 2D composition for solving. Converts the Y-up scene rectangles to the top-left, Y-down container, pins every measured size with required rules and returns a scene whose accepted geometry is reported back in scene terms.",
+        "arguments": "frame and safe are Y-up rectangles. items are measurements with a string id and a rectangle (x and y are the minimum corner). At most 16 movable items, at most 64 rule groups, a safe region of at most 10000 units a side, no measurement under 1e-6 units. Items from a different space are rejected.",
+        "returns": "Returns a Scene. Malformed input throws a TypeError with reason and category (invalid-input, space-mismatch, degenerate-size, duplicate-id, nested-targets, limit-exceeded, infeasible when an item is larger than the safe region). Later requests return results.",
+        "example": "const scene = createScene({\n  frame: { x: -7.111, y: -4, width: 14.222, height: 8 },\n  items: [{ id: \"Text#1\", rect: { x: -1, y: 2, width: 2, height: 0.5 } }],\n});"
+      },
+      {
+        "name": "applyPlan",
+        "signature": "applyPlan(plan, { measure, write, epsilon? })",
+        "description": "Apply an accepted plan all or nothing. Re-measures every object first and refuses stale geometry, then writes each moved object once and restores earlier writes if one fails.",
+        "arguments": "plan from scene.plan(). measure(id) returns the current rectangle or null. write(id, rect, item) moves one object; a group is written once and its descendants are carried, not written.",
+        "returns": "Returns ok with the applied ids, or a rejection: unknown-target, stale-measurement (category missing, detail lists the changed ids) or apply-failed (category failed, detail.restored says whether the rollback worked).",
+        "example": "const done = applyPlan(scene.plan(), {\n  measure: id => measureBounds(find(id)).collision.rect,\n  write: (id, rect) => place(find(id), rect),\n});"
+      },
+      {
+        "name": "toContainerRect",
+        "signature": "toContainerRect(rect, frame)",
+        "description": "Convert a Y-up rectangle whose x and y are its minimum corner to the top-left, Y-down container of a frame. Only the origin and axis direction change; sizes do not.",
+        "arguments": "rect and frame are finite rectangles in the same Y-up space. The frame rectangle is the region whose top-left corner becomes (0, 0).",
+        "returns": "Returns a new rectangle. Throws a TypeError with reason invalid-input for non-finite numbers.",
+        "example": "toContainerRect({ x: -7.111, y: 3, width: 2, height: 1 }, frame); // { x: 0, y: 0, width: 2, height: 1 }"
+      },
+      {
+        "name": "fromContainerRect",
+        "signature": "fromContainerRect(rect, frame)",
+        "description": "Inverse of toContainerRect.",
+        "arguments": "A container rectangle and the same frame that was used to convert it.",
+        "returns": "Returns a Y-up rectangle with its minimum corner in x and y.",
+        "example": "fromContainerRect({ x: 0, y: 0, width: 2, height: 1 }, frame);"
+      },
+      {
+        "name": "equalGaps",
+        "signature": "equalGaps(refs, { axis = \"x\", strength?, weight?, name? })",
+        "description": "Make every gap between consecutive items equal along an axis. The order given is the order kept.",
+        "arguments": "At least three references from the same scene. x runs left to right, y top to bottom on screen.",
+        "returns": "Returns a rule descriptor for scene.add.",
+        "example": "scene.add(equalGaps([\"A\",\"B\",\"C\"].map(scene.ref), { axis: \"x\" }));"
+      },
+      {
+        "name": "distributeCenters",
+        "signature": "distributeCenters(refs, { axis = \"x\", strength?, weight?, name? })",
+        "description": "Space centers evenly along an axis in the order given.",
+        "arguments": "At least three references from the same scene.",
+        "returns": "Returns a rule descriptor for scene.add.",
+        "example": "scene.add(distributeCenters([\"A\",\"B\",\"C\"].map(scene.ref), { axis: \"y\" }));"
+      },
+      {
+        "name": "Scene.add / remove / replace",
+        "signature": "scene.add(...rules)",
+        "description": "Install rules in container terms (above means higher on screen), remove them by handle or replace them. Uses the core recipes and rule builders unchanged. Atomic, like the layout it wraps.",
+        "arguments": "Rules built from scene.ref(id), scene.contain, scene.cover, scene.pinRules or scene.align. Rules that mention a deleted item vanish with it.",
+        "returns": "Returns a SceneResult with rects. A rejection carries reason, category and, when infeasible, a minimal conflict explanation.",
+        "example": "scene.add(above(scene.ref(\"A\"), scene.ref(\"B\"), { gap: 0.2 }));"
+      },
+      {
+        "name": "Scene.pin",
+        "signature": "scene.pin(id, at, { name? })",
+        "description": "Require edges or centers at scene coordinates as a named required rule. A contradictory pin is rejected and explained.",
+        "arguments": "at has finite x, y, left, right, centerX, bottom, top or centerY, one key per edge. y is the bottom, top is the larger y.",
+        "returns": "Returns a SceneResult; keep its handle and call scene.remove(handle) to release.",
+        "example": "scene.pin(\"Label#2\", { x: 3.15, y: 0.35 });"
+      },
+      {
+        "name": "Scene.edit",
+        "signature": "scene.edit(id, { x?, y? })",
+        "description": "Move a minimum corner as a strong preference. Required rules and the safe region still win.",
+        "arguments": "Finite x and/or y. Sizes cannot be edited; they are measured.",
+        "returns": "Returns a SceneResult with requested and accepted corners. The outcome is adjusted when a rule moved the request.",
+        "example": "scene.edit(\"A\", { x: 2 });"
+      },
+      {
+        "name": "Scene.simulate / transaction",
+        "signature": "scene.simulate(fn, options?)",
+        "description": "Run several changes against a staged copy and read the result without committing, or commit them together. A failed step rolls back the whole call.",
+        "arguments": "fn receives the scene and must be synchronous. options as the core: name, context, diagnose (explanations are on by default here).",
+        "returns": "Returns a SceneResult for the call.",
+        "example": "const trial = scene.simulate(s => s.add(rule));"
+      },
+      {
+        "name": "Scene.anchor",
+        "signature": "scene.anchor(id, name)",
+        "description": "Resolve an anchor on one item: an axis edge (edge:left, edge:right, edge:top, edge:bottom, centerX, centerY), a point computed from the rectangle (center and the four corners, exact) or an edge midpoint point (top, bottom, left, right: the sampled one from ecmanim when given, else the rectangle's), a typographic anchor (firstBaseline, lastBaseline, capHeightTop, xHeightTop, layout and ink edges) or a sampled point from the measureAnchors report (start, end, centroid, path:<index>).",
+        "arguments": "An item id and an anchor name.",
+        "returns": "Returns the anchor (kind rect, measured or sampled) with an expression and a fixed measured offset, or metric-unavailable, anchor-unavailable, unknown-anchor or unknown-target. Zero is a measurement, null is missing.",
+        "example": "scene.anchor(\"Text#1\", \"firstBaseline\");"
+      },
+      {
+        "name": "Scene.align",
+        "signature": "scene.align([[id, anchor], ...], { optical?, name? })",
+        "description": "Build a rule making anchors equal on one axis, for example the first baselines of two lines of different font sizes. Optical mode swaps layout edges for ink edges where measured.",
+        "arguments": "At least two pairs on the same axis. optical true falls back to the layout edge and lists the items; strict fails instead.",
+        "returns": "Returns { ok, rules, axis, fallback } or a rejection. Nothing is applied until you pass rules to scene.add.",
+        "example": "scene.add(scene.align([[\"A\",\"firstBaseline\"],[\"B\",\"firstBaseline\"]]).rules);"
+      },
+      {
+        "name": "Scene.attach",
+        "signature": "scene.attach([idA, anchorA], [idB, anchorB], { dx?, dy?, axis? })",
+        "description": "Bind one anchor to another, such as a label corner to an arrow end. Release by removing the handle that scene.add returned.",
+        "arguments": "Two points or two anchors on one axis. dx moves right and dy moves down on screen.",
+        "returns": "Returns { ok, rules, sampled }. sampled is true when a sampled anchor, a fixed input rather than a solvable expression, took part.",
+        "example": "scene.add(scene.attach([\"label\",\"bottom-left\"],[\"arrow\",\"end\"]).rules);"
+      },
+      {
+        "name": "Scene.insert / delete",
+        "signature": "scene.insert(measurement)",
+        "description": "Add or remove an item. All or nothing: a failure leaves the scene as it was. Deleting drops the rules that mention the item and keeps its old references invalid.",
+        "arguments": "A measurement with a new id, or the id of an item. At least one movable item must remain.",
+        "returns": "Returns a SceneResult.",
+        "example": "scene.insert({ id: \"Label#4\", rect });"
+      },
+      {
+        "name": "Scene.plan",
+        "signature": "scene.plan()",
+        "description": "Return the accepted geometry as an immutable plan: measured and accepted rectangles, deltas, carried descendants and diagnostics. Pure: nothing is applied.",
+        "arguments": "No arguments.",
+        "returns": "Returns a ScenePlan, or a rejection if a size changed.",
+        "example": "const plan = scene.plan();"
+      },
+      {
+        "name": "placeAround",
+        "signature": "placeAround({ frame, items, obstacles?, exclusions?, allowOverlap?, clearance?, itemGap?, prefer?, pins?, rules?, strategy?, limits? })",
+        "description": "Place items clear of obstacles and exclusion regions with minimum movement. The default search tries side choices best first with one affine solve per choice. The problem is discrete and non-affine as a whole; a fixed order is the affine special case.",
+        "arguments": "Rectangles only (rotated shapes as envelopes with exact false). At most 16 movable items. limits.nodes bounds the solves (default 200). Strategies: search, greedy, fixed-order.",
+        "returns": "Returns placements, an immutable plan, costs, independent verification and the explored candidates, or infeasible (proved), budget-exhausted, unresolved (greedy) or unsupported-geometry.",
+        "example": "const out = placeAround({ frame, items, obstacles, clearance: 0.1 });"
+      },
+      {
+        "name": "checkPlacements",
+        "signature": "checkPlacements(problem, rects)",
+        "description": "Audit rectangles against a problem without a solver, for example re-measured projected bounds after applying a plan.",
+        "arguments": "A problem as for placeAround and a record of rectangles by id.",
+        "returns": "Returns { ok, violations, allowedOverlaps }.",
+        "example": "checkPlacements({ frame, items, obstacles }, remeasured);"
+      },
+      {
+        "name": "createPlacementSolver",
+        "signature": "createPlacementSolver({ clearance?, itemGap?, rules?, fingerprint?, ... })",
+        "description": "Create a function in the shape of ecmanim placement solvers. It reads the problem structurally and treats fixed items as obstacles.",
+        "arguments": "Options as for placeAround without frame and items. The fingerprint is derived from the options (function source text included); pass your own when a rules function reads closed-over state.",
+        "returns": "Returns a function (problem) => proposal. Failures keep their reason, category and detail.",
+        "example": "planPlacement(targets, { solver: createPlacementSolver({ clearance: 0.1 }) });"
+      },
+      {
+        "name": "createLabelPlacer",
+        "signature": "createLabelPlacer({ frame, labels, gap, offset, sides, order, obstacles, leaders, weights, strategy })",
+        "description": "Place crowded labels near their anchors with a gap, safe bounds, pins and leader lines at the least total movement. A single column keeps a required order. Several sides, obstacles and flexible order search finite candidates and use placeAround.",
+        "arguments": "Labels have a rectangle and an anchor. gap and offset are not negative. Order is anchor, fixed or flexible. Up to 64 side assignments are scored; weights choose the tradeoff.",
+        "returns": "Returns a LabelPlacer. Bad options throw; everything after returns results.",
+        "example": "const placer = createLabelPlacer({ frame, gap: 0.12, labels });"
+      },
+      {
+        "name": "LabelPlacer.place",
+        "signature": "placer.place()",
+        "description": "Solve and return placements, leaders, crossings, overlap pairs before and after and the displacement. The first accepted result becomes the previous placement.",
+        "arguments": "No arguments.",
+        "returns": "Returns a LabelResult. A rejection keeps the previous placement (retained true).",
+        "example": "const result = placer.place();"
+      },
+      {
+        "name": "LabelPlacer.insert / remove / update / reorder",
+        "signature": "placer.insert(label)",
+        "description": "Change membership, move a label or anchor, or reorder a fixed order. Each recomputes; a failure restores the previous labels and placement.",
+        "arguments": "A label, an id, a patch with rect, anchor or side, or a permutation of all ids. Reordering needs order fixed.",
+        "returns": "Returns a LabelResult.",
+        "example": "placer.insert({ id: \"Text#24\", rect, anchor });"
+      },
+      {
+        "name": "LabelPlacer.pin / release",
+        "signature": "placer.pin(id, at)",
+        "description": "Require a label at scene coordinates, or release it. A contradictory pin is rejected with an explanation naming the pins and the order rule.",
+        "arguments": "at as for scene.pin.",
+        "returns": "Returns a LabelResult; retained is true on rejection.",
+        "example": "placer.pin(\"Text#22\", { x: 3.15, y: 0.35 });"
+      },
+      {
+        "name": "LabelPlacer.showLeader / hideLeader / removeLeader",
+        "signature": "placer.hideLeader(id)",
+        "description": "Show, hide or remove one leader. Hidden leaders stay in the list as not visible; removed leaders are absent. Routing and crossings are recomputed.",
+        "arguments": "A label id.",
+        "returns": "Returns a LabelResult.",
+        "example": "placer.removeLeader(\"Text#21\");"
+      },
+      {
+        "name": "createLabelSolver",
+        "signature": "createLabelSolver({ anchors, gap, offset, sides, order, ... })",
+        "description": "Create an ecmanim placement solver that places labels from anchors looked up by item id. Fixed items are obstacles. Positions only; use createLabelPlacer for leaders.",
+        "arguments": "anchors is a map or a function from id to point; a point may carry its space. anchorSpace declares the space of all anchors, anchorTransform converts them to the problem space (else space-mismatch), pins pins labels. Items without an anchor use their own center.",
+        "returns": "Returns a function (problem) => proposal with a fingerprint.",
+        "example": "planPlacement(labels, { solver: createLabelSolver({ anchors, gap: 0.12 }) });"
+      },
+      {
+        "name": "createTopLeftSolver",
+        "signature": "createTopLeftSolver({ gap?, strategy?, limits?, order?, fingerprint? })",
+        "description": "Create a solver for ecmanim's top-left slot (adaptTopLeftSolver). It reads a container, a safe region, items and rules in top-left, Y-down terms and answers in the same space. It honours rules.gap, rules.pins (exact top-left corners) and rules.anchors (an item keeps its x and aims its vertical center at the anchor, in anchor order); fixed items are obstacles.",
+        "arguments": "gap is used when the problem has none (default 0.1). Contradictory pins return infeasible with the pin rules named in detail.conflict.",
+        "returns": "Returns a function (problem) => { ok: true, placements } | { ok: false, reason, category, detail?, message? } with a fingerprint.",
+        "example": "adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap: 0.1 } });"
+      }
+    ]
   }
 ];
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');

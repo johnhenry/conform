@@ -1,0 +1,1152 @@
+{
+ "source": {
+  "commit": "aa2fa0559af939f7dc59d4de808a39fe757b23e9",
+  "ref": "feat/epic-200-compare (johnhenry/ecmanim#213)",
+  "note": "Numbers rounded to 9 decimals."
+ },
+ "fixture": {
+  "rules": {
+   "gap": 0.1,
+   "safe": {
+    "x": -6.7,
+    "y": -3.6,
+    "width": 13.4,
+    "height": 7.2
+   }
+  },
+  "pins": {
+   "first": {
+    "id": "east",
+    "dy": 0
+   },
+   "contradictory": {
+    "id": "south"
+   }
+  },
+  "dataset": {
+   "unit": "%",
+   "series": [
+    {
+     "id": "north",
+     "text": "North 72.4",
+     "end": 72.4,
+     "color": "#58C4DD"
+    },
+    {
+     "id": "east",
+     "text": "East 72.1",
+     "end": 72.1,
+     "color": "#83C167"
+    },
+    {
+     "id": "south",
+     "text": "South 71.8",
+     "end": 71.8,
+     "color": "#FF8080"
+    }
+   ],
+   "yOrigin": 70,
+   "unitsPerPoint": 0.6,
+   "endpointX": 3.2,
+   "labelOffsetX": 0.3,
+   "labelFontSize": 0.4
+  }
+ },
+ "chart": {
+  "native": {
+   "leaderMisalignment": 0,
+   "overlapPairs": 3,
+   "totalAbsDisplacement": 0,
+   "meanAnchorOffset": 0,
+   "minGap": -0.24336,
+   "insideSafe": true,
+   "leaderCrossings": 0
+  },
+  "stacking": {
+   "leaderMisalignment": 0,
+   "overlapPairs": 0,
+   "totalAbsDisplacement": 0.97148,
+   "meanAnchorOffset": 0.228906667,
+   "minGap": 0.1,
+   "insideSafe": true,
+   "leaderCrossings": 0
+  },
+  "constrained": {
+   "leaderMisalignment": 0,
+   "overlapPairs": 0,
+   "totalAbsDisplacement": 0.68672,
+   "meanAnchorOffset": 0.228906667,
+   "minGap": 0.1,
+   "insideSafe": true,
+   "leaderCrossings": 0
+  },
+  "manual": {
+   "leaderMisalignment": 0,
+   "overlapPairs": 0,
+   "totalAbsDisplacement": 0.9,
+   "meanAnchorOffset": 0.3,
+   "minGap": 0.20664,
+   "insideSafe": true,
+   "leaderCrossings": 0
+  },
+  "rects": {
+   "native": {
+    "north": {
+     "x": 3.5,
+     "y": 1.22328,
+     "width": 2.73504,
+     "height": 0.43344
+    },
+    "east": {
+     "x": 3.5,
+     "y": 1.05336,
+     "width": 2.17672,
+     "height": 0.41328
+    },
+    "south": {
+     "x": 3.5,
+     "y": 0.86328,
+     "width": 2.74064,
+     "height": 0.43344
+    }
+   },
+   "stacking": {
+    "north": {
+     "x": 3.5028,
+     "y": 1.56664,
+     "width": 2.73504,
+     "height": 0.43344
+    },
+    "east": {
+     "x": 3.78196,
+     "y": 1.05336,
+     "width": 2.17672,
+     "height": 0.41328
+    },
+    "south": {
+     "x": 3.5,
+     "y": 0.51992,
+     "width": 2.74064,
+     "height": 0.43344
+    }
+   },
+   "constrained": {
+    "north": {
+     "x": 3.5,
+     "y": 1.56664,
+     "width": 2.73504,
+     "height": 0.43344
+    },
+    "east": {
+     "x": 3.5,
+     "y": 1.05336,
+     "width": 2.17672,
+     "height": 0.41328
+    },
+    "south": {
+     "x": 3.5,
+     "y": 0.51992,
+     "width": 2.74064,
+     "height": 0.43344
+    }
+   },
+   "manual": {
+    "north": {
+     "x": 3.5,
+     "y": 1.67328,
+     "width": 2.73504,
+     "height": 0.43344
+    },
+    "east": {
+     "x": 3.5,
+     "y": 1.05336,
+     "width": 2.17672,
+     "height": 0.41328
+    },
+    "south": {
+     "x": 3.5,
+     "y": 0.41328,
+     "width": 2.74064,
+     "height": 0.43344
+    }
+   }
+  }
+ },
+ "pins": {
+  "pinned": {
+   "ok": true,
+   "outcome": "applied"
+  },
+  "conflict": {
+   "ok": false,
+   "outcome": "retained",
+   "reason": "solver-failed",
+   "category": "conflict",
+   "affected": [
+    "Text#152",
+    "Text#165",
+    "Text#177"
+   ],
+   "detail": {
+    "stage": "pins",
+    "ids": [
+     "Text#165",
+     "Text#177"
+    ],
+    "conflict": {
+     "rules": [
+      {
+       "name": "pin:Text#165"
+      },
+      {
+       "name": "pin:Text#177"
+      }
+     ]
+    }
+   }
+  },
+  "recovered": {
+   "ok": true,
+   "outcome": "applied"
+  },
+  "rects": {
+   "pinned": {
+    "north": {
+     "x": 3.5,
+     "y": 1.56664,
+     "width": 2.73504,
+     "height": 0.43344
+    },
+    "east": {
+     "x": 3.5,
+     "y": 1.05336,
+     "width": 2.17672,
+     "height": 0.41328
+    },
+    "south": {
+     "x": 3.5,
+     "y": 0.51992,
+     "width": 2.74064,
+     "height": 0.43344
+    }
+   },
+   "conflict": {
+    "north": {
+     "x": 3.5,
+     "y": 1.56664,
+     "width": 2.73504,
+     "height": 0.43344
+    },
+    "east": {
+     "x": 3.5,
+     "y": 1.05336,
+     "width": 2.17672,
+     "height": 0.41328
+    },
+    "south": {
+     "x": 3.5,
+     "y": 0.51992,
+     "width": 2.74064,
+     "height": 0.43344
+    }
+   },
+   "recovered": {
+    "north": {
+     "x": 3.5,
+     "y": 1.56664,
+     "width": 2.73504,
+     "height": 0.43344
+    },
+    "east": {
+     "x": 3.5,
+     "y": 1.05336,
+     "width": 2.17672,
+     "height": 0.41328
+    },
+    "south": {
+     "x": 3.5,
+     "y": 0.51992,
+     "width": 2.74064,
+     "height": 0.43344
+    }
+   }
+  }
+ },
+ "calls": {
+  "chart": [
+   {
+    "problem": {
+     "version": 1,
+     "container": {
+      "width": 14.222222222,
+      "height": 8
+     },
+     "safe": {
+      "x": 0.411111111,
+      "y": 0.4,
+      "width": 13.4,
+      "height": 7.2
+     },
+     "items": [
+      {
+       "id": "Text#76",
+       "name": "north",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.34328,
+        "width": 2.73504,
+        "height": 0.43344
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#89",
+       "name": "east",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#101",
+       "name": "south",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.70328,
+        "width": 2.74064,
+        "height": 0.43344
+       },
+       "movable": true
+      }
+     ],
+     "rules": {
+      "gap": 0.1,
+      "pins": {},
+      "anchors": {
+       "Text#76": {
+        "x": 10.311111111,
+        "y": 2.56
+       },
+       "Text#89": {
+        "x": 10.311111111,
+        "y": 2.74
+       },
+       "Text#101": {
+        "x": 10.311111111,
+        "y": 2.92
+       }
+      }
+     }
+    },
+    "answer": {
+     "ok": true,
+     "placements": [
+      {
+       "id": "Text#76",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       }
+      },
+      {
+       "id": "Text#89",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       }
+      },
+      {
+       "id": "Text#101",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       }
+      }
+     ]
+    }
+   },
+   {
+    "problem": {
+     "version": 1,
+     "container": {
+      "width": 14.222222222,
+      "height": 8
+     },
+     "safe": {
+      "x": 0.411111111,
+      "y": 0.4,
+      "width": 13.4,
+      "height": 7.2
+     },
+     "items": [
+      {
+       "id": "Text#76",
+       "name": "north",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#89",
+       "name": "east",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#101",
+       "name": "south",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       },
+       "movable": true
+      }
+     ],
+     "rules": {
+      "gap": 0.1,
+      "pins": {},
+      "anchors": {
+       "Text#76": {
+        "x": 10.311111111,
+        "y": 2.56
+       },
+       "Text#89": {
+        "x": 10.311111111,
+        "y": 2.74
+       },
+       "Text#101": {
+        "x": 10.311111111,
+        "y": 2.92
+       }
+      }
+     }
+    },
+    "answer": {
+     "ok": true,
+     "placements": [
+      {
+       "id": "Text#76",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       }
+      },
+      {
+       "id": "Text#89",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       }
+      },
+      {
+       "id": "Text#101",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       }
+      }
+     ]
+    }
+   },
+   {
+    "problem": {
+     "version": 1,
+     "container": {
+      "width": 14.222222222,
+      "height": 8
+     },
+     "safe": {
+      "x": 0.411111111,
+      "y": 0.4,
+      "width": 13.4,
+      "height": 7.2
+     },
+     "items": [
+      {
+       "id": "Text#76",
+       "name": "north",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#89",
+       "name": "east",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#101",
+       "name": "south",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       },
+       "movable": true
+      }
+     ],
+     "rules": {
+      "gap": 0.1,
+      "pins": {},
+      "anchors": {
+       "Text#76": {
+        "x": 10.311111111,
+        "y": 2.56
+       },
+       "Text#89": {
+        "x": 10.311111111,
+        "y": 2.74
+       },
+       "Text#101": {
+        "x": 10.311111111,
+        "y": 2.92
+       }
+      }
+     }
+    },
+    "answer": {
+     "ok": true,
+     "placements": [
+      {
+       "id": "Text#76",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       }
+      },
+      {
+       "id": "Text#89",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       }
+      },
+      {
+       "id": "Text#101",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       }
+      }
+     ]
+    }
+   },
+   {
+    "problem": {
+     "version": 1,
+     "container": {
+      "width": 14.222222222,
+      "height": 8
+     },
+     "safe": {
+      "x": 0.411111111,
+      "y": 0.4,
+      "width": 13.4,
+      "height": 7.2
+     },
+     "items": [
+      {
+       "id": "Text#76",
+       "name": "north",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#89",
+       "name": "east",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#101",
+       "name": "south",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       },
+       "movable": true
+      }
+     ],
+     "rules": {
+      "gap": 0.1,
+      "pins": {},
+      "anchors": {
+       "Text#76": {
+        "x": 10.311111111,
+        "y": 2.56
+       },
+       "Text#89": {
+        "x": 10.311111111,
+        "y": 2.74
+       },
+       "Text#101": {
+        "x": 10.311111111,
+        "y": 2.92
+       }
+      }
+     }
+    },
+    "answer": {
+     "ok": true,
+     "placements": [
+      {
+       "id": "Text#76",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       }
+      },
+      {
+       "id": "Text#89",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       }
+      },
+      {
+       "id": "Text#101",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       }
+      }
+     ]
+    }
+   },
+   {
+    "problem": {
+     "version": 1,
+     "container": {
+      "width": 14.222222222,
+      "height": 8
+     },
+     "safe": {
+      "x": 0.411111111,
+      "y": 0.4,
+      "width": 13.4,
+      "height": 7.2
+     },
+     "items": [
+      {
+       "id": "Text#76",
+       "name": "north",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#89",
+       "name": "east",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#101",
+       "name": "south",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       },
+       "movable": true
+      }
+     ],
+     "rules": {
+      "gap": 0.1,
+      "pins": {},
+      "anchors": {
+       "Text#76": {
+        "x": 10.311111111,
+        "y": 2.56
+       },
+       "Text#89": {
+        "x": 10.311111111,
+        "y": 2.74
+       },
+       "Text#101": {
+        "x": 10.311111111,
+        "y": 2.92
+       }
+      }
+     }
+    },
+    "answer": {
+     "ok": true,
+     "placements": [
+      {
+       "id": "Text#76",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       }
+      },
+      {
+       "id": "Text#89",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       }
+      },
+      {
+       "id": "Text#101",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       }
+      }
+     ]
+    }
+   },
+   {
+    "problem": {
+     "version": 1,
+     "container": {
+      "width": 14.222222222,
+      "height": 8
+     },
+     "safe": {
+      "x": 0.411111111,
+      "y": 0.4,
+      "width": 13.4,
+      "height": 7.2
+     },
+     "items": [
+      {
+       "id": "Text#76",
+       "name": "north",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#89",
+       "name": "east",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#101",
+       "name": "south",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       },
+       "movable": true
+      }
+     ],
+     "rules": {
+      "gap": 0.1,
+      "pins": {},
+      "anchors": {
+       "Text#76": {
+        "x": 10.311111111,
+        "y": 2.56
+       },
+       "Text#89": {
+        "x": 10.311111111,
+        "y": 2.74
+       },
+       "Text#101": {
+        "x": 10.311111111,
+        "y": 2.92
+       }
+      }
+     }
+    },
+    "answer": {
+     "ok": true,
+     "placements": [
+      {
+       "id": "Text#76",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       }
+      },
+      {
+       "id": "Text#89",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       }
+      },
+      {
+       "id": "Text#101",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "pins": [
+   {
+    "problem": {
+     "version": 1,
+     "container": {
+      "width": 14.222222222,
+      "height": 8
+     },
+     "safe": {
+      "x": 0.411111111,
+      "y": 0.4,
+      "width": 13.4,
+      "height": 7.2
+     },
+     "items": [
+      {
+       "id": "Text#152",
+       "name": "north",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.34328,
+        "width": 2.73504,
+        "height": 0.43344
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#165",
+       "name": "east",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#177",
+       "name": "south",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.70328,
+        "width": 2.74064,
+        "height": 0.43344
+       },
+       "movable": true
+      }
+     ],
+     "rules": {
+      "gap": 0.1,
+      "pins": {
+       "Text#165": {
+        "x": 10.611111111,
+        "y": 2.53336
+       }
+      },
+      "anchors": {}
+     }
+    },
+    "answer": {
+     "ok": true,
+     "placements": [
+      {
+       "id": "Text#152",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       }
+      },
+      {
+       "id": "Text#165",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       }
+      },
+      {
+       "id": "Text#177",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       }
+      }
+     ]
+    }
+   },
+   {
+    "problem": {
+     "version": 1,
+     "container": {
+      "width": 14.222222222,
+      "height": 8
+     },
+     "safe": {
+      "x": 0.411111111,
+      "y": 0.4,
+      "width": 13.4,
+      "height": 7.2
+     },
+     "items": [
+      {
+       "id": "Text#152",
+       "name": "north",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#165",
+       "name": "east",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#177",
+       "name": "south",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       },
+       "movable": true
+      }
+     ],
+     "rules": {
+      "gap": 0.1,
+      "pins": {
+       "Text#165": {
+        "x": 10.611111111,
+        "y": 2.53336
+       },
+       "Text#177": {
+        "x": 10.611111111,
+        "y": 2.5132
+       }
+      },
+      "anchors": {}
+     }
+    },
+    "answer": {
+     "ok": false,
+     "reason": "infeasible",
+     "category": "conflict",
+     "detail": {
+      "stage": "pins",
+      "ids": [
+       "Text#165",
+       "Text#177"
+      ],
+      "conflict": {
+       "rules": [
+        {
+         "name": "pin:Text#165"
+        },
+        {
+         "name": "pin:Text#177"
+        }
+       ]
+      }
+     },
+     "message": "The pins for Text#165 and Text#177 put them on top of each other"
+    }
+   },
+   {
+    "problem": {
+     "version": 1,
+     "container": {
+      "width": 14.222222222,
+      "height": 8
+     },
+     "safe": {
+      "x": 0.411111111,
+      "y": 0.4,
+      "width": 13.4,
+      "height": 7.2
+     },
+     "items": [
+      {
+       "id": "Text#152",
+       "name": "north",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#165",
+       "name": "east",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       },
+       "movable": true
+      },
+      {
+       "id": "Text#177",
+       "name": "south",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       },
+       "movable": true
+      }
+     ],
+     "rules": {
+      "gap": 0.1,
+      "pins": {
+       "Text#165": {
+        "x": 10.611111111,
+        "y": 2.53336
+       }
+      },
+      "anchors": {}
+     }
+    },
+    "answer": {
+     "ok": true,
+     "placements": [
+      {
+       "id": "Text#152",
+       "rect": {
+        "x": 10.611111111,
+        "y": 1.99992,
+        "width": 2.73504,
+        "height": 0.43344
+       }
+      },
+      {
+       "id": "Text#165",
+       "rect": {
+        "x": 10.611111111,
+        "y": 2.53336,
+        "width": 2.17672,
+        "height": 0.41328
+       }
+      },
+      {
+       "id": "Text#177",
+       "rect": {
+        "x": 10.611111111,
+        "y": 3.04664,
+        "width": 2.74064,
+        "height": 0.43344
+       }
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

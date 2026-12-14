@@ -56,6 +56,25 @@ Every failure, from a mutation or from a snapshot function, has the same fields:
 | `domain` | `conflict` | Refused value | Palette gamut, square root of a negative, divide by zero |
 | `unresolved` | `failed` | Inconclusive | The local nonlinear search did not converge. This does not prove infeasibility |
 
+The optional [ecmanim entry](ecmanim.md) uses the same fields and adds reasons of its own. Each maps to one category, and it reuses `unknown-target` (an id that is not in the scene) rather than a name of its own:
+
+| `reason` | `category` | Class | Typical cause |
+| --- | --- | --- | --- |
+| `space-mismatch` | `invalid` | Malformed input | A measurement, its text metrics or its anchor report is in a different coordinate space than the scene, or an anchor's space differs from the problem's and no `anchorTransform` was given |
+| `degenerate-size` | `invalid` | Malformed input | A movable item smaller than 1e-6 units |
+| `nested-targets` | `invalid` | Malformed input | A group and one of its descendants are both movable |
+| `duplicate-id` | `invalid` | Malformed input | Two measurements, or two labels, with one id |
+| `unsupported-geometry` | `invalid` | Malformed input | An obstacle or exclusion that is not a rectangle |
+| `size-changed` | `invalid` | Malformed input | A rectangle's size differs from its measurement |
+| `stale-measurement` | `missing` | Absent target | `applyPlan` found geometry that changed since it was measured |
+| `metric-unavailable` | `missing` | Absent target | A text metric is `null`, missing or `unavailable` |
+| `unknown-anchor` | `missing` | Absent target | An anchor name that does not exist |
+| `anchor-unavailable` | `missing` | Absent target | ecmanim listed the anchor under `undefinedAnchors`, a path sample index is past the samples, or an anchor lookup returned `{ ok: false }` |
+| `plan-rejected` | `conflict` | Refused | A chosen arrangement could not be committed |
+| `budget-exhausted` | `conflict` | Inconclusive | The collision search ran out of solves with no arrangement in hand. It does not prove infeasibility |
+| `apply-failed` | `failed` | Internal | A write threw in `applyPlan`; `detail.restored` says whether the rollback worked |
+| `solver-threw` | `failed` | Internal | A measure callback or an unexpected error in a solver |
+
 Snapshot failures use the same fields and the same categories:
 
 | `reason` | `category` |
