@@ -17,6 +17,6 @@ export const restoreSnapshot=(input,options)=>{
   const {ok,...report}=checked;
   return {ok:true,...report,model};
  }catch(error){
-  return {ok:false,code:'restore-failed',message:String(error?.message??error),kind:checked.kind,version:checked.from,requires:checked.requires};
+  return {ok:false,reason:'restore-failed',message:String(error?.message??error),kind:checked.kind,version:checked.from,requires:checked.requires};
  }
 };

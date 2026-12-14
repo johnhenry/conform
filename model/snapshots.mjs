@@ -14,27 +14,38 @@ const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&
 const own=(object,key)=>Object.hasOwn(object,key);
 const define=(target,key,value)=>Object.defineProperty(target,key,{value,enumerable:true,writable:true,configurable:true});
 
-/** Copy plain data only. Accessors, classes, functions, cycles and `undefined` are malformed. */
-const detach=(value,path='snapshot',depth=0)=>{
+// Limits applied while copying, so untrusted input is refused before it is walked in full. Real snapshots stay far below them.
+const MAX_WIDTH=1024,MAX_VALUES=200000;
+const isIndex=(key,length)=>typeof key==='string'&&/^(0|[1-9]\d*)$/.test(key)&&Number(key)<length;
+/** Copy plain data only. Accessors, classes, functions, cycles, sparse arrays and `undefined` are malformed. Reads descriptors, never getters. */
+const detach=(value,path='snapshot',depth=0,budget={count:0})=>{
+ if(++budget.count>MAX_VALUES)bad(path,'Snapshot is too large');
  if(depth>64)bad(path,'Snapshot is nested too deeply');
  if(value===null||['string','boolean'].includes(typeof value))return value;
  if(typeof value==='number'){if(!Number.isFinite(value))bad(path,'Numbers must be finite');return value;}
  if(Array.isArray(value)){
-  const keys=Reflect.ownKeys(value);
-  if(keys.length!==value.length+1)bad(path,'Arrays must be dense data');
-  return value.map((item,i)=>{
-   if(Object.getOwnPropertyDescriptor(value,i)?.get)bad(`${path}[${i}]`,'Accessors are not data');
-   return detach(item,`${path}[${i}]`,depth+1);
-  });
+  const {length}=value;
+  if(length>MAX_WIDTH)bad(path,'Array is too long');
+  if(!Reflect.ownKeys(value).every(key=>key==='length'||isIndex(key,length)))bad(path,'Arrays must be dense data');
+  const result=[];
+  for(let i=0;i<length;i++){
+   const descriptor=Object.getOwnPropertyDescriptor(value,i);
+   if(!descriptor)bad(`${path}[${i}]`,'Arrays must be dense data');
+   if(descriptor.get||descriptor.set)bad(`${path}[${i}]`,'Accessors are not data');
+   result.push(detach(descriptor.value,`${path}[${i}]`,depth+1,budget));
+  }
+  return result;
  }
  if(plain(value)){
+  const keys=Reflect.ownKeys(value);
+  if(keys.length>MAX_WIDTH)bad(path,'Object has too many fields');
   const result={};
-  for(const key of Reflect.ownKeys(value)){
+  for(const key of keys){
    if(typeof key==='symbol')bad(path,'Symbol keys are not data');
    const descriptor=Object.getOwnPropertyDescriptor(value,key);
    if(!descriptor.enumerable)continue;
    if(descriptor.get||descriptor.set)bad(`${path}.${key}`,'Accessors are not data');
-   define(result,key,detach(descriptor.value,`${path}.${key}`,depth+1));
+   define(result,key,detach(descriptor.value,`${path}.${key}`,depth+1,budget));
   }
   return result;
  }
@@ -50,7 +61,9 @@ const number=(value,path,{min=-1e6,max=1e6,exclusiveMin=false}={})=>{
  if(value<min||value>max||(exclusiveMin&&value===min))bad(path,`Number is out of range ${exclusiveMin?'(>':'['}${min}, ${max}]`);
  return value;
 };
+// Layouts reserve `container` for the canvas; palette colors and scalar paths do not.
 const validName=name=>typeof name==='string'&&NAME.test(name)&&!RESERVED.includes(name);
+const validColor=name=>typeof name==='string'&&NAME.test(name)&&!['constructor','prototype'].includes(name);
 
 const expression=(value,path,pathOk,tree)=>{
  only(value,['constant','terms','tree'],path);
@@ -134,7 +147,7 @@ const bounds=(snapshot,paths,path)=>{
  }
 };
 const validateLayout=snapshot=>{
- only(snapshot,['version','width','height','inset','minSize','nodes','rules'],'snapshot');
+ only(snapshot,['version','kind','width','height','inset','minSize','nodes','rules'],'snapshot');
  number(snapshot.width,'snapshot.width',{min:0,max:10000,exclusiveMin:true});
  number(snapshot.height,'snapshot.height',{min:0,max:10000,exclusiveMin:true});
  number(snapshot.inset,'snapshot.inset',{min:0});
@@ -169,7 +182,7 @@ const validatePalette=snapshot=>{
  const paths=[];
  for(const [name,color] of Object.entries(snapshot.values)){
   const at=`snapshot.values.${name}`;
-  if(!validName(name))bad(at,'Invalid color name');
+  if(!validColor(name))bad(at,'Invalid color name');
   only(color,CHANNELS,at);
   for(const channel of CHANNELS){
    if(color[channel]===undefined)bad(`${at}.${channel}`,'Missing channel');
@@ -193,34 +206,34 @@ export const formats=Object.freeze({
 
 const kindOf=snapshot=>{
  if(snapshot.kind!==undefined){
-  if(typeof snapshot.kind!=='string'||!['scalars','palette'].includes(snapshot.kind))return {code:'unknown-kind',message:`Unknown snapshot kind ${typeof snapshot.kind==='string'?JSON.stringify(snapshot.kind):typeof snapshot.kind}`};
+  if(typeof snapshot.kind!=='string'||!['layout','scalars','palette'].includes(snapshot.kind))return {reason:'unknown-kind',message:`Unknown snapshot kind ${typeof snapshot.kind==='string'?JSON.stringify(snapshot.kind):typeof snapshot.kind}`};
   return {kind:snapshot.kind};
  }
- if(Array.isArray(snapshot.nodes))return {kind:'layout'};
- return {code:'unknown-kind',message:'Cannot tell which model produced this snapshot'};
+ // Layouts saved before `kind` existed are recognised by their nodes, whatever version they declare.
+ if(own(snapshot,'nodes'))return {kind:'layout'};
+ return {reason:'unknown-kind',message:'Cannot tell which model produced this snapshot'};
 };
 
 /** Build the check and migrate functions over a format table. Exported for tests that inject steps. */
 export const createSnapshotTools=(table=formats)=>{
  const migrate=input=>{
   let data;
-  try{data=detach(input);}catch(error){
-   if(error instanceof Bad)return {ok:false,code:'malformed',message:error.message,path:error.path};
-   throw error;
+  // A hostile object (a throwing Proxy trap, a revoked proxy) is malformed data, never an exception.
+  try{data=detach(input);if(!plain(data))return {ok:false,reason:'malformed',message:'Expected a snapshot object',path:'snapshot'};}catch(error){
+   return {ok:false,reason:'malformed',message:error instanceof Bad?error.message:'The snapshot could not be read as plain data',path:error instanceof Bad?error.path:'snapshot'};
   }
-  if(!plain(data))return {ok:false,code:'malformed',message:'Expected a snapshot object',path:'snapshot'};
   const found=kindOf(data);
-  if(!found.kind)return {ok:false,code:found.code,message:found.message};
+  if(!found.kind)return {ok:false,reason:found.reason,message:found.message};
   const {kind}=found,format=table[kind],version=data.version;
-  if(!Number.isInteger(version)||version<1)return {ok:false,code:'malformed',message:'Expected a positive integer version',path:'snapshot.version',kind};
-  if(version>format.current)return {ok:false,code:'future-version',message:`This ${kind} snapshot is version ${version}; this library reads up to version ${format.current}. It was saved by a newer release and is never downgraded.`,kind,version};
-  if(!format.versions[version])return {ok:false,code:'unsupported-version',message:`${kind} snapshot version ${version} is no longer supported; versions ${Object.keys(format.versions).join(', ')} are readable.`,kind,version};
+  if(!Number.isInteger(version)||version<1)return {ok:false,reason:'malformed',message:'Expected a positive integer version',path:'snapshot.version',kind};
+  if(version>format.current)return {ok:false,reason:'future-version',message:`This ${kind} snapshot is version ${version}; this library reads up to version ${format.current}. It was saved by a newer release and is never downgraded.`,kind,version};
+  if(!format.versions[version])return {ok:false,reason:'unsupported-version',message:`${kind} snapshot version ${version} is no longer supported; versions ${Object.keys(format.versions).join(', ')} are readable.`,kind,version};
   try{
    let info=format.versions[version](data);
    let current=version;
    while(current<format.current){
     const step=format.migrations[current];
-    if(!step)return {ok:false,code:'unsupported-version',message:`No migration from ${kind} version ${current}`,kind,version};
+    if(!step)return {ok:false,reason:'unsupported-version',message:`No migration from ${kind} version ${current}`,kind,version};
     data=detach(step(structuredClone(data)));
     current+=1;
     if(data.version!==current)bad('snapshot.version','A migration must set the next version');
@@ -228,19 +241,22 @@ export const createSnapshotTools=(table=formats)=>{
    }
    return {ok:true,kind,from:version,to:format.current,migrated:version!==format.current,snapshot:data,requires:{solver:info.solver}};
   }catch(error){
-   if(error instanceof Bad)return {ok:false,code:'malformed',message:error.message,path:error.path,kind,version};
-   throw error;
+   if(error instanceof Bad)return {ok:false,reason:'malformed',message:error.message,path:error.path,kind,version};
+   return {ok:false,reason:'malformed',message:'A migration step failed on this snapshot',path:'snapshot',kind,version};
   }
  };
- const check=(input,{solver}={})=>{
+ const check=(input,options)=>{
   const answer=migrate(input);
   if(!answer.ok)return answer;
+  // Options are advice from the caller: null, a primitive or a hostile object means no solver was given.
+  let solver,valid=true;
+  try{solver=options?.solver;valid=solver===undefined||(solver?.kind==='nonlinear'&&typeof solver.solve==='function');}catch{valid=false;}
   const {snapshot:_,...report}=answer;
   const {kind,requires}=answer;
   if(kind==='scalars'){
-   if(solver!==undefined&&(solver?.kind!=='nonlinear'||typeof solver.solve!=='function'))return {ok:false,code:'solver-mismatch',message:'Invalid solver',kind,version:answer.from,requires};
-   if(requires.solver&&!solver)return {ok:false,code:'missing-solver',message:`This snapshot was saved with the ${requires.solver} solver. Provide it to restore.`,kind,version:answer.from,requires};
-   if(!requires.solver&&solver)return {ok:false,code:'solver-mismatch',message:'This snapshot was saved without a solver. Restore it without one.',kind,version:answer.from,requires};
+   if(!valid)return {ok:false,reason:'solver-mismatch',message:'Invalid solver',kind,version:answer.from,requires};
+   if(requires.solver&&!solver)return {ok:false,reason:'missing-solver',message:`This snapshot was saved with the ${requires.solver} solver. Provide it to restore.`,kind,version:answer.from,requires};
+   if(!requires.solver&&solver)return {ok:false,reason:'solver-mismatch',message:'This snapshot was saved without a solver. Restore it without one.',kind,version:answer.from,requires};
   }
   return report;
  };

@@ -78,8 +78,8 @@ test('nonlinear expressions compose, survive serialization and reject invalid do
  }
  const m=createModel({values:{a:-1,b:0},solver:nonlinear()});
  const {a,b}=m.refs;
- assert.equal(m.add(equal(a.sqrt(),b)).reason,'domain');
- assert.equal(m.add(equal(a.dividedBy(b),2)).reason,'domain');
+ assert.equal(m.add(equal(a.sqrt(),b)).category,'domain');
+ assert.equal(m.add(equal(a.dividedBy(b),2)).category,'domain');
  assert.equal(m.rules.length,0);
 });
 

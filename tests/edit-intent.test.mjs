@@ -130,10 +130,10 @@ test('aspect and axis options',()=>{
  near(box(vertical).x,100);near(box(vertical).width,200);
  for(const bad of [{aspect:0},{aspect:'wide'},{axis:'z'},{preserve:['left','left','nope']},{preserve:5},{unknown:true}]){
   const answer=stage().edit('a',{x:60},bad);
-  assert.equal(answer.ok,false,JSON.stringify(bad));assert.equal(answer.code,'invalid-input');
+  assert.equal(answer.ok,false,JSON.stringify(bad));assert.equal(answer.reason,'invalid-input');
  }
  const canvas=stage();
- assert.equal(canvas.edit(canvas.container.width,500,{preserve:'left'}).code,'invalid-input');
+ assert.equal(canvas.edit(canvas.container.width,500,{preserve:'left'}).reason,'invalid-input');
 });
 
 test('temporary preferences never reach snapshots, history or later edits',()=>{

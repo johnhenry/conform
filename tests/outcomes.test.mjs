@@ -60,14 +60,14 @@ test('other mutations report applied or unchanged, and rejected results carry st
  ];
  for(const [answer,code,reason] of codes){
   assert.equal(answer.ok,false);assert.equal(answer.outcome,'rejected');
-  assert.equal(answer.code,code,answer.message);assert.equal(answer.reason,reason);
+  assert.equal(answer.reason,code,answer.message);assert.equal(answer.category,reason);
   assert.equal(typeof answer.message,'string');assert.ok(answer.values);
  }
  const many=createLayout({bounds:{width:2000,height:2000},objects:objectsOf(16)});
  const over=many.addObject('extra',{x:16,y:16,width:48,height:48});
- assert.equal(over.code,'limit-exceeded');
+ assert.equal(over.reason,'limit-exceeded');
  const rules=Array.from({length:65},(_,i)=>atLeast(many.refs.o0.width,48+i*.001));
- assert.equal(many.add(rules).code,'limit-exceeded');
+ assert.equal(many.add(rules).reason,'limit-exceeded');
 });
 
 test('scalar and palette results use the same contract, including domain and unresolved failures',()=>{
@@ -78,19 +78,19 @@ test('scalar and palette results use the same contract, including domain and unr
  const capped=m.edit('x',30);
  assert.equal(capped.outcome,'adjusted');assert.deepEqual(capped.edits,[{path:'x',requested:30,accepted:15}]);
  assert.equal(m.edit('x',15).outcome,'unchanged');
- assert.equal(m.edit('nope',1).code,'unknown-target');
- assert.equal(m.edit('x',Infinity).code,'invalid-input');
+ assert.equal(m.edit('nope',1).reason,'unknown-target');
+ assert.equal(m.edit('x',Infinity).reason,'invalid-input');
  const conflict=m.add(atLeast(m.refs.x,20));
- assert.equal(conflict.code,'infeasible');assert.equal(conflict.reason,'conflict');
+ assert.equal(conflict.reason,'infeasible');assert.equal(conflict.category,'conflict');
  const p=createPalette({colors:{ink:{lightness:.6,chroma:.05,hue:30}}});
  const gamut=p.edit('ink',{chroma:.9});
- assert.equal(gamut.ok,false);assert.equal(gamut.code,'domain');assert.equal(gamut.reason,'domain');assert.equal(gamut.outcome,'rejected');
+ assert.equal(gamut.ok,false);assert.equal(gamut.reason,'domain');assert.equal(gamut.category,'domain');assert.equal(gamut.outcome,'rejected');
  const hue=p.edit('ink.hue',90);
  assert.equal(hue.outcome,'applied');assert.equal(hue.edits[0].path,'ink.hue');
  const n=createModel({values:{x:-2,y:4},solver:nonlinear()});
  n.add(equal(n.refs.y,n.refs.x.squared()));
  const bad=n.edit('y',-9);
- assert.ok(['domain','unresolved'].includes(bad.code));assert.equal(bad.reason,bad.code);
+ assert.ok(['domain','unresolved'].includes(bad.reason));assert.equal(bad.category,bad.reason);
 });
 
 test('simulate and transaction report one outcome and the same codes',()=>{
@@ -119,11 +119,11 @@ test('simulate and transaction report one outcome and the same codes',()=>{
  const before=l.snapshot;
  const failing=m=>{m.edit('a',{x:30});m.add(equal(m.refs.a.width,200));m.edit('b',{x:240});};
  for(const answer of [l.simulate(failing),l.transaction(failing)]){
-  assert.equal(answer.ok,false);assert.equal(answer.outcome,'rejected');assert.equal(answer.code,'infeasible');assert.equal(answer.reason,'conflict');
+  assert.equal(answer.ok,false);assert.equal(answer.outcome,'rejected');assert.equal(answer.reason,'infeasible');assert.equal(answer.category,'conflict');
  }
  assert.deepEqual(l.snapshot,before);
  const typo=m=>m.edit('ghost',{x:1});
- assert.equal(l.simulate(typo).code,'unknown-target');assert.equal(l.transaction(typo).code,'unknown-target');
+ assert.equal(l.simulate(typo).reason,'unknown-target');assert.equal(l.transaction(typo).reason,'unknown-target');
  assert.throws(()=>l.simulate(()=>{throw new RangeError('boom');}),RangeError);
  assert.throws(()=>l.simulate(()=>{},{context:'yes'}),TypeError);
  assert.throws(()=>l.simulate(()=>{},{extra:1}),TypeError);
@@ -142,7 +142,7 @@ test('gestures report outcomes on update, commit and cancel',()=>{
  const dropped=l.beginEdit('b');dropped.update({x:260});
  assert.equal(dropped.cancel().outcome,'unchanged');
  const rejected=l.beginEdit('a').update({width:'x'});
- assert.equal(rejected.outcome,'rejected');assert.equal(rejected.code,'invalid-input');
+ assert.equal(rejected.outcome,'rejected');assert.equal(rejected.reason,'invalid-input');
 });
 
 const crowded=()=>{
@@ -160,7 +160,7 @@ test('a conflict names the minimal required rules, the limits and recovers after
  const before=l.snapshot,history=l.canUndo;
  assert.equal(l.explainConflict(),null);
  const bad=l.add(atLeast(a.width,300,{name:'A minimum'}));
- assert.equal(bad.code,'infeasible');assert.ok(bad.draft);
+ assert.equal(bad.reason,'infeasible');assert.ok(bad.draft);
  const why=l.explainConflict();
  assert.equal(why.kind,'infeasible');assert.equal(why.minimal,true);
  assert.deepEqual(why.rules.map(r=>r.name),['Gap','Shared width','A minimum']);
@@ -183,7 +183,7 @@ test('diagnosis is opt-in on simulate and transaction and leaves state, history 
  assert.equal(plain.ok,false);assert.equal('conflict' in plain,false);
  const before=JSON.stringify(l.snapshot);
  const diagnosed=l.simulate(request,{diagnose:true});
- assert.equal(diagnosed.code,'infeasible');
+ assert.equal(diagnosed.reason,'infeasible');
  assert.deepEqual(diagnosed.conflict.rules.map(r=>r.name),['Gap','Shared width','A minimum']);
  assert.deepEqual(diagnosed.conflict.edits,[{path:'b.x',requested:300}]);
  const committed=l.transaction(request,{diagnose:true});
@@ -193,7 +193,7 @@ test('diagnosis is opt-in on simulate and transaction and leaves state, history 
  // A feasible request never gets an explanation, and malformed input is not a conflict.
  assert.equal('conflict' in l.simulate(m=>m.edit('a',{width:110}),{diagnose:true}),false);
  const malformed=l.simulate(m=>m.edit('ghost',{x:1}),{diagnose:true});
- assert.equal(malformed.code,'unknown-target');assert.equal('conflict' in malformed,false);
+ assert.equal(malformed.reason,'unknown-target');assert.equal('conflict' in malformed,false);
  assert.ok(a);
 });
 
@@ -202,7 +202,7 @@ test('contradicting rules need no built-in limit; scalar bounds are named when t
  const first=m.add(equal(m.refs.x,3,{name:'Pin low'}));
  assert.equal(first.ok,true);
  const clash=m.add(equal(m.refs.x,4,{name:'Pin high'}));
- assert.equal(clash.code,'infeasible');
+ assert.equal(clash.reason,'infeasible');
  const why=m.explainConflict();
  assert.deepEqual(why.rules.map(r=>r.name),['Pin low','Pin high']);
  assert.deepEqual(why.bounds,[]);

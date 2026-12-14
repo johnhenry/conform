@@ -148,7 +148,7 @@ $('#relationship-form').onsubmit=event=>{
  try{const layout=fromSnapshot(model);const rule=formRule(layout,{type:$('#rule-type').value,refs:$('#rule-refs').value,amount:Number($('#rule-amount').value),ratio:$('#rule-ratio').value});
  const answer=layout.add(rule);
  if(answer.ok)command(layout.snapshot);
- else if(answer.reason==='conflict'){command(answer.draft); }else status('error',answer.message);
+ else if(answer.category==='conflict'){command(answer.draft); }else status('error',answer.message);
  }catch(error){status('error',error.message);}
 };
 const statistics=values=>{const sorted=[...values].sort((a,b)=>a-b);return {samples:values.length,medianMs:sorted[Math.floor(sorted.length/2)],p95Ms:sorted[Math.ceil(sorted.length*.95)-1],maxMs:sorted.at(-1)};};

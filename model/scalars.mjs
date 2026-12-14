@@ -1,5 +1,5 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
-import {codeOf,problem} from './outcome.mjs';
+import {codeOf,problem,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
 import {read,flattenRules,readDescriptor,expression,finite} from './expressions.mjs';
@@ -59,9 +59,9 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
   validate(expand(solved));return {...draft,values:solved};
  };
  const result=extra=>({ok:true,values:expand(state.values),...extra});
- const failure=e=>({ok:false,outcome:'rejected',reason:['conflict','domain','unresolved'].includes(e.code)?e.code:'invalid',code:codeOf(e),message:e.message,values:expand(state.values)});
+ const failure=e=>({ok:false,outcome:'rejected',reason:codeOf(e),category:['conflict','domain','unresolved'].includes(e.code)?e.code:'invalid',message:e.message,values:expand(state.values)});
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
- const remember=before=>{if(JSON.stringify(before)!==JSON.stringify(state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
+ const remember=before=>{if(!sameState(before,state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
  const attempt=(change,edit,record=true)=>{const before=clone(state);trace.conflict=undefined;let draft;try{draft=clone(state);change(draft);state=solve(draft,edit);if(edit)trace.last={draft,edits:edit};if(record)remember(before);return result();}catch(e){state=before;if(e.code==='conflict'&&draft)trace.conflict={draft:clone(draft),edits:edit};return failure(e);}};
  const ids=handle=>{const selected=typeof handle==='string'?[handle]:handle?.ids;if(!Array.isArray(selected)||!selected.length||selected.some(id=>!state.rules.some(r=>r.id===id)))throw problem('unknown-rule','Unknown rule handle');return selected;};
  const resolveTarget=target=>{
@@ -93,9 +93,9 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
   add:(...rules)=>{idle();try{if(!rules.length)throw new TypeError('Provide at least one rule');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>d.rules.push(...added));return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
   remove:handle=>{idle();try{const selected=ids(handle);return attempt(d=>{d.rules=d.rules.filter(r=>!selected.includes(r.id));});}catch(e){return failure(e);}},
   replace:(handle,...rules)=>{idle();try{const selected=ids(handle);if(!rules.length)throw new TypeError('Provide replacement rules');const added=flattenRules(rules).map(rule=>({...serialize(rule),id:`r${++sequence}`})),answer=attempt(d=>{d.rules=[...d.rules.filter(r=>!selected.includes(r.id)),...added];});return answer.ok?{...answer,handle:Object.freeze({ids:Object.freeze(added.map(r=>r.id))})}:answer;}catch(e){return failure(e);}},
-  edit:(target,value)=>{idle();return update(target,value);},
+  edit:(target,value,...rest)=>{idle();return rest.length&&rest[0]!==undefined?failure(new TypeError('Only layouts take edit options')):update(target,value);},
   undo:()=>{idle();if(past.length){future.push(clone(state));state=past.pop();}return result();},redo:()=>{idle();if(future.length){past.push(clone(state));state=future.pop();}return result();},
-  beginEdit:target=>{idle();const ref=resolveTarget(target);const before=clone(state),active={};gesture=active;const ensure=()=>{if(gesture!==active)throw new Error('Gesture is closed');};return {update:value=>{ensure();return update(ref,value,false,true);},commit:()=>{ensure();gesture=undefined;remember(before);return result();},cancel:()=>{ensure();gesture=undefined;state=before;return result();}};},
+  beginEdit:(target,options)=>{idle();if(options!==undefined)throw new TypeError('Only layouts take edit options');const ref=resolveTarget(target);const before=clone(state),active={};gesture=active;const ensure=()=>{if(gesture!==active)throw new Error('Gesture is closed');};return {update:(value,override)=>{ensure();return override!==undefined?failure(new TypeError('Only layouts take edit options')):update(ref,value,false,true);},commit:()=>{ensure();gesture=undefined;remember(before);return result();},cancel:()=>{ensure();gesture=undefined;state=before;return result();}};},
  };
  if(saved){
   state.rules=importRules(api,saved.rules,serialize,descriptorFromRule);

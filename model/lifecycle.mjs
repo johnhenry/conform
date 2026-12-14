@@ -4,6 +4,8 @@ import {sameState,TOLERANCE,problem} from './outcome.mjs';
 import {diffValid} from './diff.mjs';
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Accepted states within solver noise are the same state, for history and for notifications alike.
+const close=sameState;
 const order=(a,b)=>a<b?-1:a>b?1:0;
 const byId=(a,b)=>Number(a.id.slice(1))-Number(b.id.slice(1));
 const fieldKey=key=>key.startsWith('$root.')?'container.'+key.slice(6):key;
@@ -12,6 +14,9 @@ const plainLabel=e=>{
  return e.constant===0&&terms.length===1&&terms[0][1]===1?fieldKey(terms[0][0]):null;
 };
 const adjustedEffect=effect=>Math.abs(effect.requested-effect.accepted)>TOLERANCE;
+// A later edit of the same path replaces an earlier one: only its final word decides whether the request was adjusted.
+const finalEdits=edits=>{const last=new Map();edits.forEach((edit,i)=>last.set(edit.path??`#${i}`,edit));return [...last.values()];};
+const anyAdjusted=edits=>finalEdits(edits).some(adjustedEffect);
 const touches=(rule,watch)=>[...rule.expressions,...(rule.total?[rule.total]:[])].some(e=>Object.keys(e.terms).some(key=>watch.has(fieldKey(key))));
 const OPTIONS=['name','context','diagnose'];
 export const importRules=(api,rules,serialize,descriptor)=>{
@@ -39,7 +44,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
  const inspect=target=>inspection(api,target,evaluate);
  Object.defineProperties(api,{
   rules:{get:()=>api.snapshot.rules},
-  canReset:{get:()=>!same(entryState(initial),entryState(capture()))},
+  canReset:{get:()=>!close(entryState(initial),entryState(capture()))},
   undoLabel:{get:()=>labels.get(past.at(-1))??null},
   redoLabel:{get:()=>labels.get(future.at(-1))??null}
  });
@@ -54,7 +59,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   const send=()=>{
    let next;
    try{next=get();}catch{next=undefined;}
-   if(same(previous,next))return;
+   if(close(previous,next))return;
    previous=next;listener(whole?api.values:next);
   };
   listeners.add(send);
@@ -70,10 +75,10 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
  const conclude=(answer,before,{edit=false,key}={})=>{
   if(!answer.ok)return answer;
   const edits=edit?effects():[];
-  const adjusted=edits.some(adjustedEffect);
+  const adjusted=anyAdjusted(edits);
   const changed=!sameState(entryState(before),entryState(capture()));
   if(batch){
-   batch.edits.push(...edits);batch.adjusted||=adjusted;
+   batch.edits.push(...edits);
    if(edit)for(const [e] of trace.last.edits.filter(([,,tier])=>tier!=='intent'))for(const k of Object.keys(e.terms))batch.fields.add(fieldKey(k));
   }
   return {...answer,outcome:adjusted?'adjusted':changed?'applied':'unchanged',edits};
@@ -104,7 +109,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
  const buildChange=(beforeSnapshot,afterSnapshot,details)=>{
   const diff=diffValid(beforeSnapshot,afterSnapshot);
   const requested=[...new Set(details.edits.map(e=>e.path).filter(Boolean))].sort(order);
-  const adjusted=[...new Set(details.edits.filter(adjustedEffect).map(e=>e.path).filter(Boolean))].sort(order);
+  const adjusted=[...new Set(finalEdits(details.edits).filter(adjustedEffect).map(e=>e.path).filter(Boolean))].sort(order);
   const watch=new Set([...diff.paths,...details.fields]);
   return {diff,context:{
    requested,adjusted,
@@ -121,7 +126,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   if(typeof context!=='boolean'||typeof diagnose!=='boolean')throw new TypeError('context and diagnose must be booleans');
   if(batch||typeof fn!=='function'||fn.constructor?.name==='AsyncFunction')throw new TypeError('Use a synchronous, non-nested callback');
   const before=capture(),undo=past.slice(),redo=future.slice(),last=trace.last,lastConflict=trace.conflict,beforeSnapshot=context?api.snapshot:undefined;
-  batch={original:api.values,edits:[],fields:new Set(),replacements:[],adjusted:false};let commit=false;
+  batch={original:api.values,edits:[],fields:new Set(),replacements:[]};let commit=false,rejection;
   // The callback gets a view that stops working when this call ends, so a
   // deferred edit from an async callback cannot reach the live model.
   let open=true;
@@ -134,17 +139,22 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    if(returned?.then)throw new TypeError('Use a synchronous callback');
    if(batch.failure){
     const failed={...batch.failure,values:batch.original};
-    if(diagnose&&failed.code==='infeasible')failed.conflict=impliedConflict(batch.conflict,batch.edits);
+    rejection=true;
+    if(diagnose&&failed.reason==='infeasible')failed.conflict=impliedConflict(batch.conflict,batch.edits);
     return failed;
    }
    const answer=result(),changed=!sameState(entryState(before),entryState(capture()));
-   const done={...answer,outcome:batch.adjusted?'adjusted':changed?'applied':'unchanged',edits:batch.edits};
+   const done={...answer,outcome:anyAdjusted(batch.edits)?'adjusted':changed?'applied':'unchanged',edits:batch.edits};
    if(context)done.change=buildChange(beforeSnapshot,api.snapshot,batch);
    commit=!simulating;return done;
   }finally{
    open=false;batch=undefined;past.splice(0,past.length,...undo);future.splice(0,future.length,...redo);
    if(commit){remember(before);if(name&&past.at(-1)===before)labels.set(before,name);notify();}
-   else{restore(before);trace.last=last;trace.conflict=lastConflict;}
+   else{
+    restore(before);trace.last=last;
+    // A rejected transaction supersedes the earlier rejection, so the stale one must not be reported: it explains nothing now (pass diagnose to the transaction to explain it). A simulation changes no diagnostics and a throw is not a rejection.
+    trace.conflict=rejection&&!simulating?undefined:lastConflict;
+   }
   }
  };
  const toggle=(handle,disabled)=>attempt(d=>{
@@ -205,6 +215,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    const before=capture(),answer=mutate(...args);
    if(label)labels.set((key==='undo'?future:past).at(-1),label);
    if(!answer.ok){if(batch&&!batch.failure){batch.failure=answer;batch.conflict=trace.conflict;}return answer;}
+   trace.conflict=undefined;
    if(key!=='edit')trace.last=undefined;
    if(key==='replace'&&batch)batch.replacements.push({removed:idsOf(args[0]),added:answer.handle.ids});
    const done=conclude(answer,before,{edit:key==='edit',key});

@@ -16,8 +16,8 @@ test('nested groups commit, replace, remove and undo atomically in both model ki
  for(const m of [createModel({values:{x:10,y:20}}),layout()]){
   const scalar=!m.object,x=m.variable(scalar?'x':'a.width'),y=m.variable(scalar?'y':'b.width'),before=m.snapshot;
   const r=m.add([[equal(x,100)],[share([x,y])]]);assert.ok(r.ok);assert.equal(r.handle.ids.length,2);near(m.value(y),100);m.undo();assert.deepEqual(m.snapshot,before);m.redo();
-  const accepted=m.snapshot;assert.equal(m.replace(r.handle,[[equal(x,100)],[equal(x,200)]]).reason,'conflict');assert.deepEqual(m.snapshot,accepted);
-  const cycle=[];cycle.push(cycle);for(const invalid of [cycle,[[],[]],[null],Array.from({length:65},()=>equal(x,100))]){assert.equal(m.add(invalid).reason,'invalid');assert.deepEqual(m.snapshot,accepted);}
+  const accepted=m.snapshot;assert.equal(m.replace(r.handle,[[equal(x,100)],[equal(x,200)]]).category,'conflict');assert.deepEqual(m.snapshot,accepted);
+  const cycle=[];cycle.push(cycle);for(const invalid of [cycle,[[],[]],[null],Array.from({length:65},()=>equal(x,100))]){assert.equal(m.add(invalid).category,'invalid');assert.deepEqual(m.snapshot,accepted);}
   const replaced=m.replace(r.handle,[[equal(x,150),share([x,y])]]);assert.ok(replaced.ok);near(m.value(y),150);assert.ok(m.remove(replaced.handle).ok);
  }
  const m=layout(),a=m.object('a'),b=m.object('b');assert.ok(m.add([centerOn(a,b),[equalSize([a,b],{strength:'strong'})]]).ok);assert.equal(m.snapshot.rules.length,4);
@@ -25,15 +25,15 @@ test('nested groups commit, replace, remove and undo atomically in both model ki
 test('palette channel patches are simultaneous, undoable, and reject without partial changes',()=>{
  const p=palette(),brand=p.color('brand');const before=p.snapshot;
  // Black is valid only when lightness and chroma change together.
- assert.equal(p.edit(brand.lightness,0).reason,'domain');assert.ok(p.edit(brand,{lightness:0,chroma:0,hue:70}).ok);near(p.values.brand.lightness,0);near(p.values.brand.chroma,0);near(p.values.brand.hue,70);
+ assert.equal(p.edit(brand.lightness,0).category,'domain');assert.ok(p.edit(brand,{lightness:0,chroma:0,hue:70}).ok);near(p.values.brand.lightness,0);near(p.values.brand.chroma,0);near(p.values.brand.hue,70);
  p.undo();assert.deepEqual(p.snapshot,before);p.redo();near(p.values.brand.lightness,0);
  const accepted=p.snapshot;for(const patch of [{lightness:.6,chroma:.5},{hue:NaN},{unknown:1},{},[]]){assert.equal(p.edit('brand',patch).ok,false);assert.deepEqual(p.snapshot,accepted);}
- assert.equal(p.edit(brand,40).reason,'invalid');assert.equal(p.edit(brand.hue,{hue:40}).reason,'invalid');assert.equal(p.edit(palette().color('brand'),{hue:70}).reason,'invalid');
+ assert.equal(p.edit(brand,40).category,'invalid');assert.equal(p.edit(brand.hue,{hue:40}).category,'invalid');assert.equal(p.edit(palette().color('brand'),{hue:70}).category,'invalid');
 });
 test('palette and layout gestures accept only their selected target shape',()=>{
- const p=palette(),before=p.snapshot,gesture=p.beginEdit('brand');assert.equal(gesture.update(40).reason,'invalid');assert.ok(gesture.update({hue:70,chroma:.06}).ok);assert.equal(gesture.update({chroma:.5}).reason,'domain');near(p.values.brand.hue,70);gesture.commit();p.undo();assert.deepEqual(p.snapshot,before);assert.throws(()=>gesture.update({hue:30}),/closed/);
- const scalar=p.beginEdit('brand.hue');assert.equal(scalar.update({hue:60}).reason,'invalid');scalar.update(60);scalar.cancel();assert.deepEqual(p.snapshot,before);
- const m=layout(),object=m.beginEdit('a');assert.equal(object.update(42).reason,'invalid');assert.ok(object.update({x:42}).ok);object.cancel();const width=m.beginEdit('a.width');assert.equal(width.update({width:140}).reason,'invalid');width.cancel();
+ const p=palette(),before=p.snapshot,gesture=p.beginEdit('brand');assert.equal(gesture.update(40).category,'invalid');assert.ok(gesture.update({hue:70,chroma:.06}).ok);assert.equal(gesture.update({chroma:.5}).category,'domain');near(p.values.brand.hue,70);gesture.commit();p.undo();assert.deepEqual(p.snapshot,before);assert.throws(()=>gesture.update({hue:30}),/closed/);
+ const scalar=p.beginEdit('brand.hue');assert.equal(scalar.update({hue:60}).category,'invalid');scalar.update(60);scalar.cancel();assert.deepEqual(p.snapshot,before);
+ const m=layout(),object=m.beginEdit('a');assert.equal(object.update(42).category,'invalid');assert.ok(object.update({x:42}).ok);object.cancel();const width=m.beginEdit('a.width');assert.equal(width.update({width:140}).category,'invalid');width.cancel();
 });
 
 test('prefer keeps every variadic rule and supports nested arrays with trailing options',()=>{
@@ -65,7 +65,7 @@ test('mixed recipe groups stay atomic and distribution keeps required totals',()
  assert.equal(p.add(prefer(complementary(accent,brand),[equal(brand.hue,30)])).handle.ids.length,2);
  const n=createModel({values:{x:4,y:6}}),{x,y}=n.refs;
  assert.ok(n.add(prefer(distribute([x,y],{total:10,min:2}),equal(y,3))).ok);
- assert.equal(n.add(equal(x,11)).reason,'conflict');
+ assert.equal(n.add(equal(x,11)).category,'conflict');
 });
 test('reject malformed preferences, extra operands and silent option mistakes',()=>{
  const m=createModel({values:{x:0,y:1}}),{x,y}=m.refs;

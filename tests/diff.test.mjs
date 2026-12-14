@@ -114,12 +114,12 @@ test('results are detached from both operands and from each other',()=>{
 
 test('incompatible snapshots are reported with a code instead of a misleading diff',()=>{
  const l=stage().snapshot,m=createModel({values:{x:1}}).snapshot,p=createPalette({colors:{ink:{lightness:.2,chroma:0,hue:0}}}).snapshot;
- assert.equal(diffSnapshots(l,m).code,'incompatible-kind');
- assert.equal(diffSnapshots(m,p).code,'incompatible-kind');
- assert.equal(diffSnapshots(m,{...m,version:7}).code,'future-version');
+ assert.equal(diffSnapshots(l,m).reason,'incompatible-kind');
+ assert.equal(diffSnapshots(m,p).reason,'incompatible-kind');
+ assert.equal(diffSnapshots(m,{...m,version:7}).reason,'future-version');
  assert.match(diffSnapshots(m,{...m,version:7}).message,/after snapshot/);
- assert.equal(diffSnapshots({...l,version:1},l).code,'unsupported-version');
- assert.equal(diffSnapshots(null,m).code,'malformed');
- assert.equal(diffSnapshots(m,{...m,values:{x:'1'}}).code,'malformed');
+ assert.equal(diffSnapshots({...l,version:1},l).reason,'unsupported-version');
+ assert.equal(diffSnapshots(null,m).reason,'malformed');
+ assert.equal(diffSnapshots(m,{...m,values:{x:'1'}}).reason,'malformed');
  assert.equal(diffSnapshots(m,m).ok,true);
 });

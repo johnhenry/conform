@@ -12,17 +12,17 @@ test('share derived edges and cross-axis properties with unequal sizes',()=>{
 test('distribution handles width or height, arbitrary membership and expression totals',()=>{
  for(const axis of ['width','height']){const l=make(),a=l.object('a'),b=l.object('b'),c=l.object('c');const added=l.add(distribute([a[axis],b[axis],c[axis]],{total:l.container[axis].plus(-100),min:50,ratio:[2,1,1]}));assert.ok(added.ok);const v=l.values;near(v.a[axis],2*v.b[axis]);near(v.b[axis],v.c[axis]);near(Object.values(v).reduce((sum,n)=>sum+n[axis],0),(axis==='width'?900:700)-100);
  assert.ok(l.edit(a[axis],300).ok);near(l.values.a[axis],300);assert.ok(l.resize({[axis]:1000}).ok);near(Object.values(l.values).reduce((s,n)=>s+n[axis],0),900);
- const before=l.snapshot;const failed=l.replace(added.handle,distribute([a[axis],b[axis],c[axis]],{total:100,min:50}));assert.equal(failed.reason,'conflict');assert.deepEqual(l.snapshot,before);
+ const before=l.snapshot;const failed=l.replace(added.handle,distribute([a[axis],b[axis],c[axis]],{total:100,min:50}));assert.equal(failed.category,'conflict');assert.deepEqual(l.snapshot,before);
  }
 });
 test('foreign, stale, and copied references are rejected; undo restores identity',()=>{
  const original={x:32,y:60,width:100,height:80},l=createLayout({bounds:{width:600,height:400},objects:{a:original,b:{...original,x:220}}}),a=l.object(original),b=l.object('b');
  assert.throws(()=>share([a.width,make().object('a').width]),/different/);assert.throws(()=>l.object({...original}),/Unknown/);
- l.add(share([a.width,b.width]));l.deleteObject(original);assert.equal(l.snapshot.rules.length,0);assert.equal(l.add(equal(a.width,100)).reason,'invalid');l.undo();assert.ok(l.add(equal(a.width,100)).ok);
+ l.add(share([a.width,b.width]));l.deleteObject(original);assert.equal(l.snapshot.rules.length,0);assert.equal(l.add(equal(a.width,100)).category,'invalid');l.undo();assert.ok(l.add(equal(a.width,100)).ok);
 });
 test('atomic conflicts, grouped handles, history, gesture cancellation and closed sessions',()=>{
  const l=make(),a=l.object('a'),b=l.object('b');const added=l.add(equal(b.left,a.right.plus(24)),share([a.width,b.width]));assert.ok(added.ok);const before=l.snapshot;
- assert.equal(l.add(share([a.left,b.left])).reason,'conflict');assert.deepEqual(l.snapshot,before);
+ assert.equal(l.add(share([a.left,b.left])).category,'conflict');assert.deepEqual(l.snapshot,before);
  const gesture=l.beginEdit(a);gesture.update({x:80,y:100});gesture.cancel();assert.deepEqual(l.snapshot,before);assert.throws(()=>gesture.update({x:50}));
  const move=l.beginEdit(a.width);move.update(160);move.update(180);move.commit();near(l.values.a.width,180);l.undo();assert.deepEqual(l.snapshot,before);l.redo();near(l.values.a.width,180);
  assert.ok(l.remove(added.handle).ok);assert.equal(l.snapshot.rules.length,0);
@@ -33,7 +33,7 @@ test('snapshot restores generic constraints and group identities',()=>{
 });
 test('descriptor inputs are copied, invalid ratios and duplicate targets fail explicitly',()=>{
  const l=make(),a=l.object('a'),b=l.object('b'),ratio=[2,1];const rule=distribute([a.width,b.width],{total:300,ratio});ratio[0]=90;assert.ok(l.add(rule).ok);near(l.values.a.width,200);
- assert.throws(()=>distribute([a.width,a.width],{total:300}));assert.throws(()=>distribute([a.width,b.width],{total:300,ratio:[0,1]}));assert.equal(l.edit('missing',{x:40}).reason,'invalid');
+ assert.throws(()=>distribute([a.width,a.width],{total:300}));assert.throws(()=>distribute([a.width,b.width],{total:300,ratio:[0,1]}));assert.equal(l.edit('missing',{x:40}).category,'invalid');
 });
 
 test('layout geometry is numeric Rect/Size input and symbolic Rect<Expression> output',()=>{
@@ -62,7 +62,7 @@ test('CSS lengths and other non-numbers are rejected as numeric geometry',()=>{
   assert.throws(()=>createLayout({bounds:{width:400,height:300},objects:{a:{...objects.a,x:value}}}),TypeError,String(value));
   const layout=createLayout({bounds:{width:400,height:300},objects}),before=layout.snapshot;
   for(const result of [layout.edit('a',{width:value}),layout.resize({width:value}),layout.addObject('b',{x:10,y:10,width:value,height:60}),layout.edit('a.width',value)]){
-   assert.equal(result.ok,false,String(value));assert.equal(result.reason,'invalid');
+   assert.equal(result.ok,false,String(value));assert.equal(result.category,'invalid');
   }
   assert.deepEqual(layout.snapshot,before);
   assert.throws(()=>equal(layout.refs.a.width,value),TypeError,String(value));

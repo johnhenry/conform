@@ -1,5 +1,5 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
-import {codeOf,problem,edgeTerms} from './outcome.mjs';
+import {codeOf,problem,edgeTerms,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
 import {read,expression,finite,property,boxReference,facadeInfo,flattenRules,readDescriptor,equal,atLeast,atMost,share,distribute} from './expressions.mjs';
@@ -46,12 +46,12 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
  requireValue(objects&&typeof objects==='object'&&!Array.isArray(objects),'Provide named objects');
  let bindings=new Map(Object.entries(objects)),tokens=new Map(Object.keys(objects).map(id=>[id,{}]));
  requireValue(new Set(bindings.values()).size===bindings.size,'Register each original object only once');
- let state=solve({version:2,width:bounds?.width,height:bounds?.height,inset,minSize,nodes:Object.entries(objects).map(([id,box])=>({...box,id})),rules:[]});
+ let state=solve({version:2,kind:'layout',width:bounds?.width,height:bounds?.height,inset,minSize,nodes:Object.entries(objects).map(([id,box])=>({...box,id})),rules:[]});
  const values=()=>Object.fromEntries(state.nodes.map(({id,...box})=>[id,box]));
  const result=extra=>({ok:true,values:values(),...extra});
  const capture=()=>({state:clone(state),bindings:new Map(bindings),tokens:new Map(tokens)});
  const restore=entry=>{state=entry.state;bindings=new Map(entry.bindings);tokens=new Map(entry.tokens);};
- const remember=before=>{if(JSON.stringify(before.state)!==JSON.stringify(state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
+ const remember=before=>{if(!sameState(before.state,state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
  const resolve=target=>{
   const info=facadeInfo(target);if(info){requireValue(info.owner===owner&&tokens.get(info.id)===info.token,'Stale or foreign object reference','foreign-reference');return info.id;}
@@ -61,7 +61,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
  const object=target=>{const id=resolve(target),token=tokens.get(id);if(!refs.has(token))refs.set(token,boxReference(owner,token,id));return refs.get(token);};
  const check=data=>{requireValue(!data.owner||data.owner===owner,'References belong to another layout','foreign-reference');for(const ref of data.refs)requireValue(ref.id==='$root'?ref.token===rootToken:tokens.get(ref.id)===ref.token,'Stale or foreign property reference','foreign-reference');return {constant:data.constant,terms:{...data.terms}};};
  const serialize=descriptor=>{const {expressions,total,...rest}=readDescriptor(descriptor);return {...clone(rest),expressions:expressions.map(check),...(total?{total:check(total)}:{})};};
- const failure=error=>({ok:false,outcome:'rejected',reason:error.code==='conflict'?'conflict':'invalid',code:codeOf(error),message:error.message,values:values()});
+ const failure=error=>({ok:false,outcome:'rejected',reason:codeOf(error),category:error.code==='conflict'?'conflict':'invalid',message:error.message,values:values()});
  const attempt=(change,edits,record=true)=>{const before=capture(),draft=clone(state);trace.conflict=undefined;try{change(draft);state=solve(draft,edits);if(edits)trace.last={draft,edits};if(record)remember(before);return result();}catch(error){restore(before);if(error.code==='conflict')trace.conflict={draft:clone(draft),edits};return {...failure(error),...(error.code==='conflict'?{draft:clone(draft)}:{})};}};
  const ANCHORS=['left','right','top','bottom','centerX','centerY','width','height'];
  const anchorTerms={left:{x:1},top:{y:1},width:{width:1},height:{height:1},...edgeTerms};
@@ -77,7 +77,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
   if(options.axis==='x')list.push('top','height');
   if(options.axis==='y')list.push('left','width');
   const preserve=[...new Set(list)];
-  return preserve.length||options.aspect!==undefined?{preserve,aspect:options.aspect}:undefined;
+  return preserve.length||options.aspect!==undefined?{preserve,aspect:options.aspect,axis:options.axis}:undefined;
  };
  const objectOf=expression=>{
   const ids=new Set(Object.keys(expression.terms).map(key=>key.split('.')[0]));
@@ -93,15 +93,28 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
   ...intent.preserve.map(name=>{const accepted=anchorValue(state.nodes.find(n=>n.id===id),name),preferred=anchorValue(node,name);return {path:`${id}.${name}`,preferred,accepted,honored:Math.abs(accepted-preferred)<=1e-6};}),
   ...(intent.aspect===undefined?[]:(()=>{const now=state.nodes.find(n=>n.id===id),preferred=intent.aspect===true?node.width/node.height:intent.aspect,accepted=now.width/now.height;return [{path:`${id}.aspect`,preferred,accepted,honored:Math.abs(accepted-preferred)<=1e-6}];})())
  ];
+ // An axis lock keeps the other axis where it is: those keys never become edits, and the result lists them.
+ const OFF_AXIS={x:['y','height'],y:['x','width']};
  const modify=(target,patch,record=true,options,base)=>{
-  try{let edits,id;
-   const intent=intentOf(options);
-   if(typeof patch==='number'){const e=check(read(typeof target==='string'?api.variable(target):target));edits=[[e,finite(patch)]];if(intent)id=objectOf(e);}
-   else{id=resolve(target);requireValue(patch&&Object.keys(patch).length>0&&Object.keys(patch).every(key=>fields.includes(key)),'Use x, y, width, or height in an edit');edits=Object.entries(patch).map(([key,n])=>[field(id,key),finite(n)]);}
+  try{let edits=[],id;const ignored=[];
+   const intent=intentOf(options),off=OFF_AXIS[intent?.axis]??[];
+   if(typeof patch==='number'){
+    const e=check(read(typeof target==='string'?api.variable(target):target)),n=finite(patch);
+    if(intent)id=objectOf(e);
+    if(Object.keys(e.terms).some(key=>off.includes(key.split('.')[1])))ignored.push({path:label(e)??Object.keys(e.terms).join('+'),requested:n});
+    else edits.push([e,n]);
+   }else{
+    id=resolve(target);requireValue(patch&&Object.keys(patch).length>0&&Object.keys(patch).every(key=>fields.includes(key)),'Use x, y, width, or height in an edit');
+    for(const [key,n] of Object.entries(patch)){
+     finite(n);
+     if(off.includes(key))ignored.push({path:`${id}.${key}`,requested:n});
+     else edits.push([field(id,key),n]);
+    }
+   }
    const node=intent&&(base??state).nodes.find(n=>n.id===id);
    if(intent)edits.push(...intentRows(id,intent,node));
    const answer=attempt(()=>{},edits,record);
-   return intent&&answer.ok?{...answer,intent:intentReport(id,intent,node)}:answer;
+   return answer.ok?{...answer,...(intent?{intent:intentReport(id,intent,node)}:{}),...(ignored.length?{ignored}:{})}:answer;
   }catch(error){return failure(error);}
  };
  const api={

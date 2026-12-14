@@ -84,7 +84,7 @@ An edit patch is a strong preference. Left alone, the solver keeps every object'
 | --- | --- |
 | `preserve` | One name or an array from `left`, `right`, `top`, `bottom` (edges), `centerX`, `centerY` (centers) and `width`, `height` (dimensions). Each keeps the value it had before the edit |
 | `aspect` | `true` keeps the object's current width to height ratio. A number is a ratio to hold, width divided by height |
-| `axis` | `'x'` keeps `y` and `height`, `'y'` keeps `x` and `width`. Shorthand for the matching `preserve` entries |
+| `axis` | `'x'` locks `y` and `height`, `'y'` locks `x` and `width`. Patch keys on the locked axis are dropped, never edited, and listed in the result's `ignored` as `{ path, requested }`; the matching `preserve` entries keep the rest of the object still |
 
 ```js
 // Drag the left edge: the right edge stays put when it is feasible.
@@ -125,7 +125,7 @@ const grown = layout.edit(photo, { width: 900 }, { preserve: 'centerX' });
 
 ## Failure, limits, and membership
 
-Rule constructors validate syntax and ownership immediately. Layout mutations return `{ok:false,reason,message,values}` for invalid input or conflicts; accepted geometry remains unchanged. A rejected required system may include a detached `draft` for application diagnostics. Constructors throw if no valid initial layout exists. Results carry an `outcome` and a stable `code`; see [Read the result](lifecycle.md#read-the-result). To find out why a request conflicts, ask on demand with `layout.explainConflict()`: it reports an irreducible (not minimum, not unique) set of required rules and built-in limits, see [Why a request was limited or rejected](lifecycle.md#why-a-request-was-limited-or-rejected). The workspace runs its own time-bounded reduction of rule groups.
+Rule constructors validate syntax and ownership immediately. Layout mutations return `{ok:false,reason,message,values}` for invalid input or conflicts; accepted geometry remains unchanged. A rejected required system may include a detached `draft` for application diagnostics. Constructors throw if no valid initial layout exists. Results carry an `outcome`, a stable `reason` and a coarse `category`; see [Read the result](lifecycle.md#read-the-result). To find out why a request conflicts, ask on demand with `layout.explainConflict()`: it reports an irreducible (not minimum, not unique) set of required rules and built-in limits, see [Why a request was limited or rejected](lifecycle.md#why-a-request-was-limited-or-rejected). The workspace runs its own time-bounded reduction of rule groups.
 
 Limits: 1–16 objects, 64 rule groups, 2–16 expressions per share/distribute group, and 2048 expanded constraints. Names match `[a-z][a-zA-Z0-9_]{0,31}`. Positive canvas dimensions are at most 10000. Default inset is 16 and minimum size is 48, both configurable. Scalars and coefficients have magnitude at most 1000000. Distribution ratios are .01–100. Required normalized residual tolerance is 1e-6.
 

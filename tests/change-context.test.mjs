@@ -61,11 +61,12 @@ test('adjusted paths are the requested ones the solver moved, and affected paths
  assert.ok(!edge.affected.includes('a.x')&&!edge.affected.includes('a.width'));
 });
 
-test('a no-op is an empty change; a failed transaction has no change',()=>{
+test('a no-op has an empty diff but still names what was asked and the rules that touch it; a failed transaction has no change',()=>{
  const {l}=scene();
  const noop=l.simulate(m=>m.edit('a',{width:m.values.a.width}),{context:true});
  assert.equal(noop.outcome,'unchanged');assert.equal(noop.change.diff.empty,true);
  assert.deepEqual(noop.change.context.affected,[]);assert.deepEqual(noop.change.context.adjusted,[]);
+ assert.deepEqual(noop.change.context.requested,['a.width']);assert.deepEqual(noop.change.context.rules.map(r=>r.name),['Same width','Gap']);assert.deepEqual(noop.change.context.replacements,[]);
  const nothing=l.transaction(()=>{},{context:true});
  assert.equal(nothing.outcome,'unchanged');assert.equal(nothing.change.diff.empty,true);
  const failed=l.transaction(m=>{m.edit('a',{width:120});m.add(equal(m.refs.a.width,50),equal(m.refs.a.width,60));},{context:true});

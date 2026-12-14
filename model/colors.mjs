@@ -1,5 +1,6 @@
 import {createScalarModel} from './scalars.mjs';
 import {finite} from './expressions.mjs';
+import {problem} from './outcome.mjs';
 const channels=['lightness','chroma','hue','alpha'];
 const multiply=(matrix,vector)=>matrix.map(row=>row.reduce((sum,n,i)=>sum+n*vector[i],0));
 // D65 OKLab → XYZ → linear sRGB matrices from CSS Color 4, section 19.
@@ -28,7 +29,7 @@ const makePalette=({colors,gamut='srgb'},saved)=>{
  const model=createScalarModel({values,bounds},candidate=>{
   if(gamut==='srgb')for(const [name,color]of Object.entries(candidate))if(linearRGB(color).some(n=>n< -1e-7||n>1+1e-7))throw Object.assign(new Error(`${name} is outside sRGB. The previous palette is retained; reduce chroma or change the relationship.`),{code:'domain'});
  },target=>color(target),{saved,gamut,from:createPalette.from});
- const resolve=target=>{if(typeof target==='string'&&originals.has(target))return target;for(const [name,original]of originals)if(target===original||target===references.get(name))return name;throw new TypeError('Unknown color reference');};
+ const resolve=target=>{if(typeof target==='string'&&originals.has(target))return target;for(const [name,original]of originals)if(target===original||target===references.get(name))return name;throw problem('unknown-target','Unknown color reference');};
  for(const name of originals.keys())references.set(name,model.refs[name]);
  const color=target=>references.get(resolve(target));
  Object.defineProperties(model,{

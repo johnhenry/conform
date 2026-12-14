@@ -75,7 +75,7 @@ export const diffSnapshots=(before,after,options={})=>{
  const tolerance=options?.tolerance??1e-9;
  if(typeof tolerance!=='number'||!(tolerance>=0)||!Number.isFinite(tolerance))throw new TypeError('Tolerance must be a nonnegative finite number');
  const left=tools.migrate(before),right=tools.migrate(after);
- for(const [side,answer] of [['before',left],['after',right]])if(!answer.ok)return {ok:false,code:answer.code,message:`The ${side} snapshot cannot be compared: ${answer.message}`,...(answer.path?{path:answer.path}:{})};
- if(left.kind!==right.kind)return {ok:false,code:'incompatible-kind',message:`Cannot compare a ${left.kind} snapshot with a ${right.kind} snapshot`};
+ for(const [side,answer] of [['before',left],['after',right]])if(!answer.ok)return {ok:false,reason:answer.reason,message:`The ${side} snapshot cannot be compared: ${answer.message}`,...(answer.path?{path:answer.path}:{})};
+ if(left.kind!==right.kind)return {ok:false,reason:'incompatible-kind',message:`Cannot compare a ${left.kind} snapshot with a ${right.kind} snapshot`};
  return {ok:true,diff:diffValid(left.snapshot,right.snapshot,tolerance)};
 };

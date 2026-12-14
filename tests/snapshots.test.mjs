@@ -65,47 +65,47 @@ test('the nonlinear solver requirement is reported distinctly and kept',()=>{
  m.add(equal(m.refs.area,m.refs.w.times(m.refs.h)));
  const snapshot=JSON.parse(JSON.stringify(m.snapshot));
  const missing=checkSnapshot(snapshot);
- assert.equal(missing.ok,false);assert.equal(missing.code,'missing-solver');assert.deepEqual(missing.requires,{solver:'nonlinear'});
- assert.equal(restoreSnapshot(snapshot).code,'missing-solver');
+ assert.equal(missing.ok,false);assert.equal(missing.reason,'missing-solver');assert.deepEqual(missing.requires,{solver:'nonlinear'});
+ assert.equal(restoreSnapshot(snapshot).reason,'missing-solver');
  const ok=checkSnapshot(snapshot,{solver:nonlinear()});
  assert.equal(ok.ok,true);assert.deepEqual(ok.requires,{solver:'nonlinear'});
  assert.equal(migrateSnapshot(snapshot).requires.solver,'nonlinear');
  const restored=restoreSnapshot(snapshot,{solver:nonlinear()});
  assert.equal(restored.ok,true);assert.equal(restored.model.snapshot.solver,'nonlinear');
- assert.equal(checkSnapshot(scalars().snapshot,{solver:nonlinear()}).code,'solver-mismatch');
- assert.equal(checkSnapshot(snapshot,{solver:{kind:'other'}}).code,'solver-mismatch');
+ assert.equal(checkSnapshot(scalars().snapshot,{solver:nonlinear()}).reason,'solver-mismatch');
+ assert.equal(checkSnapshot(snapshot,{solver:{kind:'other'}}).reason,'solver-mismatch');
  // An expression tree without a recorded solver is malformed, not a missing solver.
  const stripped={...snapshot};delete stripped.solver;
- assert.equal(checkSnapshot(stripped).code,'malformed');
+ assert.equal(checkSnapshot(stripped).reason,'malformed');
 });
 
 test('future versions are refused, never downgraded, and distinct from malformed and unknown kinds',()=>{
  for(const [kind,make] of models){
   const future={...make().snapshot,version:99};
   const answer=migrateSnapshot(future);
-  assert.equal(answer.ok,false,kind);assert.equal(answer.code,'future-version');assert.equal(answer.version,99);assert.equal(answer.kind,kind);
-  assert.equal(checkSnapshot(future).code,'future-version');
-  assert.equal(restoreSnapshot(future).code,'future-version');
+  assert.equal(answer.ok,false,kind);assert.equal(answer.reason,'future-version');assert.equal(answer.version,99);assert.equal(answer.kind,kind);
+  assert.equal(checkSnapshot(future).reason,'future-version');
+  assert.equal(restoreSnapshot(future).reason,'future-version');
  }
- assert.equal(migrateSnapshot({...scalars().snapshot,version:0}).code,'malformed');
- assert.equal(migrateSnapshot({...scalars().snapshot,version:1.5}).code,'malformed');
- assert.equal(migrateSnapshot({...scalars().snapshot,kind:'timeline'}).code,'unknown-kind');
- assert.equal(migrateSnapshot({version:1}).code,'unknown-kind');
+ assert.equal(migrateSnapshot({...scalars().snapshot,version:0}).reason,'malformed');
+ assert.equal(migrateSnapshot({...scalars().snapshot,version:1.5}).reason,'malformed');
+ assert.equal(migrateSnapshot({...scalars().snapshot,kind:'timeline'}).reason,'unknown-kind');
+ assert.equal(migrateSnapshot({version:1}).reason,'unknown-kind');
  const old={...layout().snapshot,version:1};
- assert.equal(migrateSnapshot(old).code,'unsupported-version');
+ assert.equal(migrateSnapshot(old).reason,'unsupported-version');
 });
 
 test('malformed input is rejected before restoration with the path of the first problem',()=>{
  for(const input of [null,undefined,3,'x',[],()=>{},new Date(),{version:2,nodes:'x'}]){
   const answer=migrateSnapshot(input);
   assert.equal(answer.ok,false,String(input));
-  assert.ok(['malformed','unknown-kind'].includes(answer.code));
+  assert.ok(['malformed','unknown-kind'].includes(answer.reason));
  }
  const corrupt=(change,pattern)=>{
   const snapshot=layout().snapshot;change(snapshot);
   const answer=migrateSnapshot(snapshot);
-  assert.equal(answer.ok,false);assert.equal(answer.code,'malformed');assert.match(answer.path,pattern,answer.message);
-  assert.equal(restoreSnapshot(snapshot).code,'malformed');
+  assert.equal(answer.ok,false);assert.equal(answer.reason,'malformed');assert.match(answer.path,pattern,answer.message);
+  assert.equal(restoreSnapshot(snapshot).reason,'malformed');
  };
  corrupt(s=>{s.rules[1].id='rule-1';},/rules\[1\]\.id/);
  corrupt(s=>{s.rules[1].id=s.rules[0].id;},/rules\[1\]\.id/);
@@ -124,10 +124,10 @@ test('malformed input is rejected before restoration with the path of the first 
  const colors=palette().snapshot;colors.values.brand.lightness=2;
  assert.match(migrateSnapshot(colors).path,/lightness/);
  const polluted=JSON.parse('{"version":1,"kind":"scalars","values":{"a":1},"bounds":{},"rules":[],"__proto__":{"polluted":true}}');
- assert.equal(migrateSnapshot(polluted).code,'malformed');
+ assert.equal(migrateSnapshot(polluted).reason,'malformed');
  assert.equal({}.polluted,undefined);
  const getter=scalars().snapshot;Object.defineProperty(getter,'values',{get:()=>({a:1}),enumerable:true});
- assert.equal(migrateSnapshot(getter).code,'malformed');
+ assert.equal(migrateSnapshot(getter).reason,'malformed');
 });
 
 test('a snapshot that parses but cannot be solved reports restore-failed and leaves the live model alone',()=>{
@@ -136,7 +136,7 @@ test('a snapshot that parses but cannot be solved reports restore-failed and lea
  infeasible.rules.push({id:'r90',type:'equal',strength:'required',weight:1,expressions:[{constant:0,terms:{'a.width':1}},{constant:900,terms:{}}]});
  assert.equal(checkSnapshot(infeasible).ok,true);
  const answer=restoreSnapshot(infeasible);
- assert.equal(answer.ok,false);assert.equal(answer.code,'restore-failed');assert.equal(answer.kind,'layout');
+ assert.equal(answer.ok,false);assert.equal(answer.reason,'restore-failed');assert.equal(answer.kind,'layout');
  assert.throws(()=>createLayout.from(infeasible));
  assert.equal(JSON.stringify(live.snapshot),before);
  assert.equal(live.edit('a',{x:30}).ok,true);
@@ -170,6 +170,6 @@ test('older supported versions migrate in order and are validated after migratio
  assert.deepEqual(again.snapshot,answer.snapshot);assert.equal(again.migrated,false);
  // A migration that forgets to advance the version is a defect in the migration, reported as malformed output.
  const broken=createSnapshotTools({...formats,scalars:{current:2,versions:{1:()=>({solver:null}),2:()=>({solver:null})},migrations:{1:s=>s}}});
- assert.equal(broken.migrate(old).code,'malformed');
+ assert.equal(broken.migrate(old).reason,'malformed');
  assert.equal(tools.check(old).ok,true);
 });

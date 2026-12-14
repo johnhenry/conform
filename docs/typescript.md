@@ -75,14 +75,14 @@ const describe = (answer: Result): string => {
       return answer.outcome;
     case 'adjusted': // answer.ok is true here, so edits exists
       return answer.edits.map(e => `${e.path}: wanted ${e.requested}, got ${e.accepted}`).join('; ');
-    case 'rejected': // answer.code is a FailureCode
-      return `${answer.code}: ${answer.message}`;
+    case 'rejected': // answer.reason is a FailureCode
+      return `${answer.reason}: ${answer.message}`;
   }
 };
 console.log(describe(layout.edit('photo', { width: 900 })));
 ```
 
-`answer.code` does not exist on an accepted result and `answer.edits` does not exist on a rejected one, so the compiler flags code that reads either without checking. The `switch` above is exhaustive: add a new outcome to it and an unreachable branch becomes an error. `reason` narrows too: layouts report `'invalid' | 'conflict'`, scalar models and palettes also report `'domain' | 'unresolved'`.
+`answer.reason` does not exist on an accepted result and `answer.edits` does not exist on a rejected one, so the compiler flags code that reads either without checking. The `switch` above is exhaustive: add a new outcome to it and an unreachable branch becomes an error. `category` narrows too: layouts report `'invalid' | 'conflict'`, scalar models and palettes also report `'domain' | 'unresolved'`. With `{ context: true }`, `simulate` and `transaction` type `change` as present on an accepted result.
 
 Edit intent is checked. Only layouts accept it, and misspelled anchors or options are compile errors:
 
@@ -113,7 +113,7 @@ layout.edit('photo', { width: 240 });
 
 const loaded = restoreSnapshot(JSON.parse(JSON.stringify(layout.snapshot)));
 if (!loaded.ok) {
-  console.warn(loaded.code, loaded.path); // 'malformed' | 'future-version' | ...
+  console.warn(loaded.reason, loaded.path); // 'malformed' | 'future-version' | ...
 } else if (loaded.kind === 'layout') {
   console.log(loaded.model.values); // Layout
 }
