@@ -20,7 +20,7 @@ cd constrain
 npm ci
 ```
 
-The core examples below run in an ES module in the checkout, including a local `.mjs` file. All eight public imports include TypeScript declarations. See the [typed examples](docs/typescript.md) and [API signatures](https://johnhenry.github.io/constrain/api.html). The core solver runs in JavaScript. For the full demo or a tarball, see [Build the demo](#build-the-demo).
+The core examples below run in an ES module in the checkout, including a local `.mjs` file. Every entry point in the package `exports` map includes TypeScript declarations. See the [typed examples](docs/typescript.md) and [API signatures](https://johnhenry.github.io/constrain/api.html). The core solver runs in JavaScript. For the full demo or a tarball, see [Build the demo](#build-the-demo).
 
 ## Start with numeric values
 
