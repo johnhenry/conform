@@ -62,6 +62,10 @@
     "./ecmanim": {
       "types": "./extensions/ecmanim.d.mts",
       "import": "./extensions/ecmanim.mjs"
+    },
+    "./window-algebra": {
+      "types": "./extensions/window-algebra.d.mts",
+      "import": "./extensions/window-algebra.mjs"
     }
   },
   "scripts": {
@@ -92,10 +96,11 @@
     "test:model": "node --test tests/model.test.mjs tests/scalars.test.mjs",
     "test:api": "node tests/relationships-browser.mjs",
     "check:branding": "node tooling/check-branding.mjs",
-    "test:types": "tsc --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false tests/signatures.types.mts tests/ecmanim.types.mts"
+    "test:types": "tsc --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false tests/signatures.types.mts tests/ecmanim.types.mts tests/window-algebra.types.mts"
   },
   "devDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",
+    "@johnhenry/window-algebra": "^0.2.0",
     "elkjs": "^0.12.2",
     "highlight.js": "^11.12.0",
     "playwright": "^1.58.0",
@@ -120,9 +125,13 @@
   ],
   "peerDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",
+    "@johnhenry/window-algebra": "^0.2.0",
     "elkjs": "^0.12.2"
   },
   "peerDependenciesMeta": {
+    "@johnhenry/window-algebra": {
+      "optional": true
+    },
     "elkjs": {
       "optional": true
     },

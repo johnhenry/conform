@@ -1,0 +1,195 @@
+/// <reference lib="esnext.disposable" />
+import type {Rect,FailureCategory} from '../model/index.mjs';
+
+// Structural types only: nothing here imports @johnhenry/window-algebra, and every shape below is satisfied by the real
+// manager, state and policies (tests/window-algebra.types.mts checks that against the installed package).
+
+/** What a window reference is to the adapter: the manager's frozen handle for a window id. Window Algebra's `WindowRef` satisfies it. */
+export interface WindowRefLike {readonly id:string;readonly exists:boolean}
+/** A window named by id, or by a reference from the same manager (`wm.ref(id)`). */
+export type WindowTarget=string|WindowRefLike;
+/** The manager methods the adapter uses. Window Algebra's `WindowManager` satisfies it; the parameters are left open on purpose. */
+export interface WindowManagerLike {
+ readonly getState:(...args:never[])=>object;
+ readonly dispatch:(...args:never[])=>unknown;
+ readonly simulate:(...args:never[])=>unknown;
+ readonly transaction:(...args:never[])=>unknown;
+ readonly subscribe:(...args:never[])=>unknown;
+ readonly ref:(...args:never[])=>WindowRefLike;
+ readonly snapshot:(...args:never[])=>unknown;
+ readonly restoreState:(...args:never[])=>unknown;
+}
+/** What a geometry policy is told. Window Algebra's `PolicyContext` satisfies it. */
+export interface PolicyContextLike {readonly id:string;readonly kind:'move'|'resize'|'snap'|'detach';readonly state:object;readonly window:object;readonly command:object;readonly intent:object}
+/** The numeric fields of a proposed placement. */
+export type ProposedRectLike=Partial<Rect>;
+
+/** Why a window cannot take part in a link right now. Linking is suspended, never an error, and resumes by itself. */
+export type SuspensionReason='unknown-window'|'not-a-window'|'scratchpad'|'minimized'|'maximized'|'fullscreen'|'popped-out'|'tiled'|'unresolved-placement'|'degenerate-size'|'conflicting-limits'|'different-workspaces'|'stage-hidden'|'stage-zero-size'|'stage-unresolved'|'stage-unavailable';
+/** One reason a link is suspended: the window that causes it, or the stage. */
+export interface Suspension {window?:string;reason:SuspensionReason;detail?:Record<string,unknown>}
+/** Whether a link acts: `active`, `disabled` by its owner, or `suspended` (with reasons) until its windows and stage allow it. */
+export interface LinkStatus {readonly state:'active'|'disabled'|'suspended'|'removed';readonly reasons:readonly Suspension[]}
+/** How the windows of a link relate. `axis` x puts them side by side in order, y stacks them. `order` says whether that order is inline (reading direction) or physical (left to right on screen). `size` keeps equal widths, heights or both. `align` aligns the other axis at its start (top for x), center or end. `gap` is a fixed distance in stage units. */
+export interface LinkOptions {id?:string;members:readonly WindowTarget[];axis?:'x'|'y';order?:'logical'|'physical';gap?:number;size?:'width'|'height'|'both'|'none';align?:'start'|'center'|'end';enabled?:boolean}
+/** A link as saved with the workspace: plain data, window ids only. */
+export interface LinkRecord {readonly id:string;readonly members:readonly string[];readonly axis:'x'|'y';readonly order:'logical'|'physical';readonly gap:number;readonly size:'width'|'height'|'both'|'none';readonly align:'start'|'center'|'end';readonly enabled:boolean}
+/** A link as a connection reads it: the record with member references and its live status. */
+export interface LinkView extends Omit<LinkRecord,'members'> {readonly members:readonly WindowRefLike[];readonly status:LinkStatus}
+/** The stable handle for a link id. Like a window reference it is an identity: it survives edits, undo and restore, and goes stale (`exists` false) when the link is removed. */
+export interface LinkHandle {
+ readonly id:string;readonly exists:boolean;readonly link:LinkView|undefined;readonly members:readonly WindowRefLike[];readonly enabled:boolean;readonly status:LinkStatus;
+ /** Turn the link on, placing its windows first (one step). */
+ enable(options?:PlaceOptions):LinkResult;
+ disable():LinkResult;
+ toggle(options?:PlaceOptions):LinkResult;
+ /** Change members or options. The id never changes. */
+ update(patch:Partial<Omit<LinkOptions,'id'>>,options?:PlaceOptions):LinkResult;
+ remove():LinkResult;
+ /** Place the windows where the link wants them, in one step. */
+ realign():LinkResult;
+ toString():string;toJSON():string;
+}
+/** Whether an edit also places the windows. Default true; `false` only changes the link and the next edit of a member repairs the group. */
+export interface PlaceOptions {place?:boolean}
+/** A window moved by a link edit, a realignment or a preview. */
+export interface MoveReport {readonly id:string;readonly from:Rect;readonly to:Rect}
+/** What stands between a request and a placement: a link rule, a native size limit, the stage, or the placement that was asked for. */
+export type Blocker=
+ |{kind:'link-gap';link:string;between:readonly string[]}
+ |{kind:'link-size';link:string;match:'width'|'height'|'both'}
+ |{kind:'link-align';link:string;align:'start'|'center'|'end'}
+ |{kind:'native-limit';window:string;limit:string;value?:unknown}
+ |{kind:'pinned';window:string;fields:readonly string[]}
+ |{kind:'stage';width?:number;height?:number}
+ |{kind:'unknown'};
+/** A refusal. `reason` is the stable code and `category` the shared coarse class. A manager refusal keeps its own reason and is under `wa`. */
+export interface LinkFailure {ok:false;outcome:'rejected';reason:string;category:FailureCategory;message:string;detail?:Record<string,unknown>;source?:'window-algebra';wa?:unknown}
+/** An accepted link edit. `moved` lists the windows it placed; `wa` is the manager's own result for the one transaction. */
+export interface LinkSuccess {ok:true;outcome:'applied'|'adjusted'|'unchanged';edits:readonly unknown[];moved?:readonly MoveReport[];link?:LinkHandle;links?:readonly string[];removed?:readonly string[];suspended?:readonly {id:string;reasons:readonly Suspension[]}[];steps?:readonly unknown[];wa?:unknown}
+export type LinkResult=LinkSuccess|LinkFailure;
+/** The accepted result of `preview`: the manager's dry run plus where each window would go. Nothing was changed. */
+export interface PreviewResult {ok:boolean;outcome:string;state:object;edits?:readonly unknown[];reason?:string;category?:FailureCategory;detail?:Record<string,unknown>;moves:readonly MoveReport[];[key:string]:unknown}
+/** A refusal the links caused, for the host to show: the window, the links involved and what blocks the placement. */
+export interface LinkRejection {readonly window:string|undefined;readonly command:unknown;readonly reason:string;readonly links:readonly string[];readonly blockedBy:readonly Blocker[];readonly message:string;readonly event:unknown}
+/** The bypass for one gesture: hold a modifier, or call `next()` as the accessible equivalent. */
+export interface Bypass {
+ /** Whether the next gesture or command ignores the links. */
+ readonly active:boolean;
+ /** Whether `next()` is waiting for a gesture. */
+ readonly pending:boolean;
+ /** The next gesture (or one command) ignores the links, then they resume. */
+ next():void;
+ /** Withdraw `next()`. */
+ cancel():void;
+ /** Ignore the links while held; release or dispose it to resume. */
+ hold():Release;
+ /** Hold the bypass while `key` (default Alt) is down on `target` (default document); released on keyup, blur and dispose. */
+ attach(target?:EventTarget,options?:{key?:string;window?:EventTarget}):Release;
+ subscribe(listener:(active:boolean)=>void):Release;
+}
+/** A release: call it, or `dispose()` it, or leave a `using` block. Releasing twice is safe. */
+export interface Release extends Disposable {():void;dispose():void;readonly closed:boolean}
+/** What a reflow did to each group of linked windows. */
+export interface ReflowGroup {links:readonly string[];state:'moved'|'unchanged'|'waiting'|'infeasible'|'rejected';reason?:string;detail?:unknown;moved?:readonly string[]}
+export interface ReflowResult {ok:true;outcome:'applied'|'unchanged';groups:readonly ReflowGroup[];stage:StageRead}
+/** A document of links: versioned plain data with no callbacks, nodes or solver instances. */
+export interface LinksDocument {kind:'constrain/window-algebra/links';version:number;links:readonly LinkRecord[]}
+/** The live connection between linked windows and one manager. Disposing it releases listeners and timers; the links stay with the workspace. */
+export interface Connection extends Disposable {
+ readonly closed:boolean;
+ /** Every link in the workspace, with its status. */
+ readonly links:readonly LinkView[];
+ /** Link carriers that could not be read (malformed, stale or future version). */
+ readonly problems:readonly {reason:string;category:FailureCategory;message:string;id:string;rule:string}[];
+ readonly bypass:Bypass;
+ link(id:string):LinkHandle|undefined;
+ add(spec:LinkOptions,options?:PlaceOptions):LinkResult;
+ update(id:string,patch:Partial<Omit<LinkOptions,'id'>>,options?:PlaceOptions):LinkResult;
+ remove(id:string):LinkResult;
+ enable(id:string,options?:PlaceOptions):LinkResult;
+ disable(id:string):LinkResult;
+ toggle(id:string,options?:PlaceOptions):LinkResult;
+ realign(id?:string):LinkResult;
+ prune():LinkResult;
+ /** Fit linked windows to the stage as it is now: no history step, no manager re-creation. */
+ reflow():ReflowResult|LinkFailure;
+ /** Pass this to `attachInput({ dispatch })` so the bypass covers a whole gesture. */
+ dispatch(command:object,options?:object):unknown;
+ /** The manager's dry run (a command or a callback) plus where each window would go. */
+ preview(commandOrCallback:object|((staged:never)=>unknown),options?:object):PreviewResult|LinkFailure;
+ onRejected(listener:(rejection:LinkRejection)=>void):Release;
+ export():LinksDocument;
+ import(document:LinksDocument,options?:PlaceOptions&{mode?:'replace'|'merge'}):LinkResult;
+ /** Restore a workspace snapshot (or its JSON string) after checking its links. A refusal changes nothing. */
+ restore(saved:object|string):LinkResult;
+ dispose():void;
+}
+/** What the stage reads as right now: the rectangle linked windows may occupy, or why there is none. */
+export type StageRead={readonly ok:true;readonly rect:Readonly<Rect>}|{readonly ok:false;readonly reason:'stage-hidden'|'stage-zero-size'|'stage-unresolved'|'stage-unavailable';readonly detail?:Record<string,unknown>};
+/** A stage reading. A size or rectangle is in stage units (placement coordinates, x from the inline-start edge). `{ rect, space, spaces }` converts from another space with Window Algebra's `createCoordinateSpaces`; `{ rect, coordinates: 'physical', stageWidth }` mirrors a physical rectangle under right-to-left. `{ hidden: true }` and `null` say there is no usable stage. CSS lengths, percentages and non-finite numbers are never read as pixels. */
+export type StageInput=
+ |{width:number;height:number;x?:number;y?:number;hidden?:undefined}
+ |{rect:{x?:number;y?:number;width:number;height:number};space?:'stage'|'output'|'viewport'|'desktop';output?:string;spaces?:{convertRect(...args:never[]):unknown};coordinates?:'placement'|'physical';stageWidth?:number}
+ |{hidden:true}
+ |null;
+/** The stage control floating windows share: read it, set it, subscribe to it, or let it follow an element. */
+export interface StageControl {
+ read(direction?:'ltr'|'rtl'):StageRead;
+ readonly status:'ready'|'hidden'|'zero-size'|'unresolved'|'unavailable';
+ /** Replace the reading. Returns whether it changed (an equal reading does nothing). */
+ set(input:StageInput):boolean;
+ subscribe(listener:(read:StageRead)=>void):()=>void;
+ /** Follow an element's content box (clientWidth and clientHeight). A hidden or detached element is `stage-hidden`. */
+ observe(element:{readonly isConnected:boolean;readonly clientWidth:number;readonly clientHeight:number},options?:{ResizeObserver?:new(callback:(...args:never[])=>void)=>{observe(target:unknown):void;disconnect():void}}):Release;
+}
+/** The preference: it answers for the edited window and names the others as companions. Weight 1 by default; bypassable by `bypass: true`, this name or `link:<id>`. */
+export interface LinksPolicy {
+ readonly name:'constrain/links';readonly kind:'preference';readonly weight:number;
+ applies(ctx:PolicyContextLike):boolean;
+ prefer(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):ProposedRectLike|null;
+ companions(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):Record<string,ProposedRectLike>|null;
+}
+/** The requirement: a placement no link can live with is refused whole, with `detail.reason: 'link-infeasible'` and `detail.blockedBy`. It stands aside exactly when the preference does. */
+export interface LinksIntegrityPolicy {
+ readonly name:'constrain/links:integrity';readonly kind:'requirement';
+ applies(ctx:PolicyContextLike):boolean;
+ check(rect:Readonly<ProposedRectLike>,ctx:PolicyContextLike):true|{ok:false;reason:string;detail:{window:string;links:readonly string[];blockedBy:readonly Blocker[];message:string}};
+}
+/** The two policies, as a tuple of those exact types (not a widened list or map). Pass them as `createWindowManager({ policies })`. */
+export type FloatingWindowPolicies=readonly [LinksPolicy,LinksIntegrityPolicy];
+/** `stage` is a reading, a function returning one, or a control from `createStage`. `weight` (default 1) is the preference's weight. `contain: false` lets linked windows leave the stage (an unbounded canvas, `config.bounds: 'none'`, does that already). */
+export interface FloatingWindowsOptions {stage?:StageInput|(()=>StageInput)|StageControl;weight?:number;contain?:boolean}
+/** What `floatingWindows` returns: the policies, the stage control, a reader of a state's links and the connection factory. */
+export interface FloatingWindows {
+ readonly policies:FloatingWindowPolicies;
+ readonly stage:StageControl;
+ readonly options:{readonly weight:number;readonly contain:boolean};
+ /** The links a manager state holds (pure; no manager needed). */
+ links(state:object):readonly LinkRecord[];
+ /** Connect a manager that was created with these policies. `schedule` (default: the next animation frame) says when a coalesced reflow runs. */
+ connect(wm:WindowManagerLike,options?:{schedule?:(task:()=>void)=>unknown}):Connection;
+}
+/** The links and the carrier rules that could not be read, from a manager state. */
+export interface LinksRead {readonly links:readonly LinkRecord[];readonly problems:readonly {reason:string;category:FailureCategory;message:string;id:string;rule:string}[]}
+/** The current version of the link data. Older data is refused as `unsupported-version`, newer as `future-version`. */
+export const LINK_VERSION:1;
+/** The preference's name, also the `bypass` name that skips every link. */
+export const POLICY_NAME:'constrain/links';
+/** The requirement's name. */
+export const INTEGRITY_NAME:'constrain/links:integrity';
+/** Create the geometry policies, the stage control and the connection factory for linked floating windows.
+ * @example const floating = floatingWindows({ stage: { width: 1280, height: 720 } });
+ * const wm = createWindowManager({ policies: floating.policies, history: true });
+ */
+export function floatingWindows(options?:FloatingWindowsOptions):FloatingWindows;
+/** Create a stage control: a size or rectangle that can change, with subscribers and an element observer. */
+export function createStage(source?:StageInput|(()=>StageInput)):StageControl;
+/** Read the links from a manager state, and the carrier rules that are malformed or from another version. Pure. */
+export function readLinks(state:object):LinksRead;
+/** The links of a manager state as a versioned plain-data document. */
+export function exportLinks(state:object):LinksDocument;
+/** Validate a links document without touching anything: `{ ok: true, links }`, or `malformed`, `unsupported-version` or `future-version`. */
+export function checkLinkDocument(document:unknown):{ok:true;links:readonly LinkRecord[]}|LinkFailure;
+/** Turn a `command/rejected` event the links caused into what a host shows. */
+export function describeRejection(event:object,command?:unknown):LinkRejection;
