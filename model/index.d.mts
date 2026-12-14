@@ -7,6 +7,8 @@ export interface Point<T=number> {x:T;y:T}
 export interface Size<T=number> {width:T;height:T}
 /** A position and dimensions. Numeric input never accepts CSS lengths. */
 export interface Rect<T=number> extends Point<T>,Size<T> {}
+/** A label for the space a rectangle is measured in. Layouts are the `container` space: top-left origin, Y down, solver units. Constrain never reads it. */
+export interface CoordinateSpace {name:string;units:string;origin:'top-left'|'center'|(string&{});yAxis:'down'|'up'}
 /** Common operations on symbolic values. Read the result with model.value(expr). */
 export interface Expression {
  /** Add a constant or a reference from this model. @example left.plus(12) */
@@ -56,10 +58,35 @@ export interface ExpressionTree {op:string;args:(ExpressionTree|SerializedExpres
 export interface SerializedExpression {tree?:ExpressionTree;constant:number;terms:Record<string,number>}
 export interface StoredRule {name?:string;disabled?:boolean;id:string;type:'share'|'distribute'|'equal'|'atLeast'|'atMost';expressions:SerializedExpression[];strength:Strength;weight:number;total?:SerializedExpression;min?:number[];max?:number[]|null;ratio?:number[]}
 export interface Snapshot<Name extends string=string> {version:2;width:number;height:number;inset:number;minSize:number;nodes:Array<Rect&{id:Name}>;rules:StoredRule[]}
-export type Result<Name extends string=string>={ok:true;values:Record<Name,Rect>;handle?:Handle}|{ok:false;reason:'invalid'|'conflict';message:string;values:Record<Name,Rect>;draft?:Snapshot};
+/** What a request did. A rejected request changed nothing. */
+export type EditOutcome='applied'|'adjusted'|'unchanged'|'rejected';
+/** Stable machine-readable reason a request was rejected. Messages may change; codes do not. */
+export type FailureCode='invalid-input'|'unknown-target'|'foreign-reference'|'unknown-rule'|'limit-exceeded'|'infeasible'|'domain'|'unresolved';
+/** One requested edit target beside the value the solver accepted. `path` is null when no owned path names the expression. */
+export interface EditEffect {path:string|null;requested:number;accepted:number}
+/** A rule that holds up the request: required rules and stored IDs, with the name when one was given. */
+export interface ConflictRule {id:string;name?:string;type:StoredRule['type'];strength:Strength}
+/** A built-in limit that no rule created. */
+export type ConflictBound={kind:'bound';path:string;min?:number;max?:number}|{kind:'container';width:number;height:number}|{kind:'inset';value:number}|{kind:'minSize';value:number};
+/** Anything that kept an edit from reaching its target. */
+export type LimitReference={kind:'rule';id:string;name?:string}|ConflictBound;
+/** An irreducible set of required rules, plus the built-in limits that matter, that cannot all hold at once. */
+export interface ConflictExplanation {kind:'infeasible';minimal:true;rules:ConflictRule[];bounds:ConflictBound[];edits:Array<{path:string|null;requested:number}>}
+/** Opt-in extras for simulate and transaction. `name` labels the undo step and is ignored by simulate. */
+export interface TransactionOptions {name?:string;context?:boolean;diagnose?:boolean}
+/** An accepted request. `outcome` says whether it was applied, adjusted by the solver or unchanged. */
+export interface Succeeded<V> {ok:true;outcome:Exclude<EditOutcome,'rejected'>;values:V;edits:EditEffect[];handle?:Handle;change?:Change}
+/** A rejected request. Accepted state and history are untouched; `values` repeats them. */
+export interface Rejected<V,R extends string,D=never> {ok:false;outcome:'rejected';reason:R;code:FailureCode;message:string;values:V;draft?:D;conflict?:ConflictExplanation|null}
+export type EditAnchor='left'|'right'|'top'|'bottom'|'centerX'|'centerY'|'width'|'height';
+/** Temporary preferences for one layout edit or gesture. They are never stored. */
+export interface EditIntent {preserve?:EditAnchor|readonly EditAnchor[];aspect?:true|number;axis?:'x'|'y'}
+/** One preference beside the value the layout accepted. `honored` is false when something stronger forced a different value. */
+export interface IntentEffect {path:string;preferred:number;accepted:number;honored:boolean}
+export type Result<Name extends string=string>=(Succeeded<Record<Name,Rect>>&{intent?:IntentEffect[]})|Rejected<Record<Name,Rect>,'invalid'|'conflict',Snapshot>;
 export type AddResult<Name extends string=string>=Extract<Result<Name>,{ok:true}>&{handle:Handle}|Extract<Result<Name>,{ok:false}>;
-export interface Gesture<P=Partial<Rect>,R=Result> {[Symbol.dispose]():void;update(patch:P):R;commit():R;cancel():R}
-export type PathGesture<S extends string,P,R>=string extends S?Gesture<number,R>|Gesture<P,R>:S extends `${string}.${string}`?Gesture<number,R>:Gesture<P,R>;
+export interface Gesture<P=Partial<Rect>,R=Result,O=never> {[Symbol.dispose]():void;update(patch:P,options?:O):R;commit():R;cancel():R}
+export type PathGesture<S extends string,P,R,O=never>=string extends S?Gesture<number,R>|Gesture<P,R,O>:S extends `${string}.${string}`?Gesture<number,R,O>:Gesture<P,R,O>;
 export interface InspectedRule extends StoredRule {residual:number|null;active:boolean;satisfied:boolean|null}
 export interface Lifecycle<V,R,M,Path extends string=string,E extends Expression=Expression> {
  /** Detached rule descriptors, including disabled rules. */
@@ -80,13 +107,15 @@ export interface Lifecycle<V,R,M,Path extends string=string,E extends Expression
  /** Subscribe until the disposable leaves scope. @example using watch = model.observe(render) */
  observe(listener:(values:V)=>void):Disposable;
  observe(target:Path|E,listener:(value:number|undefined)=>void):Disposable;
- /** Group mutations into one undo step. Failed changes roll back the group. */
- transaction(fn:(model:M)=>unknown,options?:{name?:string}):R;
+ /** Group mutations into one undo step. Failed changes roll back the group. Pass context to attach a change summary, or diagnose to explain an infeasible failure. */
+ transaction(fn:(model:M)=>unknown,options?:TransactionOptions):R;
  /** Run the same callback as transaction in a staging area and always roll back. Never commits values, rules, handles, history, diagnostics or notifications. External side effects still happen. @example model.simulate(m => m.edit(x, 2)) */
- simulate(fn:(model:M)=>unknown):R;
+ simulate(fn:(model:M)=>unknown,options?:TransactionOptions):R;
  enable(handle:Handle|string):R;disable(handle:Handle|string):R;reset():R;clone():M;
  /** Compare the latest requested value to the accepted value and limiting rules. */
- explain(target:Path|E):{requested:number|null;accepted:number;limitedBy:string[]};
+ explain(target:Path|E):{requested:number|null;accepted:number;limitedBy:string[];limits:LimitReference[]};
+ /** Explain the latest infeasible rejection: an irreducible set of required rules and the built-in limits involved. Null when the latest mutation was not an affine conflict. Costs up to one solve per rule. */
+ explainConflict():ConflictExplanation|null;
 }
 export type LayoutPath<Name extends string>=`${Name|'container'}.${keyof ObjectReference}`;
 export interface Layout<Name extends string=string> extends Lifecycle<Record<Name,Rect>,Result<Name>,Layout<Name>,LayoutPath<Name>> {
@@ -106,15 +135,15 @@ export interface Layout<Name extends string=string> extends Lifecycle<Record<Nam
  remove(handle:Handle|string):Result<Name>;
  replace(handle:Handle|string,...rules:RuleGroup[]):AddResult<Name>;
  /** Suggest a patch to a rect. Check the returned accepted values. */
- edit(target:Target<Name>,patch:Partial<Rect>):Result<Name>;
- edit(target:Expression|LayoutPath<Name>,value:number):Result<Name>;
+ edit(target:Target<Name>,patch:Partial<Rect>,intent?:EditIntent):Result<Name>;
+ edit(target:Expression|LayoutPath<Name>,value:number,intent?:EditIntent):Result<Name>;
  resize(bounds:Partial<Size>):Result<Name>;
  /** For changing membership, create the layout with a string name parameter. */
  addObject(name:string,rect:Rect):Result<Name>;
  deleteObject(target:Target<Name>):Result<Name>;
- beginEdit(target:Expression):Gesture<number,Result<Name>>;
- beginEdit<S extends Name|LayoutPath<Name>>(target:S):PathGesture<S,Partial<Rect>,Result<Name>>;
- beginEdit(target:Rect|ObjectReference):Gesture<Partial<Rect>,Result<Name>>;
+ beginEdit(target:Expression,intent?:EditIntent):Gesture<number,Result<Name>,EditIntent>;
+ beginEdit<S extends Name|LayoutPath<Name>>(target:S,intent?:EditIntent):PathGesture<S,Partial<Rect>,Result<Name>,EditIntent>;
+ beginEdit(target:Rect|ObjectReference,intent?:EditIntent):Gesture<Partial<Rect>,Result<Name>,EditIntent>;
  undo():Result<Name>;
  redo():Result<Name>;
 }
@@ -144,7 +173,7 @@ export const atMost:typeof equal;
 /** Widen constant initial values so later edits have type number. */
 export type Editable<T>=T extends number?number:{-readonly [K in keyof T]:Editable<T[K]>};
 export type NumericValues = {[key:string]:number|NumericValues};
-export type ScalarResult<T=NumericValues>={ok:true;values:T;handle?:Handle}|{ok:false;reason:'invalid'|'conflict'|'domain'|'unresolved';message:string;values:T};
+export type ScalarResult<T=NumericValues>=Succeeded<T>|Rejected<T,'invalid'|'conflict'|'domain'|'unresolved'>;
 export type ScalarAddResult<T=NumericValues>=Extract<ScalarResult<T>,{ok:true}>&{handle:Handle}|Extract<ScalarResult<T>,{ok:false}>;
 export interface ScalarGesture<T=NumericValues> extends Gesture<number,ScalarResult<T>> {}
 export type References<T,E extends Expression=Expression> = T extends number ? E : {readonly [K in keyof T]-?:References<T[K],E>};
@@ -226,6 +255,38 @@ export const createPalette:{
  <N extends string>(options:{colors:Record<N,OKLCH>;gamut?:'srgb'|'css'}):Palette<N>;
  from:<N extends string>(snapshot:PaletteSnapshot<N>)=>Palette<N>;
 };
+
+export type SnapshotKind='layout'|'scalars'|'palette';
+export type SnapshotErrorCode='malformed'|'unknown-kind'|'unsupported-version'|'future-version'|'missing-solver'|'solver-mismatch'|'restore-failed'|'incompatible-kind';
+/** Extra capability a saved model needs before it can be restored. */
+export interface SnapshotRequirements {solver:'nonlinear'|null}
+/** A snapshot that cannot be used. `path` points at the first malformed field. */
+export interface SnapshotFailure {ok:false;code:SnapshotErrorCode;message:string;path?:string;kind?:SnapshotKind;version?:number;requires?:SnapshotRequirements}
+/** A snapshot this library can read. `migrated` is true when it came from an older version. */
+export interface SnapshotReport {ok:true;kind:SnapshotKind;from:number;to:number;migrated:boolean;requires:SnapshotRequirements}
+export type MigratedSnapshot=SnapshotReport&({kind:'layout';snapshot:Snapshot}|{kind:'scalars';snapshot:ScalarSnapshot<NumericValues>}|{kind:'palette';snapshot:PaletteSnapshot<string>});
+export type RestoredSnapshot=SnapshotReport&({kind:'layout';model:Layout}|{kind:'scalars';model:ScalarModel<NumericValues>|ScalarModel<NumericValues,NonlinearExpression>}|{kind:'palette';model:Palette});
+/** Validate a saved model and report compatibility, solver needs and migration without building a model. */
+export const checkSnapshot:(input:unknown,options?:{solver?:NonlinearSolver})=>SnapshotReport|SnapshotFailure;
+/** Upgrade a saved model to the current format. The input is never mutated and the result is a detached copy. */
+export const migrateSnapshot:(input:unknown)=>MigratedSnapshot|SnapshotFailure;
+/** Validate, migrate and restore without throwing on bad data. Failure leaves any live model untouched. */
+export const restoreSnapshot:(input:unknown,options?:{solver?:NonlinearSolver})=>RestoredSnapshot|SnapshotFailure;
+export interface ValueChange {path:string;change:'added'|'removed'|'changed';before:number|null;after:number|null}
+export interface BoundChange {path:string;before:Limits|null;after:Limits|null}
+export interface SettingChange {key:string;before:string|number|null;after:string|number|null}
+export interface RuleChange {id:string;fields:string[];before:StoredRule;after:StoredRule}
+export interface RuleDiff {added:StoredRule[];removed:StoredRule[];changed:RuleChange[];enabled:string[];disabled:string[]}
+/** What differs between two snapshots of one model kind. Ordered, detached and free of any claim about intent. */
+export interface SnapshotDiff {kind:SnapshotKind;empty:boolean;paths:string[];values:ValueChange[];bounds:BoundChange[];settings:SettingChange[];rules:RuleDiff}
+/** Compare two saved models of the same kind. Older supported versions are migrated first. */
+export const diffSnapshots:(before:unknown,after:unknown,options?:{tolerance?:number})=>{ok:true;diff:SnapshotDiff}|SnapshotFailure;
+export interface ContributingRule {id:string;name?:string}
+export interface RuleReplacement {removed:string[];added:string[]}
+/** What the callback asked for beside what changed. Built from the calls made, never from two snapshots. */
+export interface EditContext {requested:string[];adjusted:string[];affected:string[];rules:ContributingRule[];replacements:RuleReplacement[]}
+/** A change summary: the snapshot diff plus the edit context. Present only when `context: true` was requested. */
+export interface Change {diff:SnapshotDiff;context:EditContext}
 
 declare const backend:unique symbol;
 /** Opaque adapter returned by nonlinear() from @johnhenry/constrain/nonlinear. */

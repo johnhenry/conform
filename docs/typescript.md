@@ -57,6 +57,70 @@ if (added.ok) {
 
 `equalWidth` constructs a rule. `add` returns an outcome with a handle on success. `edit` takes a patch for an object or a number for a property. `container.width` is a valid path. The canvas is available as `layout.container`. Gestures follow the same distinction and close with commit or cancel.
 
+## Narrow results, edit intent and snapshots
+
+Every result is a discriminated union. Check `ok`, or switch on `outcome`, and TypeScript narrows the fields.
+
+```ts
+import { createLayout, type Result } from '@johnhenry/constrain';
+
+const layout = createLayout({ bounds: { width: 600, height: 400 }, objects: {
+  photo: { x: 100, y: 100, width: 200, height: 100 }
+} });
+
+const describe = (answer: Result): string => {
+  switch (answer.outcome) {
+    case 'applied':
+    case 'unchanged':
+      return answer.outcome;
+    case 'adjusted': // answer.ok is true here, so edits exists
+      return answer.edits.map(e => `${e.path}: wanted ${e.requested}, got ${e.accepted}`).join('; ');
+    case 'rejected': // answer.code is a FailureCode
+      return `${answer.code}: ${answer.message}`;
+  }
+};
+console.log(describe(layout.edit('photo', { width: 900 })));
+```
+
+`answer.code` does not exist on an accepted result and `answer.edits` does not exist on a rejected one, so the compiler flags code that reads either without checking. The `switch` above is exhaustive: add a new outcome to it and an unreachable branch becomes an error. `reason` narrows too: layouts report `'invalid' | 'conflict'`, scalar models and palettes also report `'domain' | 'unresolved'`.
+
+Edit intent is checked. Only layouts accept it, and misspelled anchors or options are compile errors:
+
+```ts
+import { createLayout } from '@johnhenry/constrain';
+
+const layout = createLayout({ bounds: { width: 600, height: 400 }, objects: {
+  photo: { x: 100, y: 100, width: 200, height: 100 }
+} });
+layout.edit('photo', { x: 60 }, { preserve: 'right' });
+const corner = layout.beginEdit('photo', { preserve: ['right', 'bottom'] });
+corner.update({ x: 60, y: 70 }, { aspect: true });
+corner.commit();
+// @ts-expect-error 'middle' is not an anchor
+layout.edit('photo', { x: 60 }, { preserve: 'middle' });
+```
+
+Snapshots from storage are `unknown`. The check, migrate and restore functions narrow by `ok`, then by `kind`, and `diffSnapshots` compares two snapshots:
+
+```ts
+import { createLayout, restoreSnapshot, diffSnapshots } from '@johnhenry/constrain';
+
+const layout = createLayout({ bounds: { width: 600, height: 400 }, objects: {
+  photo: { x: 100, y: 100, width: 200, height: 100 }
+} });
+const before = layout.snapshot;
+layout.edit('photo', { width: 240 });
+
+const loaded = restoreSnapshot(JSON.parse(JSON.stringify(layout.snapshot)));
+if (!loaded.ok) {
+  console.warn(loaded.code, loaded.path); // 'malformed' | 'future-version' | ...
+} else if (loaded.kind === 'layout') {
+  console.log(loaded.model.values); // Layout
+}
+const changes = diffSnapshots(before, layout.snapshot);
+if (changes.ok) console.log(changes.diff.paths);
+```
+
 Use `satisfies` to keep literal names. A mutable layout's initial type cannot track membership changes made later through `addObject`, deletion or undo. For dynamic collections choose `createLayout<string>(...)` or supply a `Record<string, Rect>`. Re-read refs and check for missing members after mutations. Runtime validation checks model ownership and stale references.
 
 ## Infer color channels

@@ -1,6 +1,6 @@
 # Local installation
 
-The package is experimental and not yet published. It needs **Node.js 26 or later** (`engines.node` is `>=26.0.0` in `package.json` and the lockfile root, and CI, the demo deployment and the publish workflow all run Node 26). Use `npm ci` and `npm run dev` from a checkout. Older Node versions are not tested.
+The package is experimental and published on npm as `@johnhenry/constrain`. It needs **Node.js 26 or later** (`engines.node` is `>=26.0.0` in `package.json` and the lockfile root, and CI, the demo deployment and the publish workflow all run Node 26). Use `npm ci` and `npm run dev` from a checkout. Older Node versions are not tested.
 
 Benchmark figures in [benchmarks](benchmarks.md) record the runtime they were measured on and are not updated when the baseline moves.
 

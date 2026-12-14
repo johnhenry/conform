@@ -182,7 +182,7 @@ export const referenceGroups = [
         "signature": "model.edit(target, value) / model.edit(target, patch)",
         "description": "Suggest scalar values or atomically patch a layout object or palette color. Required constraints can limit requested values.",
         "arguments": "Owned scalar expression/path plus a number; layout object plus {x,y,width,height}; palette color name, original or facade plus {lightness,chroma,hue,alpha}. Patches are nonempty and numeric.",
-        "returns": "Result with accepted values or rejection. Palette domain rejection is not a proof of infeasibility.",
+        "returns": "Result with an outcome (applied, adjusted or unchanged), accepted values and edits listing each requested value beside the accepted one, or a rejection with a stable code. Palette domain rejection is not a proof of infeasibility.",
         "example": "model.edit(\"spacing.small\",12);"
       },
       {
@@ -351,27 +351,35 @@ export const referenceGroups = [
       },
       {
         "name": "model.transaction",
-        "signature": "model.transaction(fn, { name } = {})",
+        "signature": "model.transaction(fn, { name, context, diagnose } = {})",
         "description": "Solve mutations in order. A rejected mutation rolls back the group. Exceptions roll back and propagate.",
-        "arguments": "Synchronous callback receiving the model. No nesting, gestures or history navigation. Optional name appears in undoLabel and redoLabel.",
-        "returns": "One result and at most one undo step.",
+        "arguments": "Synchronous callback receiving the model. No nesting, gestures or history navigation. Optional name appears in undoLabel and redoLabel. context: true attaches change, a snapshot diff plus the edit context (requested, adjusted and affected paths, contributing rules and replace calls). diagnose: true attaches a conflict explanation to an infeasible rejection and costs up to one solve per rule. Both are off by default.",
+        "returns": "One result and at most one undo step. The outcome is applied, adjusted (some edit was moved by the solver) or unchanged, with every edit target in edits. A rejection has outcome rejected, a stable code and no change.",
         "example": "model.transaction(m => { m.edit(\"x\", 2); m.edit(\"y\", 5); });"
       },
       {
         "name": "model.simulate",
-        "signature": "model.simulate(fn)",
+        "signature": "model.simulate(fn, { context, diagnose } = {})",
         "description": "Run the callback that transaction accepts, then always roll back. Values, rules, handles, history, diagnostics and notifications are never committed, including on rejection or throw. External side effects still occur.",
-        "arguments": "Synchronous callback receiving the model. Nesting, async functions, promise returns, gestures and history navigation throw TypeError or Error. The model argument stops working once simulate returns.",
-        "returns": "The candidate result or failure transaction would return from the same state. Exceptions propagate.",
-        "example": "const trial = model.simulate(m => m.edit(\"x\", 2));"
+        "arguments": "Synchronous callback receiving the model. Nesting, async functions, promise returns, gestures and history navigation throw TypeError or Error. The model argument stops working once simulate returns. Accepts the same context and diagnose options as transaction; a name is ignored.",
+        "returns": "The candidate result or failure transaction would return from the same state, including outcome, edits and the optional change. Exceptions propagate.",
+        "example": "const trial = model.simulate(m => m.edit(\"x\", 2), { context: true });\nif (trial.ok) console.log(trial.change.context.affected);"
       },
       {
         "name": "model.explain",
         "signature": "model.explain(target)",
-        "description": "Replay the latest accepted edit without each enabled rule. Only rules that individually improve the target are listed. Bounds and joint causes may be absent.",
+        "description": "Replay the latest accepted edit without each enabled rule and without each built-in limit. Only those that individually move the accepted value closer to the request are listed. Joint causes may be absent.",
         "arguments": "Expression or path.",
-        "returns": "Requested number or null, accepted number and limitedBy names or IDs.",
+        "returns": "Requested number or null, accepted number, limitedBy (rule names or IDs) and limits (stable references to rules and built-in limits).",
         "example": "model.add(atMost(model.refs.x, 10, { name: \"Cap\" })); model.edit(\"x\", 11); model.explain(\"x\");"
+      },
+      {
+        "name": "model.explainConflict",
+        "signature": "model.explainConflict()",
+        "description": "Explain the latest rejected mutation when it was an affine infeasibility. Runs a deletion filter over the required rules, so the reported set is irreducible: removing any listed rule leaves a feasible remainder. It is not the smallest possible set, not the only one, and soft preferences are never listed. Built-in limits are named when relaxing one of them alone resolves the conflict.",
+        "arguments": "None. Opt-in: nothing is computed until you call it, or pass diagnose: true to simulate or transaction. Costs up to one solve per required rule, so keep it out of pointer loops.",
+        "returns": "{kind,minimal,rules,bounds,edits} with stable rule IDs, names when given, and edit targets for context, or null when the latest mutation was accepted, malformed or a domain or unresolved failure. Accepted state and history are untouched.",
+        "example": "const attempt = layout.add(atLeast(a.width, 300, { name: \"A minimum\" }));\nif (attempt.code === \"infeasible\") console.log(layout.explainConflict().rules.map(r => r.name ?? r.id));"
       },
       {
         "name": "model.disable",
@@ -408,7 +416,7 @@ export const referenceGroups = [
       {
         "name": "createModel.from",
         "signature": "createModel.from(snapshot, { solver } = {})",
-        "description": "Restore validated values and rules. Invalid snapshots throw.",
+        "description": "Restore validated values and rules. Invalid snapshots throw; restoreSnapshot validates, migrates and restores without throwing.",
         "arguments": "Matching factory snapshot including version and rules. Supply nonlinear() again for a nonlinear snapshot.",
         "returns": "New model with fresh references and empty history.",
         "example": "const copy = createModel.from(saved);"
@@ -416,7 +424,7 @@ export const referenceGroups = [
       {
         "name": "createLayout.from",
         "signature": "createLayout.from(snapshot)",
-        "description": "Restore validated values and rules. Invalid snapshots throw.",
+        "description": "Restore validated values and rules. Invalid snapshots throw; restoreSnapshot validates, migrates and restores without throwing.",
         "arguments": "Matching factory snapshot including version and rules.",
         "returns": "New model with fresh references and empty history.",
         "example": "const copy = createLayout.from(saved);"
@@ -424,7 +432,7 @@ export const referenceGroups = [
       {
         "name": "createPalette.from",
         "signature": "createPalette.from(snapshot)",
-        "description": "Restore validated values and rules. Invalid snapshots throw.",
+        "description": "Restore validated values and rules. Invalid snapshots throw; restoreSnapshot validates, migrates and restores without throwing.",
         "arguments": "Matching factory snapshot including version and rules.",
         "returns": "New model with fresh references and empty history.",
         "example": "const copy = createPalette.from(saved);"
@@ -462,7 +470,7 @@ export const referenceGroups = [
         "signature": "layout.add(...rules)",
         "description": "Add descriptors in one transaction. Each descriptor is a removable group, even when it expands into several equations.",
         "arguments": "One or more descriptors. Maximum 64 groups and 2048 expanded constraints. Success adds handle:{ids}. Rules and nested arrays of rules may be mixed in the same call. Flattened limit: 64 groups; nesting limit: 32. Empty-only, cyclic, oversized or invalid input is rejected atomically.",
-        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason:\"invalid\"|\"conflict\",code,message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "const added = layout.add(share([a.width,b.width]));"
       },
       {
@@ -470,7 +478,7 @@ export const referenceGroups = [
         "signature": "layout.remove(handle)",
         "description": "Remove a complete group or every group in a handle.",
         "arguments": "A successful add/replace handle or a snapshot.rules ID. Unknown IDs are invalid.",
-        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason:\"invalid\"|\"conflict\",code,message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "layout.remove(added.handle);"
       },
       {
@@ -478,23 +486,23 @@ export const referenceGroups = [
         "signature": "layout.replace(handle, ...rules)",
         "description": "Replace old groups with new descriptors atomically. Use this to change a budget without temporarily dropping its constraints.",
         "arguments": "Existing handle or ID and one or more replacements. Success returns a new handle; keep it for later operations. Rules and nested arrays of rules may be mixed in the same call. Flattened limit: 64 groups; nesting limit: 32. Empty-only, cyclic, oversized or invalid input is rejected atomically.",
-        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason:\"invalid\"|\"conflict\",code,message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "const changed = layout.replace(added.handle, distribute([a.width,b.width], {total:500}));"
       },
       {
         "name": "layout.edit",
-        "signature": "layout.edit(target, patch) / layout.edit(target, value)",
+        "signature": "layout.edit(target, patch, intent?) / layout.edit(target, value, intent?)",
         "description": "Request an edit as a strong preference while preserving required rules. Explicit strong rules can compete with it; numerical output may be limited.",
-        "arguments": "A name/original object/ObjectReference plus a patch containing x/y/width/height; mixed size/position patches are allowed. Or a same-layout expression and scalar, including derived edges.",
-        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
-        "example": "layout.edit(photo.right, 600);\nlayout.edit(photo, {x:80,width:180});"
+        "arguments": "A name/original object/ObjectReference plus a patch containing x/y/width/height; mixed size/position patches are allowed. Or a same-layout expression and scalar, including derived edges. Optional intent: preserve (left, right, top, bottom, centerX, centerY, width, height), aspect (true or a width-to-height ratio) and axis (x or y) for this edit only. Precedence: required rules, then the edit targets and strong rules, then intent, then medium and weak rules, then stays. Intent needs a target that belongs to one object.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason:\"invalid\"|\"conflict\",code,message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "example": "layout.edit(photo.right, 600);\nlayout.edit(photo, {x:80,width:180});\n// Drag the left edge and keep the right edge where it is.\nlayout.edit(photo, {x:60}, {preserve:'right'});"
       },
       {
         "name": "layout.resize",
         "signature": "layout.resize({ width?, height? })",
         "description": "Change fixed canvas dimensions and re-solve the model, including container-relative rules.",
         "arguments": "At least one dimension, positive and \u226410000. Required minimums and relationships may make the request impossible.",
-        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason:\"invalid\"|\"conflict\",code,message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "layout.resize({width:900});"
       },
       {
@@ -502,7 +510,7 @@ export const referenceGroups = [
         "signature": "layout.addObject(name, rect)",
         "description": "Register a new original object and append it to the model.",
         "arguments": "A unique valid name and unregistered {x,y,width,height} object. Up to 16 objects.",
-        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason:\"invalid\"|\"conflict\",code,message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "layout.addObject(\"badge\", {x:400,y:30,width:80,height:60});"
       },
       {
@@ -510,7 +518,7 @@ export const referenceGroups = [
         "signature": "layout.deleteObject(target)",
         "description": "Remove a member and every group referencing it. A distribution group is removed whole, not silently rebalanced.",
         "arguments": "Name, original object, or ObjectReference. At least one object must remain. Undo restores the original registration tokens.",
-        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason:\"invalid\"|\"conflict\",code,message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "layout.deleteObject(\"badge\");"
       },
       {
@@ -518,7 +526,7 @@ export const referenceGroups = [
         "signature": "layout.undo()",
         "description": "Restore the previous accepted state and original object identities.",
         "arguments": "No arguments. Up to 100 changing transactions are retained. Empty history is a successful no-op.",
-        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason:\"invalid\"|\"conflict\",code,message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "if (layout.canUndo) layout.undo();"
       },
       {
@@ -526,16 +534,16 @@ export const referenceGroups = [
         "signature": "layout.redo()",
         "description": "Restore an undone transaction. New changing edits clear redo history.",
         "arguments": "No arguments. Empty redo history is a successful no-op.",
-        "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason:\"invalid\"|\"conflict\",code,message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "if (layout.canRedo) layout.redo();"
       },
       {
         "name": "layout.beginEdit",
-        "signature": "layout.beginEdit(target)",
-        "description": "Group repeated updates into one undoable gesture.",
+        "signature": "layout.beginEdit(target, intent?)",
+        "description": "Group repeated updates into one undoable gesture. Intent options apply to every update and anchors are measured at gesture start.",
         "arguments": "A registered object target or property expression. An unknown/foreign/stale target throws. Only one gesture may be open.",
-        "returns": "A target-specific gesture: scalar targets accept update(number); object targets accept update(patch). Commit records one undo entry; cancel restores the original state. Wrong update shapes return invalid.",
-        "example": "const gesture = layout.beginEdit(photo.width);\ngesture.update(180); gesture.update(220); gesture.commit();"
+        "returns": "A target-specific gesture: scalar targets accept update(number); object targets accept update(patch). Commit records one undo entry; cancel restores the original state. Wrong update shapes return invalid. update accepts a per-update intent that replaces the gesture default for that call only.",
+        "example": "const gesture = layout.beginEdit(photo.width);\ngesture.update(180); gesture.update(220); gesture.commit();\nconst corner = layout.beginEdit(photo, {preserve:['right','bottom']});\ncorner.update({x:60,y:70}); corner.cancel();"
       },
       {
         "name": "layout.state",
@@ -553,11 +561,11 @@ export const referenceGroups = [
     "items": [
       {
         "name": "gesture.update",
-        "signature": "gesture.update(value) / gesture.update(patch)",
+        "signature": "gesture.update(value) / gesture.update(patch, intent?)",
         "description": "Solve a preview without creating a separate history entry. Failure keeps the last accepted preview.",
         "arguments": "Only valid before commit or cancel. Calls after closure throw.",
-        "returns": "Returns a model result. commit and cancel return accepted values.",
-        "example": "gesture.update(240);"
+        "returns": "Returns a model result with outcome and edits. commit returns applied or unchanged and cancel returns unchanged, both with accepted values.",
+        "example": "gesture.update(240);\n// layout object gestures: gesture.update({x:60}, {preserve:'right'});"
       },
       {
         "name": "gesture.commit",
@@ -802,6 +810,44 @@ export const referenceGroups = [
         "arguments": "Getter.",
         "returns": "String or null when unnamed or unavailable.",
         "example": "model.redoLabel"
+      }
+    ]
+  },
+  {
+    "title": "Snapshots, migration and diffs",
+    "scope": "@johnhenry/constrain",
+    "items": [
+      {
+        "name": "checkSnapshot",
+        "signature": "checkSnapshot(input, { solver? } = {})",
+        "description": "Validate untrusted saved data and report whether this library can restore it, without building a model or mutating the input. Migration is dry-run first, so malformed data is caught before and after each step.",
+        "arguments": "Any value, usually JSON.parse output. Pass the nonlinear solver when the snapshot was saved with one.",
+        "returns": "{ok:true,kind,from,to,migrated,requires} or {ok:false,code,message,path?}. Codes: malformed (with the path of the first bad field), unknown-kind, unsupported-version, future-version (never downgraded), missing-solver, solver-mismatch.",
+        "example": "const report = checkSnapshot(JSON.parse(text));\nif (!report.ok) console.log(report.code, report.path);"
+      },
+      {
+        "name": "migrateSnapshot",
+        "signature": "migrateSnapshot(input)",
+        "description": "Upgrade a saved model to the current format as a pure function. The input is copied first and never changed. Stable rule IDs, disabled flags, strengths, weights, names and solver requirements are kept.",
+        "arguments": "Any value. Supported versions: layout 2, scalars 1, palette 1. No older format was ever published, so no migration steps exist yet.",
+        "returns": "{ok:true,kind,from,to,migrated,requires,snapshot} with a detached current snapshot, or the same failures as checkSnapshot without solver checks. Running it again on its own output returns an equal snapshot.",
+        "example": "const answer = migrateSnapshot(JSON.parse(text));\nif (answer.ok) save(answer.snapshot);"
+      },
+      {
+        "name": "restoreSnapshot",
+        "signature": "restoreSnapshot(input, { solver? } = {})",
+        "description": "Validate, migrate and restore in one call without throwing on bad data. A snapshot that parses but cannot be solved reports restore-failed. Any model you already hold stays as it was.",
+        "arguments": "Any value. Pass the nonlinear solver for a nonlinear scalar snapshot. History, subscriptions, gestures, explain diagnostics and reference identities are never saved.",
+        "returns": "{ok:true,kind,from,to,migrated,requires,model} with a fresh model and empty history, or {ok:false,code,message}.",
+        "example": "const answer = restoreSnapshot(JSON.parse(text));\nif (answer.ok && answer.kind === \"layout\") render(answer.model.values);"
+      },
+      {
+        "name": "diffSnapshots",
+        "signature": "diffSnapshots(before, after, { tolerance = 1e-9 } = {})",
+        "description": "Compare two saved models of one kind without building them. Values, bounds, settings, added, removed and changed rules, and enablement are reported in stable order with detached copies. It never infers who or what asked for a change.",
+        "arguments": "Two snapshots; older supported versions are migrated first. Tolerance is a nonnegative number. Absent values are null, never zero.",
+        "returns": "{ok:true,diff} where diff has paths, values, bounds, settings and rules, or {ok:false,code,message} for malformed, future-version or incompatible-kind input. Reverse the operands to get the inverse diff.",
+        "example": "const answer = diffSnapshots(before, layout.snapshot);\nif (answer.ok) console.log(answer.diff.paths);"
       }
     ]
   },

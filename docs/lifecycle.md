@@ -18,7 +18,74 @@ console.log(model.explain(duration));
 stop();
 ```
 
-`explain` checks the most recent successful edit. On demand it repeats that edit without each enabled rule in turn and lists names or IDs whose removal gets closer. This can take one solve per rule. Keep it out of pointer loops. A missing name proves nothing about jointly binding rules, built-in bounds or alternative optima. A target outside the edit has `requested: null`. Other successful mutations clear the record. Rejected mutations return their own reason and message.
+`explain` checks the most recent successful edit and also lists structured `limits`, see [Why a request was limited or rejected](#why-a-request-was-limited-or-rejected). On demand it repeats that edit without each enabled rule in turn and lists names or IDs whose removal gets closer. This can take one solve per rule. Keep it out of pointer loops. A missing name proves nothing about jointly binding rules, built-in bounds or alternative optima. A target outside the edit has `requested: null`. Other successful mutations clear the record. Rejected mutations return their own reason and message.
+
+## Read the result
+
+Every mutation on a layout, scalar model or palette returns the same discriminated shape. Branch on `ok` first, then on `outcome`.
+
+| `ok` | `outcome` | Meaning | Extra fields |
+| --- | --- | --- | --- |
+| `true` | `applied` | The mutation changed the model and every requested value was accepted. | `values`, `edits`, `handle` after `add` and `replace` |
+| `true` | `adjusted` | The mutation was accepted, but the solver moved at least one requested value (a rule, bound or stage limit). | same, and at least one `edits` entry has `requested !== accepted` |
+| `true` | `unchanged` | The accepted state is identical afterwards: a repeated edit, an empty undo, `clear()` with no rules. | same |
+| `false` | `rejected` | Nothing changed. | `reason`, `code`, `message`, `values`, layout `draft` for conflicts |
+
+```js
+const answer = model.edit(duration, 45);
+if (answer.ok) {
+  console.log(answer.outcome, answer.edits);
+  // 'adjusted' [{ path: 'duration', requested: 45, accepted: 30 }]
+} else {
+  console.warn(answer.code, answer.message);
+}
+```
+
+`edits` lists each edit target with the number you asked for and the number the solver accepted. `path` is the variable (`photo.width`, `duration`, `container.width`) or a derived edge (`photo.right`, `photo.centerX`); it is `null` when no owned path names the expression, such as a nonlinear expression. The array is empty for operations that are not edits, and a transaction concatenates the edits of its steps in order. `values` is always the accepted state, including after a rejection.
+
+`reason` keeps its earlier values (`invalid`, `conflict`, `domain`, `unresolved`). `code` is the stable, finer-grained field. Messages can change between releases; codes do not.
+
+| `code` | `reason` | Class | Typical cause |
+| --- | --- | --- | --- |
+| `invalid-input` | `invalid` | Malformed input | Non-finite or non-numeric values, empty or unknown patch keys, bad options |
+| `unknown-target` | `invalid` | Malformed input | An object, path or color that does not exist |
+| `foreign-reference` | `invalid` | Malformed input | A reference from another model or a deleted object |
+| `unknown-rule` | `invalid` | Malformed input | A handle or rule ID that is not installed |
+| `limit-exceeded` | `invalid` | Malformed input | More than 16 objects, 64 rule groups or 2048 constraints |
+| `infeasible` | `conflict` | Infeasible | Required rules and built-in limits cannot all hold |
+| `domain` | `domain` | Rejected value | Palette gamut, square root of a negative, divide by zero |
+| `unresolved` | `unresolved` | Inconclusive | The local nonlinear search did not converge. This does not prove infeasibility |
+
+Three situations are kept apart. A request the model cannot read is **malformed** (`invalid-input` and its siblings). A request whose required rules cannot hold together is **infeasible** (`infeasible`) and is rejected. A request that is feasible but would pass a limit is not an error: it is **adjusted**, and `edits` shows how far the limit moved it. Existing code that reads `ok`, `values`, `reason`, `message` and `handle` keeps working: every earlier field is still present and the new ones are additive.
+
+`simulate` and `transaction` return the same shapes. A failed step makes the whole call `rejected` with that step's `reason` and `code`, and `values` are the accepted values from before the call. A callback that throws rethrows; nothing is returned.
+
+The vocabulary matches [Window Algebra's command outcomes](https://github.com/johnhenry/window-algebra/issues/25): `applied`, `adjusted`, `unchanged` and `rejected`, a boolean `ok`, stable error codes, and requested versus accepted geometry. Constrain's results keep their domain payloads (values, handles, drafts) and do not carry an event log.
+
+## Why a request was limited or rejected
+
+| Situation | Where to look | Cost |
+| --- | --- | --- |
+| Malformed input | `code` and `message` on the rejected result | none |
+| Feasible edit stopped at a limit | `outcome: 'adjusted'`, `edits`, then `model.explain(target).limits` | one solve per enabled rule and built-in limit, on demand |
+| Infeasible rule set | `model.explainConflict()`, or `{ diagnose: true }` on `simulate` and `transaction` | up to one solve per required rule, on demand |
+
+Nothing is computed unless you ask. The two diagnostics replay the failed or accepted request on private copies; accepted state, history, subscriptions and the `explain` record stay as they were. Keep them out of pointer loops.
+
+```js
+const attempt = layout.add(atLeast(photo.width, 700, { name: 'Photo minimum' }));
+if (!attempt.ok && attempt.code === 'infeasible') {
+  const why = layout.explainConflict();
+  console.log(why.rules);  // [{ id: 'r2', name: 'Photo minimum', type: 'atLeast', strength: 'required' }]
+  console.log(why.bounds); // [{ kind: 'container', width: 600, height: 400 }]
+}
+```
+
+`explainConflict()` reports the latest rejected mutation when it was an affine infeasibility, otherwise `null`. It runs a deletion filter over the enabled required rules (strength `required`, plus the required total and bounds inside a `distribute`). The reported `rules` are **irreducible**: remove any one and the rest, with the listed limits, can hold. That is not the same as the smallest possible set, and it is not the only one: a model can contain several independent conflicts or alternative explanations, and the filter reports the first it reaches, in rule-ID order, so the answer is deterministic. Soft preferences cannot cause infeasibility and are never listed. `bounds` names built-in limits (a scalar or palette bound, or a layout `container`, `inset` or `minSize`) that, relaxed on their own, resolve the conflict for the reported rules. It is empty when the rules contradict each other, and it lists every built-in limit when the conflict exists with no rules at all. `edits` repeats the edit targets of the same callback for context: edits are strong preferences and can never make a model infeasible. Rules are identified by their stored ID, which is stable across save and restore, and by their name when you gave one. Nonlinear expressions and the local solver cannot prove infeasibility, so those failures return `null`.
+
+`explain(target).limits` answers the other question, why an edit stopped short. It lists every enabled rule (`{ kind: 'rule', id, name? }`) and built-in limit (`{ kind: 'bound', path, min?, max? }`, `{ kind: 'container' }`, `{ kind: 'inset' }`, `{ kind: 'minSize' }`) whose removal on its own moves the accepted value closer to the request. `limitedBy` is kept for compatibility and lists only rules, by name or ID. A missing entry proves nothing about limits that only matter together.
+
+After removing one implicated rule the same request is accepted and `explainConflict()` returns `null` again.
 
 ## Make changes safely
 
@@ -46,11 +113,13 @@ const trial = model.simulate(edit); // candidate or failure, nothing committed
 if (trial.ok) model.transaction(edit, { name: 'Shorten clip' });
 ```
 
-- **Same outcome.** From the same starting state the two calls return the same candidate values, the same failure (`reason`, `message`, `values`) and rethrow the same exception. `transaction` then keeps the result, as one undo step and at most one notification. `simulate` never does.
+- **Same outcome.** From the same starting state the two calls return the same candidate values, the same outcome (`applied`, `adjusted` or `unchanged`, with the same `edits`), the same failure (`reason`, `code`, `message`, `values`) and rethrow the same exception. `transaction` then keeps the result, as one undo step and at most one notification. `simulate` never does.
 - **Nothing committed.** A simulation never changes values, rules, rule handles (a handle created inside a simulation, or inside a transaction that rolls back, never becomes valid: `has` is false for it and `remove` rejects it, even after later real rules are added; rule IDs can skip numbers), undo and redo history, `undoLabel`, `redoLabel`, `canReset`, `explain` diagnostics or subscriber notifications. This holds when a step is rejected, when the callback throws and when it returns a promise.
 - **Nested.** Calling `simulate` or `transaction` inside either one throws, as do `undo`, `redo` and `beginEdit`. A listener cannot start one during a notification.
 - **Asynchronous.** An `async` function, or a callback that returns a thenable, throws `TypeError`. A callback that returns a promise has already run when this is detected, and its model edits are rolled back. The model object passed to the callback stops working when `simulate` or `transaction` returns: any later use, such as a deferred edit inside a `.then`, throws `TypeError` and changes nothing. Await your own work first, then call `simulate` or `transaction` synchronously.
 - **Model edits versus side effects.** Rollback covers edits made through the model. It cannot undo what your callback does elsewhere: network requests, DOM writes, logging or changes to your own variables. Keep callbacks pure or collect effects after you read the result.
+
+- **Options.** `simulate(fn, options)` and `transaction(fn, options)` accept `{ context, diagnose }` (and `{ name }`, which `simulate` ignores). Unknown keys throw. `context` and `diagnose` are described next.
 
 This is the planned model-side half of a pairing with Window Algebra's batch and simulation API, which is not shipped yet ([johnhenry/window-algebra#17](https://github.com/johnhenry/window-algebra/issues/17) is open). The agreed contract for both libraries is one callback shape, a dry run that notifies, renders, runs effects and commits history never, and a real run with one history step. Constrain stays independent. It does not import Window Algebra, so a host that uses both runs one callback against each library and commits only when both candidates are acceptable.
 
@@ -69,6 +138,31 @@ drag([8, 12, 15]);
 
 For gestures spanning DOM events, hold the gesture until pointerup or pointercancel and explicitly call `commit()` or `cancel()`. A scoped `using` in pointerdown would cancel too soon.
 
+### Change summaries
+
+Pass `context: true` to get the accepted change beside the result, for a committed `transaction` or a `simulate`:
+
+```js
+const trial = model.simulate(m => m.edit(duration, 45), { context: true });
+if (trial.ok) {
+  const { diff, context } = trial.change;
+  console.log(context.requested);   // ['duration']
+  console.log(context.adjusted);    // ['duration']  (45 was asked, 30 accepted)
+  console.log(context.affected);    // other variables that changed, such as ['end']
+  console.log(context.rules);       // [{ id: 'r1', name: 'Clip limit' }]
+  console.log(diff.values);         // [{ path: 'duration', change: 'changed', before: 10, after: 30 }, ...]
+}
+```
+
+`change.diff` is a [snapshot diff](#compare-snapshots). `change.context` is built from the calls the callback made, never from two snapshots:
+
+- `requested`: the labels of the edit targets, sorted. `adjusted` is the subset whose accepted value differs from the request.
+- `affected`: variables that changed without being an edit target, sorted. Variables touched by a requested derived edge (for example `photo.right` touches `photo.x` and `photo.width`) count as requested, not affected.
+- `rules`: enabled rules that mention any requested or changed variable, sorted by ID. This is a set of contributors, **not** a causal chain. It does not say which rule moved which value or in what order the solver considered them.
+- `replacements`: each `replace` call as `{ removed, added }` rule IDs. A diff alone cannot pair them because `replace` creates new IDs.
+
+A no-op gives an empty diff and an empty context with outcome `unchanged`. A rejected call has no `change`. For undo, redo and committed gestures, take a snapshot before and after and call `diffSnapshots`: the diff of an undo is the inverse of the diff of the change it undoes. Plain `edit` results carry `edits` but no `change`; wrap the edit in `simulate` or `transaction` when you want the summary.
+
 ## Save and restore
 
 ```js
@@ -79,7 +173,66 @@ branch.edit(branch.refs.duration, 8);
 branch.reset(); // back to the cloned starting point
 ```
 
-Use `createLayout.from` for version 2 layouts or `createPalette.from` for version 1 palettes. Nonlinear scalar snapshots require `constrain.from(saved, { solver: nonlinear() })`. Numeric snapshots use version 1 and kind `scalars`. Save committed snapshots only. Restore validates rules and required feasibility and can throw. Keep an application schema version and handle unreadable data. Handles identify rule IDs within a model. Reacquire references after restore. Subscriptions, original object identity, gesture state and history stay local. Reset is undoable and restores the construction state, including imported rules when constructed from a snapshot.
+Use `createLayout.from` for version 2 layouts or `createPalette.from` for version 1 palettes. Nonlinear scalar snapshots require `constrain.from(saved, { solver: nonlinear() })`. Numeric snapshots use version 1 and kind `scalars`. Save committed snapshots only. The `from` factories throw on bad data. Handles identify rule IDs within a model. Reacquire references after restore. Reset is undoable and restores the construction state, including imported rules when constructed from a snapshot.
+
+### Validate and migrate untrusted snapshots
+
+Saved designs outlive the code that wrote them, so validate before you restore. Three pure functions never throw on bad data, never change their input and never touch a live model:
+
+```js
+import { checkSnapshot, migrateSnapshot, restoreSnapshot } from '@johnhenry/constrain';
+
+const saved = JSON.parse(localStorage.getItem('design'));
+const report = checkSnapshot(saved);          // can this library read it?
+if (!report.ok) return console.warn(report.code, report.path, report.message);
+
+const next = migrateSnapshot(saved);          // current-format copy; `saved` is unchanged
+const loaded = restoreSnapshot(saved);        // validate, migrate and build in one call
+if (loaded.ok) live = loaded.model;           // on failure `live` is still the old model
+```
+
+| Kind | Current version | Readable versions |
+| --- | --- | --- |
+| layout (no `kind` field) | 2 | 2 |
+| `scalars` | 1 | 1 |
+| `palette` | 1 | 1 |
+
+No older format was ever published, so no migration step exists yet. The migration table is data: when a format changes, its version is bumped, the previous validator stays registered and one function upgrades each version to the next. Every step runs between two validations, so corruption is caught on the way in and a faulty migration on the way out. A current-version snapshot migrates to an equal copy, and migrating the result again changes nothing.
+
+Failures are distinct, and each has a `code`:
+
+| `code` | Meaning |
+| --- | --- |
+| `malformed` | Not plain data, or a field is missing, mistyped, out of range, duplicated, unknown or refers to something absent. `path` names the first problem, such as `snapshot.rules[2].strength`. Restoration is all or nothing: one corrupt rule rejects the snapshot |
+| `unknown-kind` | The data does not look like a layout, scalar model or palette |
+| `unsupported-version` | Older than any readable version |
+| `future-version` | Saved by a newer release. It is **never** downgraded or partly read |
+| `missing-solver` | Saved with the nonlinear solver, which `checkSnapshot` and `restoreSnapshot` were not given. `requires` says what is needed |
+| `solver-mismatch` | A solver was supplied for a snapshot saved without one, or it is not a solver |
+| `restore-failed` | The data is well formed but cannot be solved, for example required rules that contradict each other. The live model is untouched |
+
+Stable rule IDs, disabled flags, strengths, weights, names, bounds and the solver requirement are all kept. Unknown fields are rejected rather than dropped. Reports of a usable snapshot include `kind`, `from`, `to`, `migrated` and `requires: { solver }`.
+
+**What a snapshot does not contain.** Snapshots hold the accepted state and the rules only. These are intentionally excluded and are never restored: undo and redo history and the labels on it, the reset baseline (it starts from the restored state), subscriptions and observers, an open gesture, reference identities (reacquire `refs` after restore), `Handle` objects (rule IDs are kept, and `has(id)` and `enable(id)` accept them), the `explain` and `explainConflict` records, original object identity, and the rule-ID counter (new IDs continue after the highest restored one). Transient edit intent never appears in a snapshot at all.
+
+### Compare snapshots
+
+```js
+import { diffSnapshots } from '@johnhenry/constrain';
+
+const before = layout.snapshot;
+layout.edit('photo', { width: 180 });
+const answer = diffSnapshots(before, layout.snapshot);
+if (answer.ok) console.log(answer.diff.paths, answer.diff.values);
+```
+
+`diffSnapshots` is pure and typed. It compares two snapshots of one kind (older supported versions are migrated first) and returns `{ ok: true, diff }` or a failure with a code (`malformed`, `future-version`, `incompatible-kind`, ...). The diff has:
+
+- `values`: changed numbers as `{ path, change: 'added' | 'removed' | 'changed', before, after }`. Layout paths are `object.x`, `.y`, `.width`, `.height` plus `container.width` and `container.height`; scalar and palette paths follow the nested values. A value missing on one side is `null` there, never `0`, so an added zero is not confused with an unchanged absence.
+- `bounds`, `settings` (layout `inset` and `minSize`, palette `gamut`, the solver name) and `rules`: `added` and `removed` in full, `changed` for a rule with the same ID and different content (with the differing `fields`), and `enabled` and `disabled` IDs. `replace` creates new IDs, so a replaced rule is one removal and one addition; a diff of two snapshots never pairs them because that would be guessing intent. Use `context.replacements` from a `simulate` or `transaction` to see replace calls.
+- `paths`: every changed value path, and `empty`.
+
+Ordering is fixed: paths and settings by UTF-16 code-unit order (no locale), rules by numeric ID. Everything is a detached copy, so editing the diff changes neither snapshot. Numbers differ only when they are more than `tolerance` apart (default `1e-9`, pass `0` for exact). Comparing a snapshot with itself is empty; swapping the operands swaps every `before` and `after`, `added` and `removed`, and `enabled` and `disabled`.
 
 ## Connect a view
 
