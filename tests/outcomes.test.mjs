@@ -50,12 +50,12 @@ test('other mutations report applied or unchanged, and rejected results carry st
  const codes=[
   [l.edit('a',{width:'wide'}),'invalid-input','invalid'],
   [l.edit('a',{}),'invalid-input','invalid'],
-  [l.edit('ghost',{x:1}),'unknown-target','invalid'],
+  [l.edit('ghost',{x:1}),'unknown-target','missing'],
   [l.edit('a.nothing',1),'invalid-input','invalid'],
-  [l.remove('r99'),'unknown-rule','invalid'],
-  [l.toggle('r99'),'unknown-rule','invalid'],
+  [l.remove('r99'),'unknown-rule','missing'],
+  [l.toggle('r99'),'unknown-rule','missing'],
   [l.resize({width:-1}),'invalid-input','invalid'],
-  [l.add(equal(stage().refs.a.width,100)),'foreign-reference','invalid'],
+  [l.add(equal(stage().refs.a.width,100)),'foreign-reference','missing'],
   [l.add(equal(l.refs.a.width,100),equal(l.refs.a.width,200)),'infeasible','conflict']
  ];
  for(const [answer,code,reason] of codes){
@@ -84,13 +84,13 @@ test('scalar and palette results use the same contract, including domain and unr
  assert.equal(conflict.reason,'infeasible');assert.equal(conflict.category,'conflict');
  const p=createPalette({colors:{ink:{lightness:.6,chroma:.05,hue:30}}});
  const gamut=p.edit('ink',{chroma:.9});
- assert.equal(gamut.ok,false);assert.equal(gamut.reason,'domain');assert.equal(gamut.category,'domain');assert.equal(gamut.outcome,'rejected');
+ assert.equal(gamut.ok,false);assert.equal(gamut.reason,'domain');assert.equal(gamut.category,'conflict');assert.equal(gamut.outcome,'rejected');
  const hue=p.edit('ink.hue',90);
  assert.equal(hue.outcome,'applied');assert.equal(hue.edits[0].path,'ink.hue');
  const n=createModel({values:{x:-2,y:4},solver:nonlinear()});
  n.add(equal(n.refs.y,n.refs.x.squared()));
  const bad=n.edit('y',-9);
- assert.ok(['domain','unresolved'].includes(bad.reason));assert.equal(bad.category,bad.reason);
+ assert.ok(['domain','unresolved'].includes(bad.reason));assert.equal(bad.category,bad.reason==='domain'?'conflict':'failed');
 });
 
 test('simulate and transaction report one outcome and the same codes',()=>{

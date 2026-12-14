@@ -1,5 +1,5 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
-import {codeOf,problem,sameState} from './outcome.mjs';
+import {codeOf,categoryOf,problem,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
 import {read,flattenRules,readDescriptor,expression,finite} from './expressions.mjs';
@@ -59,7 +59,7 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
   validate(expand(solved));return {...draft,values:solved};
  };
  const result=extra=>({ok:true,values:expand(state.values),...extra});
- const failure=e=>({ok:false,outcome:'rejected',reason:codeOf(e),category:['conflict','domain','unresolved'].includes(e.code)?e.code:'invalid',message:e.message,values:expand(state.values)});
+ const failure=e=>({ok:false,outcome:'rejected',reason:codeOf(e),category:categoryOf(codeOf(e)),message:e.message,values:expand(state.values)});
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
  const remember=before=>{if(!sameState(before,state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
  const attempt=(change,edit,record=true)=>{const before=clone(state);trace.conflict=undefined;let draft;try{draft=clone(state);change(draft);state=solve(draft,edit);if(edit)trace.last={draft,edits:edit};if(record)remember(before);return result();}catch(e){state=before;if(e.code==='conflict'&&draft)trace.conflict={draft:clone(draft),edits:edit};return failure(e);}};

@@ -18,7 +18,7 @@ test('distribution handles width or height, arbitrary membership and expression 
 test('foreign, stale, and copied references are rejected; undo restores identity',()=>{
  const original={x:32,y:60,width:100,height:80},l=createLayout({bounds:{width:600,height:400},objects:{a:original,b:{...original,x:220}}}),a=l.object(original),b=l.object('b');
  assert.throws(()=>share([a.width,make().object('a').width]),/different/);assert.throws(()=>l.object({...original}),/Unknown/);
- l.add(share([a.width,b.width]));l.deleteObject(original);assert.equal(l.snapshot.rules.length,0);assert.equal(l.add(equal(a.width,100)).category,'invalid');l.undo();assert.ok(l.add(equal(a.width,100)).ok);
+ l.add(share([a.width,b.width]));l.deleteObject(original);assert.equal(l.snapshot.rules.length,0);assert.equal(l.add(equal(a.width,100)).category,'missing');l.undo();assert.ok(l.add(equal(a.width,100)).ok);
 });
 test('atomic conflicts, grouped handles, history, gesture cancellation and closed sessions',()=>{
  const l=make(),a=l.object('a'),b=l.object('b');const added=l.add(equal(b.left,a.right.plus(24)),share([a.width,b.width]));assert.ok(added.ok);const before=l.snapshot;
@@ -33,7 +33,7 @@ test('snapshot restores generic constraints and group identities',()=>{
 });
 test('descriptor inputs are copied, invalid ratios and duplicate targets fail explicitly',()=>{
  const l=make(),a=l.object('a'),b=l.object('b'),ratio=[2,1];const rule=distribute([a.width,b.width],{total:300,ratio});ratio[0]=90;assert.ok(l.add(rule).ok);near(l.values.a.width,200);
- assert.throws(()=>distribute([a.width,a.width],{total:300}));assert.throws(()=>distribute([a.width,b.width],{total:300,ratio:[0,1]}));assert.equal(l.edit('missing',{x:40}).category,'invalid');
+ assert.throws(()=>distribute([a.width,a.width],{total:300}));assert.throws(()=>distribute([a.width,b.width],{total:300,ratio:[0,1]}));assert.equal(l.edit('missing',{x:40}).category,'missing');
 });
 
 test('layout geometry is numeric Rect/Size input and symbolic Rect<Expression> output',()=>{
@@ -62,7 +62,7 @@ test('CSS lengths and other non-numbers are rejected as numeric geometry',()=>{
   assert.throws(()=>createLayout({bounds:{width:400,height:300},objects:{a:{...objects.a,x:value}}}),TypeError,String(value));
   const layout=createLayout({bounds:{width:400,height:300},objects}),before=layout.snapshot;
   for(const result of [layout.edit('a',{width:value}),layout.resize({width:value}),layout.addObject('b',{x:10,y:10,width:value,height:60}),layout.edit('a.width',value)]){
-   assert.equal(result.ok,false,String(value));assert.equal(result.category,'invalid');
+   assert.equal(result.ok,false,String(value));assert.ok(['invalid','missing'].includes(result.category));
   }
   assert.deepEqual(layout.snapshot,before);
   assert.throws(()=>equal(layout.refs.a.width,value),TypeError,String(value));

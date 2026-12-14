@@ -82,7 +82,7 @@ const describe = (answer: Result): string => {
 console.log(describe(layout.edit('photo', { width: 900 })));
 ```
 
-`answer.reason` does not exist on an accepted result and `answer.edits` does not exist on a rejected one, so the compiler flags code that reads either without checking. The `switch` above is exhaustive: add a new outcome to it and an unreachable branch becomes an error. `category` narrows too: layouts report `'invalid' | 'conflict'`, scalar models and palettes also report `'domain' | 'unresolved'`. With `{ context: true }`, `simulate` and `transaction` type `change` as present on an accepted result.
+`answer.reason` does not exist on an accepted result and `answer.edits` does not exist on a rejected one, so the compiler flags code that reads either without checking. The `switch` above is exhaustive: add a new outcome to it and an unreachable branch becomes an error. `category` narrows too: layouts report `'invalid' | 'missing' | 'conflict'`, scalar models and palettes also report `'failed'`. With `{ context: true }`, `simulate` and `transaction` type `change` as present on an accepted result.
 
 Edit intent is checked. Only layouts accept it, and misspelled anchors or options are compile errors:
 

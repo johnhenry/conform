@@ -470,7 +470,7 @@ export const referenceGroups = [
         "signature": "layout.add(...rules)",
         "description": "Add descriptors in one transaction. Each descriptor is a removable group, even when it expands into several equations.",
         "arguments": "One or more descriptors. Maximum 64 groups and 2048 expanded constraints. Success adds handle:{ids}. Rules and nested arrays of rules may be mixed in the same call. Flattened limit: 64 groups; nesting limit: 32. Empty-only, cyclic, oversized or invalid input is rejected atomically.",
-        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "const added = layout.add(share([a.width,b.width]));"
       },
       {
@@ -478,7 +478,7 @@ export const referenceGroups = [
         "signature": "layout.remove(handle)",
         "description": "Remove a complete group or every group in a handle.",
         "arguments": "A successful add/replace handle or a snapshot.rules ID. Unknown IDs are invalid.",
-        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "layout.remove(added.handle);"
       },
       {
@@ -486,7 +486,7 @@ export const referenceGroups = [
         "signature": "layout.replace(handle, ...rules)",
         "description": "Replace old groups with new descriptors atomically. Use this to change a budget without temporarily dropping its constraints.",
         "arguments": "Existing handle or ID and one or more replacements. Success returns a new handle; keep it for later operations. Rules and nested arrays of rules may be mixed in the same call. Flattened limit: 64 groups; nesting limit: 32. Empty-only, cyclic, oversized or invalid input is rejected atomically.",
-        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "const changed = layout.replace(added.handle, distribute([a.width,b.width], {total:500}));"
       },
       {
@@ -494,7 +494,7 @@ export const referenceGroups = [
         "signature": "layout.edit(target, patch, intent?) / layout.edit(target, value, intent?)",
         "description": "Request an edit as a strong preference while preserving required rules. Explicit strong rules can compete with it; numerical output may be limited.",
         "arguments": "A name/original object/ObjectReference plus a patch containing x/y/width/height; mixed size/position patches are allowed. Or a same-layout expression and scalar, including derived edges. Optional intent: preserve (left, right, top, bottom, centerX, centerY, width, height), aspect (true or a width-to-height ratio) and axis (x or y) for this edit only. Precedence: required rules, then the edit targets and strong rules, then intent, then medium and weak rules, then stays. Intent needs a target that belongs to one object. Scalar models and palettes take no intent and reject one with invalid-input.",
-        "returns": "Returns {ok:true,outcome,values,edits,intent?,ignored?} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. With axis, keys on the other axis are dropped, never edited, and listed in ignored as {path,requested}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits,intent?,ignored?} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. With axis, keys on the other axis are dropped, never edited, and listed in ignored as {path,requested}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "layout.edit(photo.right, 600);\nlayout.edit(photo, {x:80,width:180});\n// Drag the left edge and keep the right edge where it is.\nlayout.edit(photo, {x:60}, {preserve:'right'});"
       },
       {
@@ -502,7 +502,7 @@ export const referenceGroups = [
         "signature": "layout.resize({ width?, height? })",
         "description": "Change fixed canvas dimensions and re-solve the model, including container-relative rules.",
         "arguments": "At least one dimension, positive and \u226410000. Required minimums and relationships may make the request impossible.",
-        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "layout.resize({width:900});"
       },
       {
@@ -510,7 +510,7 @@ export const referenceGroups = [
         "signature": "layout.addObject(name, rect)",
         "description": "Register a new original object and append it to the model.",
         "arguments": "A unique valid name and unregistered {x,y,width,height} object. Up to 16 objects.",
-        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "layout.addObject(\"badge\", {x:400,y:30,width:80,height:60});"
       },
       {
@@ -518,7 +518,7 @@ export const referenceGroups = [
         "signature": "layout.deleteObject(target)",
         "description": "Remove a member and every group referencing it. A distribution group is removed whole, not silently rebalanced.",
         "arguments": "Name, original object, or ObjectReference. At least one object must remain. Undo restores the original registration tokens.",
-        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "layout.deleteObject(\"badge\");"
       },
       {
@@ -526,7 +526,7 @@ export const referenceGroups = [
         "signature": "layout.undo()",
         "description": "Restore the previous accepted state and original object identities.",
         "arguments": "No arguments. Up to 100 changing transactions are retained. Empty history is a successful no-op.",
-        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "if (layout.canUndo) layout.undo();"
       },
       {
@@ -534,7 +534,7 @@ export const referenceGroups = [
         "signature": "layout.redo()",
         "description": "Restore an undone transaction. New changing edits clear redo history.",
         "arguments": "No arguments. Empty redo history is a successful no-op.",
-        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
+        "returns": "Returns {ok:true,outcome,values,edits} or {ok:false,outcome:\"rejected\",reason,category:\"invalid\"|\"missing\"|\"conflict\",message,values}. Outcome is applied, adjusted or unchanged. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
         "example": "if (layout.canRedo) layout.redo();"
       },
       {

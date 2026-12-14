@@ -197,14 +197,14 @@ if(request.ok){
 }else{
  const outcome:'rejected'=request.outcome;
  const reason:FailureCode=request.reason;
- const category:'invalid'|'conflict'=request.category;
+ const category:'invalid'|'missing'|'conflict'=request.category;
  const detail:unknown=request.detail;
  // @ts-expect-error The failure field is reason. There is no code field.
  request.code;
  // @ts-expect-error A rejected result has no edits.
  request.edits;
  // @ts-expect-error A layout result never reports the scalar categories.
- const wrongCategory:'domain'=request.category;
+ const wrongCategory:'failed'=request.category;
 }
 const label=(answer:Result):string=>{
  switch(answer.outcome){
@@ -220,9 +220,9 @@ if(added.ok)added.handle.ids;else{
  added.handle;
 }
 const scalarAnswer:ScalarResult=model.edit('a',3);
-if(!scalarAnswer.ok){const category:'invalid'|'conflict'|'domain'|'unresolved'=scalarAnswer.category;const reason:FailureCode=scalarAnswer.reason;}
+if(!scalarAnswer.ok){const category:'invalid'|'missing'|'conflict'|'failed'=scalarAnswer.category;const reason:FailureCode=scalarAnswer.reason;}
 const gamut=palette.edit('brand',{chroma:.4});
-if(gamut.outcome==='rejected'&&gamut.reason==='domain'&&gamut.category==='domain')gamut.values.brand.chroma;
+if(gamut.outcome==='rejected'&&gamut.reason==='domain'&&gamut.category==='conflict')gamut.values.brand.chroma;
 // Edit intent: preferences are checked, and only layouts accept them.
 layout.edit('photo',{x:10},{preserve:'right'});
 layout.edit(photo.left,10,{preserve:['right','bottom'],aspect:true});

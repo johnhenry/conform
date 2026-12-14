@@ -79,7 +79,7 @@ export type ContextOptions=TransactionOptions&{context:true};
 export interface Succeeded<V> {ok:true;outcome:Exclude<EditOutcome,'rejected'>;values:V;edits:EditEffect[];handle?:Handle;change?:Change}
 /** Add the change summary that `{context:true}` guarantees on an accepted call. */
 export type WithChange<R>=R extends {ok:true}?R&{change:Change}:R;
-/** A rejected request. Accepted state and history are untouched; `values` repeats them. `reason` is the stable machine code; `category` is the coarse class (`invalid`, `conflict`, `domain`, `unresolved`); `detail` is optional structured data; `message` is human text that may change. */
+/** A rejected request. Accepted state and history are untouched; `values` repeats them. `reason` is the stable machine code; `category` is the coarse class shared with Window Algebra and ecmanim (`invalid`, `missing`, `conflict`, `failed`); `detail` is optional structured data; `message` is human text that may change. */
 export interface Rejected<V,C extends string,D=never> {ok:false;outcome:'rejected';reason:FailureCode;category:C;message:string;detail?:Record<string,unknown>;values:V;draft?:D;conflict?:ConflictExplanation|null}
 export type EditAnchor='left'|'right'|'top'|'bottom'|'centerX'|'centerY'|'width'|'height';
 /** Temporary preferences for one layout edit or gesture. They are never stored. */
@@ -88,7 +88,7 @@ export interface EditIntent {preserve?:EditAnchor|readonly EditAnchor[];aspect?:
 export interface IgnoredEdit {path:string;requested:number}
 /** One preference beside the value the layout accepted. `honored` is false when something stronger forced a different value. */
 export interface IntentEffect {path:string;preferred:number;accepted:number;honored:boolean}
-export type Result<Name extends string=string>=(Succeeded<Record<Name,Rect>>&{intent?:IntentEffect[];ignored?:IgnoredEdit[]})|Rejected<Record<Name,Rect>,'invalid'|'conflict',Snapshot>;
+export type Result<Name extends string=string>=(Succeeded<Record<Name,Rect>>&{intent?:IntentEffect[];ignored?:IgnoredEdit[]})|Rejected<Record<Name,Rect>,'invalid'|'missing'|'conflict',Snapshot>;
 export type AddResult<Name extends string=string>=Extract<Result<Name>,{ok:true}>&{handle:Handle}|Extract<Result<Name>,{ok:false}>;
 export interface Gesture<P=Partial<Rect>,R=Result,O=never> {[Symbol.dispose]():void;update(patch:P,options?:O):R;commit():R;cancel():R}
 export type PathGesture<S extends string,P,R,O=never>=string extends S?Gesture<number,R>|Gesture<P,R,O>:S extends `${string}.${string}`?Gesture<number,R,O>:Gesture<P,R,O>;
@@ -180,7 +180,7 @@ export const atMost:typeof equal;
 /** Widen constant initial values so later edits have type number. */
 export type Editable<T>=T extends number?number:{-readonly [K in keyof T]:Editable<T[K]>};
 export type NumericValues = {[key:string]:number|NumericValues};
-export type ScalarResult<T=NumericValues>=Succeeded<T>|Rejected<T,'invalid'|'conflict'|'domain'|'unresolved'>;
+export type ScalarResult<T=NumericValues>=Succeeded<T>|Rejected<T,'invalid'|'missing'|'conflict'|'failed'>;
 export type ScalarAddResult<T=NumericValues>=Extract<ScalarResult<T>,{ok:true}>&{handle:Handle}|Extract<ScalarResult<T>,{ok:false}>;
 export interface ScalarGesture<T=NumericValues> extends Gesture<number,ScalarResult<T>> {}
 export type References<T,E extends Expression=Expression> = T extends number ? E : {readonly [K in keyof T]-?:References<T[K],E>};
@@ -273,7 +273,8 @@ export type DiffFailureReason=MigrateFailureReason|'incompatible-kind';
 /** Extra capability a saved model needs before it can be restored. */
 export interface SnapshotRequirements {solver:'nonlinear'|null}
 /** A snapshot that cannot be used. `path` points at the first malformed field. */
-export interface SnapshotFailure<R extends SnapshotFailureReason=SnapshotFailureReason> {ok:false;reason:R;message:string;detail?:Record<string,unknown>;path?:string;kind?:SnapshotKind;version?:number;requires?:SnapshotRequirements}
+export type FailureCategory='invalid'|'missing'|'conflict'|'failed';
+export interface SnapshotFailure<R extends SnapshotFailureReason=SnapshotFailureReason> {ok:false;reason:R;category:FailureCategory;message:string;detail?:Record<string,unknown>;path?:string;kind?:SnapshotKind;version?:number;requires?:SnapshotRequirements}
 /** A snapshot this library can read. `migrated` is true when it came from an older version. */
 export interface SnapshotReport {ok:true;kind:SnapshotKind;from:number;to:number;migrated:boolean;requires:SnapshotRequirements}
 export type MigratedSnapshot=SnapshotReport&({kind:'layout';snapshot:Snapshot}|{kind:'scalars';snapshot:ScalarSnapshot<NumericValues>}|{kind:'palette';snapshot:PaletteSnapshot<string>});

@@ -4,6 +4,15 @@ export const TOLERANCE=1e-6;
 /** Tag a validation failure with a stable code. Untagged validation errors become `invalid-input`. */
 export const problem=(code,message)=>Object.assign(new TypeError(message),{problem:code});
 
+/** The closed set of coarse categories shared with Window Algebra and ecmanim. Every reason maps to exactly one. */
+export const CATEGORY=Object.freeze({
+ 'invalid-input':'invalid','malformed':'invalid','unknown-kind':'invalid','unsupported-version':'invalid','future-version':'invalid','solver-mismatch':'invalid','incompatible-kind':'invalid',
+ 'unknown-target':'missing','foreign-reference':'missing','unknown-rule':'missing','missing-solver':'missing',
+ 'infeasible':'conflict','limit-exceeded':'conflict','domain':'conflict',
+ 'unresolved':'failed','restore-failed':'failed'
+});
+export const categoryOf=reason=>CATEGORY[reason]??'invalid';
+
 /** Map a thrown error to one of the documented, stable failure codes. */
 export const codeOf=error=>({conflict:'infeasible',domain:'domain',unresolved:'unresolved'})[error?.code]??error?.problem??'invalid-input';
 

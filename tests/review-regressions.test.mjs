@@ -151,7 +151,7 @@ test('failures expose reason, optional detail and message, and no code field',()
  assert.equal(rejected.reason,'infeasible');assert.equal(rejected.category,'conflict');assert.equal('code' in rejected,false);
  assert.equal(typeof rejected.message,'string');
  const invalid=l.edit('nope',{x:1});
- assert.equal(invalid.reason,'unknown-target');assert.equal(invalid.category,'invalid');assert.equal('code' in invalid,false);
+ assert.equal(invalid.reason,'unknown-target');assert.equal(invalid.category,'missing');assert.equal('code' in invalid,false);
  const snap=checkSnapshot({kind:'scalars',version:99});
  assert.equal(snap.reason,'future-version');assert.equal('code' in snap,false);assert.equal(typeof snap.message,'string');
  for(const answer of [migrateSnapshot(null),restoreSnapshot(null),diffSnapshots(null,null)])assert.equal(answer.reason,'malformed');
@@ -170,11 +170,25 @@ test('a transaction is adjusted by its final word on each path',()=>{
 test('palette and scalar models reject an intent argument and name unknown colors',()=>{
  const p=createPalette({colors:{brand:{lightness:.6,chroma:.05,hue:30}}});
  const unknown=p.edit('nope',{hue:3});
- assert.equal(unknown.reason,'unknown-target');assert.equal(unknown.category,'invalid');
+ assert.equal(unknown.reason,'unknown-target');assert.equal(unknown.category,'missing');
  const m=createModel({values:{a:1}});
  assert.equal(m.edit('a',3,{preserve:'left'}).reason,'invalid-input');
  assert.equal(p.edit('brand',{hue:3},{preserve:'left'}).reason,'invalid-input');
  assert.throws(()=>m.beginEdit('a',{preserve:'left'}),TypeError);
  const g=m.beginEdit('a');assert.equal(g.update(4,{aspect:true}).reason,'invalid-input');g.cancel();
  assert.equal(m.edit('a',3).ok,true);
+});
+
+test('category is the shared closed set and every reason maps to exactly one',()=>{
+ const set=['invalid','missing','conflict','failed'];
+ const expected={'invalid-input':'invalid','unknown-target':'missing','foreign-reference':'missing','unknown-rule':'missing','limit-exceeded':'conflict','infeasible':'conflict','domain':'conflict','unresolved':'failed',
+  malformed:'invalid','unknown-kind':'invalid','unsupported-version':'invalid','future-version':'invalid','missing-solver':'missing','solver-mismatch':'invalid','restore-failed':'failed','incompatible-kind':'invalid'};
+ const l=mk(),p=createPalette({colors:{brand:{lightness:.6,chroma:.05,hue:30}}});
+ const samples=[l.edit('a',{width:'wide'}),l.edit('ghost',{x:1}),l.remove('r99'),l.add(atLeast(l.refs.a.width,700)),p.edit('brand',{chroma:.4}),
+  checkSnapshot(null),checkSnapshot({version:3,kind:'layout'}),checkSnapshot({kind:'timeline'}),checkSnapshot({kind:'scalars',version:0}),
+  checkSnapshot({kind:'scalars',version:1,solver:'nonlinear',values:{a:1},bounds:{},rules:[]}),restoreSnapshot({...l.snapshot,rules:[{id:'r1',type:'equal',strength:'required',weight:1,expressions:[{constant:0,terms:{'a.width':1}},{constant:900,terms:{}}]}]}),
+  diffSnapshots(l.snapshot,p.snapshot)];
+ const seen=new Set();
+ for(const answer of samples){assert.equal(answer.ok,false);assert.ok(set.includes(answer.category),answer.reason);assert.equal(answer.category,expected[answer.reason],answer.reason);seen.add(answer.reason);}
+ assert.ok(seen.size>=10,[...seen].join());
 });

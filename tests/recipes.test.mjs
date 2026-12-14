@@ -27,11 +27,11 @@ test('multi-rule recipes are atomic groups with normal replace, remove, and undo
 });
 test('recipes reject raw objects, foreign owners, duplicate targets and stale references',()=>{
  const m=make(),a=m.object('a');assert.throws(()=>recipes.equalWidth([{width:120},{width:120}]),/model-owned/);assert.throws(()=>recipes.equalWidth([a]),/2–16/);assert.throws(()=>recipes.alignRight([a,a]),/distinct/);assert.throws(()=>recipes.rightOf(a,make().object('b')),/different/);
- const b=m.object('b');m.deleteObject('b');assert.equal(m.add(recipes.rightOf(a,b)).category,'invalid');
+ const b=m.object('b');m.deleteObject('b');assert.equal(m.add(recipes.rightOf(a,b)).category,'missing');
  const scalar=createModel({values:{width:100}});assert.throws(()=>recipes.rightOf(a,m.object('c'),{gap:scalar.variable('width')}),/different/);
 });
 test('complement is just a hue equality; existing gamut rejection and history still apply',()=>{
  const p=createPalette({colors:{base:{lightness:.65,chroma:.08,hue:30},accent:{lightness:.65,chroma:.08,hue:210}}}),base=p.color('base'),accent=p.color('accent');
  assert.ok(p.add(recipes.complementary(accent,base)).ok);p.edit(base.hue,400);near(p.value(accent.hue),580);assert.match(p.css('accent'),/220/);p.undo();near(p.value(base.hue),30);
- const accepted=p.snapshot;assert.equal(p.add(equal(accent.chroma,.5)).category,'domain');assert.deepEqual(p.snapshot,accepted);
+ const accepted=p.snapshot;assert.equal(p.add(equal(accent.chroma,.5)).category,'conflict');assert.deepEqual(p.snapshot,accepted);
 });

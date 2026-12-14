@@ -1,3 +1,4 @@
+import {categoryOf} from './outcome.mjs';
 // Pure snapshot validation and migration. Nothing here builds a model or mutates its input.
 const NAME=/^[a-z][a-zA-Z0-9_]{0,31}$/,RULE_ID=/^r[1-9]\d{0,14}$/;
 const RESERVED=['container','constructor','prototype'];
@@ -260,7 +261,9 @@ export const createSnapshotTools=(table=formats)=>{
   }
   return report;
  };
- return {migrate,check};
+ // Every failure carries the shared coarse category beside its reason.
+ const tag=answer=>answer.ok?answer:{...answer,category:categoryOf(answer.reason)};
+ return {migrate:input=>tag(migrate(input)),check:(input,options)=>tag(check(input,options))};
 };
 
 const tools=createSnapshotTools();

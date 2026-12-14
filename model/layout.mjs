@@ -1,5 +1,5 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
-import {codeOf,problem,edgeTerms,sameState} from './outcome.mjs';
+import {codeOf,categoryOf,problem,edgeTerms,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
 import {read,expression,finite,property,boxReference,facadeInfo,flattenRules,readDescriptor,equal,atLeast,atMost,share,distribute} from './expressions.mjs';
@@ -61,7 +61,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
  const object=target=>{const id=resolve(target),token=tokens.get(id);if(!refs.has(token))refs.set(token,boxReference(owner,token,id));return refs.get(token);};
  const check=data=>{requireValue(!data.owner||data.owner===owner,'References belong to another layout','foreign-reference');for(const ref of data.refs)requireValue(ref.id==='$root'?ref.token===rootToken:tokens.get(ref.id)===ref.token,'Stale or foreign property reference','foreign-reference');return {constant:data.constant,terms:{...data.terms}};};
  const serialize=descriptor=>{const {expressions,total,...rest}=readDescriptor(descriptor);return {...clone(rest),expressions:expressions.map(check),...(total?{total:check(total)}:{})};};
- const failure=error=>({ok:false,outcome:'rejected',reason:codeOf(error),category:error.code==='conflict'?'conflict':'invalid',message:error.message,values:values()});
+ const failure=error=>({ok:false,outcome:'rejected',reason:codeOf(error),category:categoryOf(codeOf(error)),message:error.message,values:values()});
  const attempt=(change,edits,record=true)=>{const before=capture(),draft=clone(state);trace.conflict=undefined;try{change(draft);state=solve(draft,edits);if(edits)trace.last={draft,edits};if(record)remember(before);return result();}catch(error){restore(before);if(error.code==='conflict')trace.conflict={draft:clone(draft),edits};return {...failure(error),...(error.code==='conflict'?{draft:clone(draft)}:{})};}};
  const ANCHORS=['left','right','top','bottom','centerX','centerY','width','height'];
  const anchorTerms={left:{x:1},top:{y:1},width:{width:1},height:{height:1},...edgeTerms};
