@@ -1140,7 +1140,7 @@ export const referenceGroups = [
         "signature": "applyPlan(plan, { measure, write, epsilon? })",
         "description": "Apply an accepted plan all or nothing. Re-measures every object first and refuses stale geometry, then writes each moved object once and restores earlier writes if one fails.",
         "arguments": "plan from scene.plan(). measure(id) returns the current rectangle or null. write(id, rect, item) moves one object; a group is written once and its descendants are carried, not written.",
-        "returns": "Returns ok with the applied ids, or a rejection: unknown-id, stale-measurement (category missing, detail lists the changed ids) or apply-failed (category failed, detail.restored says whether the rollback worked).",
+        "returns": "Returns ok with the applied ids, or a rejection: unknown-target, stale-measurement (category missing, detail lists the changed ids) or apply-failed (category failed, detail.restored says whether the rollback worked).",
         "example": "const done = applyPlan(scene.plan(), {\n  measure: id => measureBounds(find(id)).collision.rect,\n  write: (id, rect) => place(find(id), rect),\n});"
       },
       {
@@ -1210,9 +1210,9 @@ export const referenceGroups = [
       {
         "name": "Scene.anchor",
         "signature": "scene.anchor(id, name)",
-        "description": "Resolve an anchor on one item: a rectangle edge, a typographic anchor (firstBaseline, lastBaseline, capHeightTop, xHeightTop, layout and ink edges) or a sampled point such as start, end or centroid.",
+        "description": "Resolve an anchor on one item: an axis edge (edge:left, edge:right, edge:top, edge:bottom, centerX, centerY), a point computed from the rectangle (center and the four corners, exact) or an edge midpoint point (top, bottom, left, right: the sampled one from ecmanim when given, else the rectangle's), a typographic anchor (firstBaseline, lastBaseline, capHeightTop, xHeightTop, layout and ink edges) or a sampled point from the measureAnchors report (start, end, centroid, path:<index>).",
         "arguments": "An item id and an anchor name.",
-        "returns": "Returns the anchor with a symbolic expression and a fixed measured offset, or metric-unavailable, anchor-unavailable, unknown-anchor or unknown-id. Zero is a measurement, null is missing.",
+        "returns": "Returns the anchor (kind rect, measured or sampled) with an expression and a fixed measured offset, or metric-unavailable, anchor-unavailable, unknown-anchor or unknown-target. Zero is a measurement, null is missing.",
         "example": "scene.anchor(\"Text#1\", \"firstBaseline\");"
       },
       {
@@ -1267,7 +1267,7 @@ export const referenceGroups = [
         "name": "createPlacementSolver",
         "signature": "createPlacementSolver({ clearance?, itemGap?, rules?, fingerprint?, ... })",
         "description": "Create a function in the shape of ecmanim placement solvers. It reads the problem structurally and treats fixed items as obstacles.",
-        "arguments": "Options as for placeAround without frame and items. Pass a fingerprint string when you pass rules.",
+        "arguments": "Options as for placeAround without frame and items. The fingerprint is derived from the options (function source text included); pass your own when a rules function reads closed-over state.",
         "returns": "Returns a function (problem) => proposal. Failures keep their reason, category and detail.",
         "example": "planPlacement(targets, { solver: createPlacementSolver({ clearance: 0.1 }) });"
       },
@@ -1315,9 +1315,17 @@ export const referenceGroups = [
         "name": "createLabelSolver",
         "signature": "createLabelSolver({ anchors, gap, offset, sides, order, ... })",
         "description": "Create an ecmanim placement solver that places labels from anchors looked up by item id. Fixed items are obstacles. Positions only; use createLabelPlacer for leaders.",
-        "arguments": "anchors is a map or a function from id to point. Items without an anchor use their own center.",
+        "arguments": "anchors is a map or a function from id to point; a point may carry its space. anchorSpace declares the space of all anchors, anchorTransform converts them to the problem space (else space-mismatch), pins pins labels. Items without an anchor use their own center.",
         "returns": "Returns a function (problem) => proposal with a fingerprint.",
         "example": "planPlacement(labels, { solver: createLabelSolver({ anchors, gap: 0.12 }) });"
+      },
+      {
+        "name": "createTopLeftSolver",
+        "signature": "createTopLeftSolver({ gap?, strategy?, limits?, order?, fingerprint? })",
+        "description": "Create a solver for ecmanim's top-left slot (adaptTopLeftSolver). It reads a container, a safe region, items and rules in top-left, Y-down terms and answers in the same space. It honours rules.gap, rules.pins (exact top-left corners) and rules.anchors (an item keeps its x and aims its vertical center at the anchor, in anchor order); fixed items are obstacles.",
+        "arguments": "gap is used when the problem has none (default 0.1). Contradictory pins return infeasible with the pin rules named in detail.conflict.",
+        "returns": "Returns a function (problem) => { ok: true, placements } | { ok: false, reason, category, detail?, message? } with a fingerprint.",
+        "example": "adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap: 0.1 } });"
       }
     ]
   }

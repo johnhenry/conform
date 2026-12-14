@@ -31,7 +31,7 @@ test('first baselines of mixed fonts align and the offsets are immutable measure
  const anchor=scene.anchor(a.id,'firstBaseline');
  assert.equal(anchor.kind,'measured');assert.equal(anchor.exact,true);near(anchor.offset,.75);
  assert.ok(Object.isFrozen(scene.measured)===false);
- assert.equal(scene.anchor(c.id,'firstBaseline').reason,'unknown-id');
+ assert.equal(scene.anchor(c.id,'firstBaseline').reason,'unknown-target');
 });
 
 test('last baselines of multi-line text and cap and x height anchors',()=>{
@@ -61,7 +61,7 @@ test('missing metrics are distinguished from zero',()=>{
  assert.equal(bad.ok,false);assert.equal(bad.reason,'metric-unavailable');
  assert.equal(scene.anchor(f.id,'inkTop').ok,true,'the ink box of a formula is available');
  assert.equal(scene.anchor(f.id,'nope').reason,'unknown-anchor');
- assert.equal(scene.anchor('ghost','inkTop').reason,'unknown-id');
+ assert.equal(scene.anchor('ghost','inkTop').reason,'unknown-target');
  assert.equal(createScene({frame:FRAME,items:[{id:'x',rect:{x:0,y:0,width:1,height:1},text:{lines:[],capHeight:'1'}}]}).anchor('x','capHeightTop').ok,false);
 });
 
@@ -76,16 +76,16 @@ test('optical alignment uses ink edges and reports fallbacks',()=>{
  const a=latin(-5,2,1),b=latin(0,-2,2);b.id='Text#b';
  const noInk={id:'icon',rect:{x:3,y:0,width:1,height:1}};
  const scene=createScene({frame:FRAME,items:[a,b,noInk]});
- const layoutOnly=scene.simulate(s=>s.add(s.align([[a.id,'left'],[b.id,'left']]).rules)).rects;
+ const layoutOnly=scene.simulate(s=>s.add(s.align([[a.id,'edge:left'],[b.id,'edge:left']]).rules)).rects;
  near(layoutOnly[a.id].x,layoutOnly[b.id].x);
- const optical=scene.align([[a.id,'left'],[b.id,'left'],['icon','left']],{optical:true});
+ const optical=scene.align([[a.id,'edge:left'],[b.id,'edge:left'],['icon','edge:left']],{optical:true});
  assert.ok(optical.ok);assert.deepEqual(optical.fallback.map(f=>f.id),['icon']);
  const rects=scene.simulate(s=>s.add(optical.rules)).rects;
  near(rects[a.id].x+.1,rects[b.id].x+.1);near(rects[a.id].x+.1,rects.icon.x);
- const strict=scene.align([[a.id,'left'],['icon','left']],{optical:'strict'});
+ const strict=scene.align([[a.id,'edge:left'],['icon','edge:left']],{optical:'strict'});
  assert.equal(strict.reason,'metric-unavailable');
- assert.equal(scene.align([[a.id,'left']]).reason,'invalid-input');
- assert.equal(scene.align([[a.id,'left'],[b.id,'top']]).reason,'invalid-input');
+ assert.equal(scene.align([[a.id,'edge:left']]).reason,'invalid-input');
+ assert.equal(scene.align([[a.id,'edge:left'],[b.id,'edge:top']]).reason,'invalid-input');
 });
 
 test('sampled arrow and path anchors are fixed offsets; reversed paths swap start and end; releasing restores freedom',()=>{
@@ -107,7 +107,7 @@ test('sampled arrow and path anchors are fixed offsets; reversed paths swap star
  const free=scene.edit('label',{x:-6,y:3});assert.ok(free.ok);near(free.rects.label.x,-6);
  const centroid=scene.attach(['label','center'],['arrow','centroid'],{axis:'x'});
  assert.ok(centroid.ok);assert.equal(centroid.rules.length,1);
- assert.equal(scene.attach(['label','center'],['arrow','bottom']).reason,'invalid-input');
+ assert.equal(scene.attach(['label','center'],['arrow','edge:bottom']).reason,'invalid-input');
  assert.equal(scene.attach(['label','center'],['arrow','ghost']).reason,'unknown-anchor');
 });
 
@@ -122,7 +122,7 @@ test('direct recipes compose with measured anchors in one atomic group',()=>{
  const a=latin(-5,2,1),b=latin(0,-2,2);
  const scene=createScene({frame:FRAME,items:[a,b]});
  const before=scene.rects;
- const out=scene.add(above(scene.ref(a.id),scene.ref(b.id),{gap:.3}),scene.align([[a.id,'left'],[b.id,'left']]).rules);
+ const out=scene.add(above(scene.ref(a.id),scene.ref(b.id),{gap:.3}),scene.align([[a.id,'edge:left'],[b.id,'edge:left']]).rules);
  assert.ok(out.ok);
  const clash=scene.add(rightOf(scene.ref(a.id),scene.ref(b.id),{gap:.5}));
  assert.equal(clash.ok,false);
@@ -133,7 +133,7 @@ test('numerical counters re-measured at a new width keep their right edge; inlin
  const counter=(text,width)=>({id:'Counter#7',rect:{x:3-width,y:2,width,height:.6},text:{lines:[{baseline:2.15,layout:ok({x:3-width,y:2,width,height:.6}),ink:ok({x:3-width+.05,y:2.1,width:width-.1,height:.4})}],capHeight:.4,xHeight:.3,quality:{baselines:'measured',capHeight:'measured',verticalMetrics:'measured',layout:'measured',ink:'measured'}}});
  const icon={id:'Icon#8',rect:{x:-1,y:2,width:.6,height:.6},anchors:{center:{x:-.7,y:2.3}}};
  const scene=createScene({frame:FRAME,items:[counter('9',.5),icon]});
- const bind=(s)=>s.add(s.align([['Counter#7','right'],['Icon#8','right']]).rules,s.align([['Counter#7','firstBaseline'],['Icon#8','bottom']]).rules);
+ const bind=(s)=>s.add(s.align([['Counter#7','edge:right'],['Icon#8','edge:right']]).rules,s.align([['Counter#7','firstBaseline'],['Icon#8','edge:bottom']]).rules);
  assert.ok(bind(scene).ok);
  const fresh=createScene({frame:FRAME,items:[counter('10',1.1),icon]});
  const out=bind(fresh);
@@ -141,5 +141,5 @@ test('numerical counters re-measured at a new width keep their right edge; inlin
  near(out.rects['Counter#7'].x+out.rects['Counter#7'].width,out.rects['Icon#8'].x+out.rects['Icon#8'].width);
  near(out.rects['Counter#7'].width,1.1);
  assert.equal(fresh.anchor('Icon#8','firstBaseline').reason,'metric-unavailable','an icon has no baseline');
- assert.equal(fresh.anchor('Icon#8','center').kind,'sampled');
+ assert.equal(fresh.anchor('Icon#8','center').kind,'rect','a sampled duplicate of a rectangle point is ignored');
 });

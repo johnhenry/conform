@@ -8,11 +8,22 @@ export type MetricQuality='measured'|'scaled'|'estimated'|'unavailable';
 export interface TextLineLike {baseline:number|null;layout?:RectLike;ink?:RectLike}
 /** Structural text metrics (ecmanim's `measureText` result in scene units, Y up). Every field is optional and null means missing, never 0. */
 export interface TextMetricsLike {
+ /** Checked against the scene's space. */
+ stamp?:{readonly space?:CoordinateSpace;readonly [key:string]:unknown};
  lines?:readonly TextLineLike[];capHeight?:number|null;xHeight?:number|null;layout?:RectLike;ink?:RectLike;
  quality?:Partial<Record<'layout'|'baselines'|'verticalMetrics'|'capHeight'|'ink',MetricQuality>>;provisional?:boolean;
 }
 /** A sampled path or graphic point in scene coordinates, or an unavailable one. */
 export type AnchorSample=Point|{readonly ok:true;readonly point:Point}|{readonly ok:false;readonly reason:string};
+/** ecmanim's whole `measureAnchors` report. `anchors` are points (edge midpoints, corners, center, start, end, centroid), `undefinedAnchors` say why one is missing, `pathSamples` are addressable as `path:<index>`. */
+export interface AnchorReportLike {
+ readonly anchors:Readonly<Record<string,Point>>;
+ readonly undefinedAnchors?:ReadonlyArray<{readonly anchor:string;readonly reason:string}>;
+ readonly pathSamples?:readonly Point[];
+ /** Checked against the scene's space. */
+ readonly stamp?:{readonly space?:CoordinateSpace;readonly [key:string]:unknown};
+ readonly basisUsed?:string;readonly [key:string]:unknown;
+}
 /** One measured object. The rectangle is in the scene's Y-up space and `x`, `y` is its minimum (bottom-left) corner. */
 export interface SceneMeasurement {
  id:string;rect:RectLike;
@@ -22,7 +33,7 @@ export interface SceneMeasurement {
  movable?:boolean;
  /** False marks an envelope of a rotated or curved shape: results report it as conservative. */
  exact?:boolean;
- parent?:string;children?:readonly string[];text?:TextMetricsLike;anchors?:Readonly<Record<string,AnchorSample>>;
+ parent?:string;children?:readonly string[];text?:TextMetricsLike;anchors?:Readonly<Record<string,AnchorSample>>|AnchorReportLike;
  z?:number;rotation?:number;scale?:number|readonly number[];name?:string;
 }
 export interface SceneOptions {
@@ -35,7 +46,7 @@ export interface SceneOptions {
  /** At least one movable item; at most 16 movable items. */
  items:readonly SceneMeasurement[];
 }
-export type SceneReason=FailureCode|'space-mismatch'|'degenerate-size'|'nested-targets'|'duplicate-id'|'unsupported-geometry'|'size-changed'|'unknown-id'|'stale-measurement'|'metric-unavailable'|'anchor-unavailable'|'unknown-anchor'|'budget-exhausted'|'plan-rejected'|'apply-failed'|'solver-threw';
+export type SceneReason=FailureCode|'space-mismatch'|'degenerate-size'|'nested-targets'|'duplicate-id'|'unsupported-geometry'|'size-changed'|'unknown-target'|'stale-measurement'|'metric-unavailable'|'anchor-unavailable'|'unknown-anchor'|'budget-exhausted'|'plan-rejected'|'apply-failed'|'solver-threw';
 /** Accepted geometry in scene space. `rects` is always the accepted state. */
 export interface SceneSuccess {ok:true;outcome:'applied'|'adjusted'|'unchanged';rects:Record<string,Rect>;handle?:Handle;requested?:Partial<Point>;accepted?:Partial<Point>}
 /** Nothing changed. Read `reason` and `category`; an infeasible request carries a minimal explanation. */
@@ -43,7 +54,7 @@ export interface SceneRejection {ok:false;outcome:'rejected';reason:SceneReason;
 export type SceneResult=SceneSuccess|SceneRejection;
 /** An anchor resolved on one item: a fixed measured offset from a rectangle edge plus a symbolic reference to that edge. */
 export interface SceneAnchor {
- ok:true;id:string;kind:'symbolic'|'measured'|'sampled';axis:'x'|'y'|'point';exact:boolean;quality?:MetricQuality;provisional?:boolean;note?:string;
+ ok:true;id:string;kind:'rect'|'measured'|'sampled';axis:'x'|'y'|'point';exact:boolean;quality?:MetricQuality;provisional?:boolean;note?:string;
  edge?:'left'|'top'|'right'|'bottom'|'centerX'|'centerY';offset?:number;expression?:Expression;
  point?:Point;edgeX?:'left';edgeY?:'top';offsetX?:number;offsetY?:number;x?:Expression;y?:Expression;
 }
@@ -136,9 +147,9 @@ export interface PlacedItem {id:string;rect:Rect;from:Rect;delta:{dx:number;dy:n
 export interface PlaceViolation {reason:string;ids:string[]}
 export interface PlaceCandidate {choices:string[];status:string;displacement?:number;collisions?:string[][]}
 export interface PlaceSuccess {
- ok:true;outcome:'applied'|'unchanged';strategy:'search'|'greedy'|'fixed-order';placements:PlacedItem[];rects:Record<string,Rect>;plan:ScenePlan;scene:Scene;
+ ok:true;outcome:'planned'|'unchanged';strategy:'search'|'greedy'|'fixed-order';placements:PlacedItem[];rects:Record<string,Rect>;plan:ScenePlan;scene:Scene;
  score:{displacement:number;preference:number};verified:boolean;violations:PlaceViolation[];allowedOverlaps:PlaceViolation[];
- nodes?:number;optimal?:boolean;choices?:Array<{a:string;b:string;side:Side}>;candidates?:PlaceCandidate[];order?:string[];conservative?:string[];notes?:string[];note?:string;
+ nodes?:number;optimal?:boolean;budgetStopped?:boolean;choices?:Array<{a:string;b:string;side:Side}>;candidates?:PlaceCandidate[];order?:string[];conservative?:string[];notes?:string[];note?:string;
 }
 /** `infeasible` is proved. `budget-exhausted` and `unresolved` are unknown. `unsupported-geometry` names input that is not a rectangle. */
 export type PlaceFailure=SceneRejection&{strategy?:string;candidates?:PlaceCandidate[];nodes?:number};
@@ -151,13 +162,15 @@ export declare const checkPlacements:(problem:Pick<PlaceProblem,'frame'|'safe'|'
 /** What ecmanim hands a placement solver. Camera space, Y up. */
 export interface SolverProblem {version?:1;stamp?:unknown;space?:CoordinateSpace;frame:Rect;safe?:Rect|null;items:ReadonlyArray<{id:string;name?:string;rect:Rect;movable?:boolean}>}
 export type SolverProposal={ok:true;placements:ReadonlyArray<{id:string;rect:Rect}>}|{ok:false;reason:string;category?:FailureCategory;detail?:unknown;message?:string};
-/** A plain synchronous function with an optional cache fingerprint: the shape of ecmanim's `PlacementSolver`. */
-export type EcmanimSolver=((problem:SolverProblem)=>SolverProposal)&{fingerprint?:string};
+/** A plain synchronous function with a cache fingerprint: the shape of ecmanim's `PlacementSolver`. Every solver made here has one. */
+export type EcmanimSolver=((problem:SolverProblem)=>SolverProposal)&{fingerprint:string};
 export interface PlacementSolverOptions extends Omit<PlaceProblem,'frame'|'safe'|'space'|'items'> {fingerprint?:string}
-/** A solver for ecmanim's `planPlacement({ solver })`. */
+/** A solver for ecmanim's `planPlacement({ solver })`. Its fingerprint is derived from the options (function source text included) unless you pass one. */
 export declare const createPlacementSolver:(options?:PlacementSolverOptions)=>EcmanimSolver;
 
-export interface LabelInput {id:string;rect:RectLike;anchor:Point;side?:Side;leader?:boolean;z?:number;rotation?:number;scale?:number|readonly number[];name?:string}
+export interface LabelInput {id:string;rect:RectLike;anchor:Point;side?:Side;
+ /** Distance from the anchor to this label, overriding the placer's `offset`. May be negative (the label's near edge past the anchor). */
+ offset?:number;leader?:boolean;z?:number;rotation?:number;scale?:number|readonly number[];name?:string}
 export interface LabelScore {movement:number;previous:number;leaderLength:number;crossings:number;sideChanges:number;overlaps:number;total:number}
 export interface LabelOptions {
  frame:Rect;safe?:Rect;space?:CoordinateSpace;
@@ -178,13 +191,15 @@ export interface LabelOptions {
  /** Weight of a soft pull toward the previous placement. Default 0. */
  stability?:number;
  labels?:readonly LabelInput[];
+ /** Labels pinned from the start: `{ id: { x, y, left, right, top, bottom, centerX, centerY } }`. */
+ pins?:Readonly<Record<string,PinAt>>;
 }
 export interface LabelPlacement {id:string;rect:Rect;from:Rect;side:Side;anchor:Point;delta:{dx:number;dy:number};pinned:boolean;z?:number;rotation?:number;scale?:number|readonly number[];name?:string}
 export interface LeaderLine {id:string;from:Point;to:Point;length:number;visible:boolean;reason?:'hidden'|'short'}
 export interface LabelCandidate {sides:Record<string,Side>;ok:boolean;score?:LabelScore;reason?:string;category?:FailureCategory}
 export interface LabelSuccess {
- ok:true;outcome:'applied'|'unchanged';strategy:'optimal'|'greedy'|'native';placements:LabelPlacement[];rects:Record<string,Rect>;leaders:LeaderLine[];
- crossings:Array<{kind:'leader-leader'|'leader-label';ids:[string,string]}>;overlaps:{before:Array<[string,string]>;after:Array<[string,string]>};
+ ok:true;outcome:'planned'|'unchanged';strategy:'optimal'|'greedy'|'native';placements:LabelPlacement[];rects:Record<string,Rect>;leaders:LeaderLine[];
+ crossings:Array<{kind:'leader-leader'|'leader-label'|'leader-obstacle';ids:[string,string]}>;overlaps:{before:Array<[string,string]>;after:Array<[string,string]>};
  displacement:{total:number;perLabel:Record<string,number>};score:LabelScore|{total:number};candidates:LabelCandidate[];truncated?:boolean;optimal?:boolean;plan?:ScenePlan;retained:false;
  unavoidable?:Array<{kind:string;ids:[string,string]}>;note?:string;
 }
@@ -206,8 +221,33 @@ export interface LabelPlacer {
 }
 /** Place measured labels near their anchors with a gap, safe bounds, pins and leaders. */
 export declare const createLabelPlacer:(options:LabelOptions)=>LabelPlacer;
+/** An anchor point, optionally with the space it was measured in. */
+export type LabelAnchor=Point|(Point&{space?:CoordinateSpace})|{point:Point;space?:CoordinateSpace};
 export interface LabelSolverOptions extends Omit<LabelOptions,'frame'|'safe'|'space'|'labels'|'leaders'> {
- anchors?:Readonly<Record<string,Point>>|((id:string)=>Point|undefined);fingerprint?:string;
+ /** Anchor points by item id, in the problem's space unless `anchorSpace` or the value says otherwise. */
+ anchors?:Readonly<Record<string,LabelAnchor>>|((id:string)=>LabelAnchor|undefined);
+ /** The space every anchor is in, when it is not the problem's. A different space needs `anchorTransform`; without it the solve fails with `space-mismatch`. */
+ anchorSpace?:CoordinateSpace;
+ /** Convert an anchor to the problem's space: a function, or `{ center, zoom }` for a camera pan and zoom: camera = (world - center) * zoom. */
+ anchorTransform?:((point:Point,problem:SolverProblem)=>Point)|{center?:Point;zoom?:number};
+ /** Pins in the problem's space (camera, Y up, minimum corner for `x`/`y`). */
+ pins?:Readonly<Record<string,PinAt>>;
+ fingerprint?:string;
 }
 /** A label solver for ecmanim's `planPlacement({ solver })`. Positions only. */
 export declare const createLabelSolver:(options?:LabelSolverOptions)=>EcmanimSolver;
+
+/** What `adaptTopLeftSolver` hands a solver: a container with its origin at the top-left, Y down, `rect.x/y` the top-left corner. */
+export interface TopLeftProblem {
+ version:1;container:{width:number;height:number};safe:Rect|null;
+ items:ReadonlyArray<{id:string;name?:string;rect:Rect;movable:boolean}>;
+ rules:{gap?:number;/** id to the item's top-left corner. */pins?:Readonly<Record<string,Point>>;/** id to the point the item wants to stay level with. */anchors?:Readonly<Record<string,Point>>;readonly [extra:string]:unknown};
+}
+export type TopLeftProposal={ok:true;placements:ReadonlyArray<{id:string;rect:Rect}>}|{ok:false;reason:string;category:FailureCategory;detail?:unknown;message?:string};
+export type TopLeftSolver=((problem:TopLeftProblem)=>TopLeftProposal)&{fingerprint:string};
+export interface TopLeftSolverOptions extends Omit<LabelOptions,'frame'|'safe'|'space'|'labels'|'leaders'|'pins'|'sides'|'offset'|'gap'> {
+ /** Gap when the problem's rules have none. Default 0.1. */
+ gap?:number;fingerprint?:string;
+}
+/** A solver for ecmanim's top-left slot, in its own coordinates: honours `rules.gap`, `rules.pins` (exact top-left corners) and `rules.anchors`. */
+export declare const createTopLeftSolver:(options?:TopLeftSolverOptions)=>TopLeftSolver;

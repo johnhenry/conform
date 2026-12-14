@@ -3,4 +3,4 @@
 export {createScene,applyPlan,toContainerRect,fromContainerRect} from './ecmanim-scene.mjs';
 export {equalGaps,distributeCenters} from './ecmanim-rules.mjs';
 export {placeAround,checkPlacements,createPlacementSolver} from './ecmanim-placement.mjs';
-export {createLabelPlacer,createLabelSolver} from './ecmanim-labels.mjs';
+export {createLabelPlacer,createLabelSolver,createTopLeftSolver} from './ecmanim-labels.mjs';

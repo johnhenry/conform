@@ -1,4 +1,4 @@
-import {createScene,applyPlan,placeAround,checkPlacements,createPlacementSolver,createLabelPlacer,createLabelSolver,equalGaps,type Scene,type SceneResult,type EcmanimSolver,type LabelResult,type PlaceResult} from '@johnhenry/constrain/ecmanim';
+import {createScene,applyPlan,placeAround,checkPlacements,createPlacementSolver,createLabelPlacer,createLabelSolver,createTopLeftSolver,type TopLeftSolver,type TopLeftProblem,equalGaps,type Scene,type SceneResult,type EcmanimSolver,type LabelResult,type PlaceResult} from '@johnhenry/constrain/ecmanim';
 import {above} from '@johnhenry/constrain/recipes';
 
 const frame={x:-7.111,y:-4,width:14.222,height:8};
@@ -30,3 +30,16 @@ createLabelSolver({leaders:false});
 createLabelPlacer({frame,sides:['middle']});
 // @ts-expect-error A solver result is not a plan.
 applyPlan({ok:true},{measure:()=>null,write:()=>{}});
+
+// ecmanim's whole measureAnchors report is an input; so are the top-left slot types.
+createScene({frame,items:[{id:'L',rect:{x:0,y:0,width:2,height:1},anchors:{anchors:{start:{x:0,y:0}},undefinedAnchors:[{anchor:'end',reason:'no path'}],pathSamples:[{x:0,y:0}],stamp:{space:{name:'world',units:'scene',origin:'center',yAxis:'up'}}}}]});
+const pinnedSolver:EcmanimSolver=createLabelSolver({anchors:{A:{x:1,y:1,space:{name:'world',units:'scene',origin:'center',yAxis:'up'}}},anchorTransform:{center:{x:2,y:1},zoom:1},pins:{A:{top:2}}});
+const fp:string=pinnedSolver.fingerprint;void fp;
+const topLeft:TopLeftSolver=createTopLeftSolver({gap:.1});
+const tlProblem:TopLeftProblem={version:1,container:{width:14,height:8},safe:null,items:[{id:'A',rect:{x:0,y:0,width:1,height:1},movable:true}],rules:{gap:.1,pins:{A:{x:0,y:0}},anchors:{}}};
+const tlAnswer=topLeft(tlProblem);
+if(tlAnswer.ok){const r:{y:number}=tlAnswer.placements[0].rect;void r;}else{const c:string=tlAnswer.category;void c;}
+// @ts-expect-error A top-left problem needs a container, not a frame.
+topLeft({version:1,frame,safe:null,items:[],rules:{}});
+// @ts-expect-error The solver slot owns the gap rule per problem; sides and leaders are not options of the slot.
+createTopLeftSolver({sides:['left']});

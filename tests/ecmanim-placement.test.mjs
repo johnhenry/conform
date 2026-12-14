@@ -65,7 +65,7 @@ test('unsupported geometry and bad input are named',()=>{
  assert.equal(placeAround({frame:FRAME,items:[{id:'A',rect:R(0,0,1,1)}],obstacles:[{polygon:[[0,0],[1,0],[0,1]]}]}).reason,'unsupported-geometry');
  assert.equal(placeAround({frame:FRAME,items:[{id:'A',rect:R(0,0,1,1)}],exclusions:[{circle:{r:1}}]}).reason,'unsupported-geometry');
  assert.equal(placeAround({frame:FRAME,items:[{id:'A',rect:R(0,0,1,1)}],strategy:'magic'}).reason,'invalid-input');
- assert.equal(placeAround({frame:FRAME,items:[{id:'A',rect:R(0,0,1,1)}],pins:{Z:{x:0}}}).reason,'unknown-id');
+ assert.equal(placeAround({frame:FRAME,items:[{id:'A',rect:R(0,0,1,1)}],pins:{Z:{x:0}}}).reason,'unknown-target');
  assert.equal(placeAround({frame:FRAME,items:[]}).reason,'invalid-input');
  assert.equal(placeAround(null).reason,'invalid-input');
 });
@@ -124,8 +124,65 @@ test('the solver plugs into ecmanim placement problems structurally',()=>{
  assert.equal(checkPlacements({frame:FRAME,items:problem.items,clearance:.1},{'Text#1':placed}).ok,true);
  const bad=createPlacementSolver()({...problem,items:[{id:'A',rect:R(0,0,40,1),movable:true}]});
  assert.equal(bad.ok,false);assert.equal(bad.reason,'infeasible');assert.equal(bad.category,'conflict');
- assert.equal(createPlacementSolver({rules:()=>[]}).fingerprint,undefined);
+ assert.match(createPlacementSolver({rules:()=>[]}).fingerprint,/^constrain-placement:.*fn:/,'a rules function contributes its source, never the bare word fn');
+ assert.notEqual(createPlacementSolver({rules:()=>[1]}).fingerprint,createPlacementSolver({rules:()=>[2]}).fingerprint);
+ assert.equal(createPlacementSolver({clearance:.1}).fingerprint,createPlacementSolver({clearance:.1}).fingerprint);
+ assert.notEqual(createPlacementSolver({clearance:.1}).fingerprint,createPlacementSolver({clearance:.2}).fingerprint);
  assert.equal(createPlacementSolver({rules:()=>[],fingerprint:'mine'}).fingerprint,'mine');
  const wrongSpace=solver({...problem,space:{name:'frame',units:'px',origin:'top-left',yAxis:'down'},items:[{id:'T',rect:R(0,0,1,1),movable:true,space:{name:'camera',units:'scene',origin:'center',yAxis:'up'}}]});
  assert.ok(wrongSpace.ok===true||wrongSpace.reason==='space-mismatch');
+});
+
+const stack3=()=>({frame:FRAME,items:[{id:'A',rect:R(-1,-.5,2,1)},{id:'B',rect:R(-.8,-.2,2,1)},{id:'C',rect:R(-.6,.1,2,1)}],itemGap:.1});
+
+test('the solve budget keeps a collision-free arrangement that is already waiting; it is not proved minimal',()=>{
+ const problem=stack3(),full=placeAround(problem);
+ assert.ok(full.ok);assert.equal(full.optimal,true);
+ let sawKept=false;
+ for(let n=1;n<=full.nodes+1;n++){
+  const r=placeAround({...problem,limits:{nodes:n}});
+  if(r.ok&&r.optimal===false){
+   sawKept=true;assert.equal(r.verified,true);assert.equal(r.budgetStopped,true);
+   assert.equal(checkPlacements(problem,r.rects).ok,true);
+  }
+  if(!r.ok){assert.equal(r.reason,'budget-exhausted');assert.equal((r.candidates??[]).filter(c=>c.status==='accepted').length,0,`budget ${n}: failed although an accepted candidate was evaluated`);}
+ }
+ assert.ok(sawKept,'some budget stops with a valid arrangement in hand');
+});
+
+test('greedy never moves a pinned item and honours every pin key; a pin it cannot honour rejects',()=>{
+ const items=['A','B','C'].map((id,i)=>({id,rect:R(-1+i*.05,-.5,2,1)}));
+ const pinned=at=>placeAround({frame:FRAME,items,itemGap:.1,strategy:'greedy',pins:{B:at}});
+ const exact=(at,expected)=>{const r=pinned(at);assert.ok(r.ok,r.message);const b=r.rects.B;for(const k of Object.keys(expected))near(b[k],expected[k]);return r;};
+ exact({x:3,y:1},{x:3,y:1});
+ exact({top:2},{y:1});               // top is the larger y: 2 - height 1
+ exact({right:5,bottom:-2},{x:3,y:-2});
+ exact({centerX:-4,centerY:3},{x:-5,y:2.5});
+ const r=exact({left:2},{x:2,y:-.5}); // only x given: y stays where it was measured
+ assert.equal(r.verified,true);
+ assert.equal(pinned({x:50,y:0}).ok,false);
+ const bad=pinned({x:50,y:0});assert.equal(bad.reason,'infeasible');assert.equal(bad.category,'conflict');assert.equal(bad.detail.stage,'pins');
+ // two full pins on top of each other, and a pin onto an obstacle
+ const clash=placeAround({frame:FRAME,items,itemGap:.1,strategy:'greedy',pins:{A:{x:0,y:0},B:{x:.5,y:0}}});
+ assert.equal(clash.ok,false);assert.equal(clash.reason,'infeasible');
+ const wall=placeAround({frame:FRAME,items,obstacles:[{id:'wall',rect:R(2,-1,1,2)}],clearance:.1,itemGap:.1,strategy:'greedy',pins:{A:{x:2,y:-.5}}});
+ assert.equal(wall.ok,false);assert.equal(wall.reason,'infeasible');assert.deepEqual(wall.detail.ids,['A','wall']);
+ assert.equal(placeAround({frame:FRAME,items,strategy:'greedy',pins:{A:{top:1,bottom:3}}}).reason,'infeasible','a pin that asks for two positions is rejected');
+});
+
+test('colliding full pins are explained with the pin rules, in search too',()=>{
+ const out=placeAround({frame:FRAME,items:[{id:'A',rect:R(-3,0,2,1)},{id:'B',rect:R(1,0,2,1)}],itemGap:.1,pins:{A:{x:0,y:0},B:{x:.5,y:0}}});
+ assert.equal(out.ok,false);assert.equal(out.reason,'infeasible');assert.equal(out.category,'conflict');
+ assert.equal(out.detail.stage,'pins');assert.deepEqual(out.detail.conflict.rules.map(r=>r.name),['pin:A','pin:B']);
+ const wall=placeAround({frame:FRAME,items:[{id:'A',rect:R(-3,0,2,1)}],obstacles:[{id:'wall',rect:R(0,0,2,1)}],clearance:.1,pins:{A:{x:.5,y:0}}});
+ assert.equal(wall.reason,'infeasible');assert.deepEqual(wall.detail.ids,['A','wall']);
+ const spaced=placeAround({frame:FRAME,items:[{id:'A',rect:R(-3,0,2,1)},{id:'B',rect:R(1,0,2,1)}],itemGap:.1,pins:{A:{x:0,y:0},B:{x:2.5,y:0}}});
+ assert.ok(spaced.ok,'pins that do not collide are fine');
+});
+
+test('a plan is not an applied result: the outcome is planned or unchanged',()=>{
+ const moved=placeAround({frame:FRAME,items:[{id:'A',rect:R(-1,-.5,2,1)},{id:'B',rect:R(-.5,-.2,2,1)}],itemGap:.1});
+ assert.equal(moved.outcome,'planned');
+ const still=placeAround({frame:FRAME,items:[{id:'A',rect:R(-4,-.5,2,1)},{id:'B',rect:R(2,-.2,2,1)}],itemGap:.1});
+ assert.equal(still.outcome,'unchanged');
 });

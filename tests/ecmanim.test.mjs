@@ -83,7 +83,7 @@ test('stale and foreign references are rejected; removal drops rules and keeps o
  assert.equal(one.insert(item('B',1,1,1,1)).reason,'duplicate-id');
  assert.equal(one.insert(item('Z',1,1,100,1)).reason,'infeasible');
  assert.equal(one.has('Z'),false);assert.deepEqual(one.ids.sort(),['A','B','C']);
- assert.equal(one.delete('nope').reason,'unknown-id');
+ assert.equal(one.delete('nope').reason,'unknown-target');
  for(const id of one.ids)near(one.rects[id].width,{A:1,B:2,C:1}[id]);
 });
 
@@ -122,7 +122,7 @@ test('edit moves a minimum corner, reports adjusted when a rule limits it, and r
  const limited=scene.edit('A',{x:100});
  assert.ok(limited.ok);assert.equal(limited.outcome,'adjusted');near(limited.accepted.x,FRAME.x+FRAME.width-2);
  assert.equal(scene.edit('A',{width:3}).reason,'invalid-input');
- assert.equal(scene.edit('Q',{x:1}).reason,'unknown-id');
+ assert.equal(scene.edit('Q',{x:1}).reason,'unknown-target');
 });
 
 test('contain, cover and spacing rules work in scene terms',()=>{
@@ -166,7 +166,7 @@ test('plan is pure and apply is atomic: stale, missing, infeasible and failed wr
  world.set('G',{x:-1,y:0,width:3,height:1.5});
  // missing
  world.delete('G');
- out=applyPlan(plan,io);assert.equal(out.reason,'unknown-id');assert.deepEqual(writes,[]);
+ out=applyPlan(plan,io);assert.equal(out.reason,'unknown-target');assert.deepEqual(writes,[]);
  world.set('G',{x:-1,y:0,width:3,height:1.5});
  // a throwing write restores everything already written, including the failing item
  const two=createScene({frame:FRAME,items:[item('A',-1,-3,2,1),item('B',-1,-1,2,1)]});

@@ -57,23 +57,53 @@ Z, rotation and scale ride along untouched on the plan item. Groups are written 
 | Report | `scene.plan()` | no: an immutable plan with `from`, `to`, `delta`, `moved`, `diagnostics` |
 | Apply | `applyPlan(plan, { measure, write })` | the scene, all or nothing |
 
-`applyPlan` re-measures every object first. A rectangle that differs from the plan's `from` by more than 1e-6 returns `stale-measurement` (category `missing`) with the changed ids and writes nothing. An object that cannot be measured returns `unknown-id`. If a write throws, every earlier write and the failing one are written back to the measured rectangle and the result is `apply-failed` (category `failed`) with `detail.restored` saying whether the rollback itself worked. An infeasible scene never produced a plan, so there is nothing to apply, and `applyPlan` refuses a rejected result. Rejections use `{ ok: false, outcome: 'rejected', reason, category, message, detail? }`, and an infeasible one carries `conflict`, the core's `explainConflict()` result with your rule names.
+`applyPlan` re-measures every object first. A rectangle that differs from the plan's `from` by more than 1e-6 returns `stale-measurement` (category `missing`) with the changed ids and writes nothing. An object that cannot be measured returns `unknown-target`. If a write throws, every earlier write and the failing one are written back to the measured rectangle and the result is `apply-failed` (category `failed`) with `detail.restored` saying whether the rollback itself worked. An infeasible scene never produced a plan, so there is nothing to apply, and `applyPlan` refuses a rejected result. Rejections use `{ ok: false, outcome: 'rejected', reason, category, message, detail? }`, and an infeasible one carries `conflict`, the core's `explainConflict()` result with your rule names.
 
 Removing an item (`scene.delete`) drops the rules that mention it and keeps old references invalid, even if the id is reused. A reference from another scene is rejected when the rule is built. Failed `insert` and `delete` leave the scene as it was.
 
 ## Plugging into ecmanim's placement stage
 
-ecmanim documents a placement solver as a plain function `(problem) => { ok: true, placements: [{ id, rect }] } | { ok: false, reason, detail? }` over camera-space rectangles. Two factories return that shape:
+ecmanim's placement stage (`planPlacement`, from `@johnhenry/ecmanim/measure`) takes a plain solver function over camera-space rectangles (centered, Y up, `x`/`y` the minimum corner): `(problem) => { ok: true, placements: [{ id, rect }] } | { ok: false, reason, detail? }`. ecmanim also documents a second slot for solvers that work in a top-left, Y-down container, wrapped by `adaptTopLeftSolver`, which converts the problem and the answer for you (`container`, `safe`, `items`, and `rules` with `gap`, `pins` and `anchors`, all top-left). Three factories fit these slots:
 
 ```js
-import { planPlacement } from 'ecmanim';
-import { createPlacementSolver, createLabelSolver } from '@johnhenry/constrain/ecmanim';
+import { planPlacement, adaptTopLeftSolver } from '@johnhenry/ecmanim/measure';
+import { createTopLeftSolver, createLabelSolver, createPlacementSolver } from '@johnhenry/constrain/ecmanim';
 
+// the top-left slot: ecmanim converts, constrain solves
+planPlacement(labels, { solver: adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap: 0.1, anchors, pins } }) });
+// the camera-space slot
+planPlacement(labels, { solver: createLabelSolver({ anchors, gap: 0.12, pins }) });
 planPlacement(targets, { solver: createPlacementSolver({ clearance: 0.1 }) });
-planPlacement(labels, { solver: createLabelSolver({ anchors, gap: 0.12 }) });
 ```
 
-`createPlacementSolver` avoids collisions with minimum movement and treats fixed items as obstacles. `createLabelSolver` places labels from anchors you look up by id. Both attach a `fingerprint` for ecmanim's partial-movie cache, unless you pass a `rules` function without your own `fingerprint` (ecmanim cannot see values a function closed over). Options go in the factory; failures keep their `reason`, `category` and `detail`. The snippet above is not run by the tests because ecmanim is not installed here; the tests drive the same functions with ecmanim-shaped problems.
+| Factory | Slot | Reads | Does |
+| --- | --- | --- | --- |
+| `createTopLeftSolver(options)` | `adaptTopLeftSolver` | `rules.gap`, `rules.pins` (exact top-left corners), `rules.anchors`, `safe`, fixed items | with anchors: each label keeps its x, aims its vertical center at its anchor, in anchor order, with the gap kept; without: moves as little as collisions require. Contradictory pins: `infeasible`, `detail.conflict.rules` names them |
+| `createLabelSolver(options)` | camera space | `anchors` (map or function), `pins`, `gap`, `offset`, `sides` | places labels beside their anchors; anchors carry a space (below) |
+| `createPlacementSolver(options)` | camera space | the problem's items | collision-free placement with minimum movement; fixed items are obstacles |
+
+All three put a `fingerprint` on the solver, always: sorted JSON of the options with every function replaced by its source text, prefixed `constrain-top-left`, `constrain-labels` or `constrain-placement` (so a rules or anchors function changes the key, and nothing is ever the bare word `fn`). A function's source does not see values it closed over: pass your own `fingerprint` string when a function reads state that changes between runs. Options go in the factory; failures keep their `reason`, `category` and `detail`.
+
+**Anchor spaces.** `createLabelSolver` reads anchors in the problem's space (camera). A measurement from `measureAnchors` is in **world** space, and a panned or zoomed camera makes the two differ (a camera at `frameCenter` `[2, 1]` shifts every point by that). Say so: `anchorSpace` (or a `space` on the anchor) names the space the anchors are in, and a space that differs from the problem's needs `anchorTransform`, a function `(point, problem) => point` or `{ center, zoom }` (`camera = (world - center) * zoom`). Without a transform the solve is rejected with `space-mismatch` (category `invalid`) instead of placing labels at silently offset positions. Anchors that name no space are trusted as the problem's space. `createTopLeftSolver` needs none of this: `adaptTopLeftSolver` has already converted the rules.
+
+### Checked against real ecmanim
+
+Everything above runs against real ecmanim output, not only synthetic stand-ins, and constrain never imports ecmanim:
+
+- `node tooling/ecmanim-capture.mjs <ecmanim-checkout> measure` captures real `measureBounds`, `measureText`, `measureAnchors` (including `undefinedAnchors`, `pathSamples` and the world `stamp`), the problem `planPlacement` builds for a default and a panned camera, and the re-measured bounds (collision rectangle and projected pixels) after moving the real labels by a constrain plan, into `tests/fixtures/ecmanim-measured.json`. `tests/ecmanim-real.test.mjs` replays it: the whole report is accepted, the planned rectangles equal the re-measured collision rectangles to 1e-6, projected pixels move by the planned delta, and `checkPlacements` passes on the re-measured bounds (and fails on the unmoved ones).
+- `node tooling/ecmanim-capture.mjs <ecmanim-checkout> slot` runs ecmanim's `examples/measure-compare` (`runChartComparison`, `runPinScenario`, from ecmanim#213) with `createTopLeftSolver` plugged in and records every `TopLeftProblem` it received and the answer, into `tests/fixtures/ecmanim-slot.json`. The test replays each call. ecmanim's own example takes the same solver through `ECMANIM_CONSTRAIN_SOLVER=<constrain>/tooling/ecmanim-solver.mjs:solve`.
+- With `ECMANIM_CHECKOUT` (main) and `ECMANIM_COMPARE_CHECKOUT` (the #213 branch) set, the same assertions also run against a fresh capture; without them those two tests skip with that reason. Re-capture after ecmanim changes shape.
+
+The slot proof (ecmanim#213 at `aa2fa05`, clustered chart endpoint labels, gap 0.1, DejaVu Sans):
+
+| Strategy | Overlapping pairs | Total movement | Mean offset from endpoint | Smallest gap | Inside safe | Leader crossings |
+| --- | --- | --- | --- | --- | --- | --- |
+| native | 3 | 0 | 0 | -0.243 | yes | 0 |
+| stacking | 0 | 0.971 | 0.229 | 0.100 | yes | 0 |
+| **constrain (`createTopLeftSolver`)** | **0** | **0.687** | 0.229 | 0.100 | yes | 0 |
+| manual | 0 | 0.900 | 0.300 | 0.207 | yes | 0 |
+
+`runPinScenario`: the first pin holds exactly (`ok`), a contradictory second pin is rejected (`conflict`, outcome `retained`, `detail.conflict.rules` = `pin:<east>`, `pin:<south>`) and the previous placement is kept, and removing it recovers. ecmanim's illustrative fixture recorded 0.697 for its stand-in solver; that solver is not constrain and the numbers say nothing about quality.
 
 ## Safe sizes
 
@@ -93,13 +123,17 @@ For more than 16 items, split the scene (independent regions) or use the [geomet
 
 ## Typography and graphic anchors
 
-`scene.anchor(id, name)` resolves an anchor to a **fixed measured offset** from a rectangle edge, plus a symbolic reference to that edge. The offset is an input; only the rectangle moves.
+`scene.anchor(id, name)` resolves an anchor to a **fixed measured offset** from a rectangle edge, plus a reference to that edge. The offset is an input; only the rectangle moves.
 
 | Kind | Names | Meaning |
 | --- | --- | --- |
-| symbolic | `left`, `right`, `top`, `bottom`, `centerX`, `centerY`, `top-left`, `top-right`, `bottom-left`, `bottom-right`, `center` | exact, always |
+| rect (axis) | `edge:left`, `edge:right`, `edge:top`, `edge:bottom`, `centerX`, `centerY` | one coordinate of the rectangle, exact, always |
+| rect (point) | `center`, `top-left`, `top-right`, `bottom-left`, `bottom-right` | computed from the rectangle, exact (`kind: 'rect'`, `exact: true`); a sampled duplicate is ignored |
+| edge midpoint (point) | `top`, `bottom`, `left`, `right` | ecmanim's sampled edge-midpoint **point** when the item's `anchors` has one (`kind: 'sampled'`), else the rectangle's midpoint (`kind: 'rect'`). The axis-only edge is `edge:*` |
 | measured | `firstBaseline`, `lastBaseline`, `capHeightTop`, `xHeightTop`, `layoutTop`, `layoutBottom`, `layoutLeft`, `layoutRight`, `inkTop`, `inkBottom`, `inkLeft`, `inkRight` | from `text` metrics; `exact` is false when a metric is `estimated` |
-| sampled | any key of the item's `anchors` map: `start`, `end`, `centroid`, path samples | a fixed offset that follows translation only |
+| sampled | `start`, `end`, `centroid`, `path:<index>`, any other key of the item's `anchors` | a fixed offset that follows translation only |
+
+An item's `anchors` is either a map of name to point (or `{ ok, point }` / `{ ok: false, reason }`) or ecmanim's whole `measureAnchors` report, `{ anchors: { name: point }, undefinedAnchors: [{ anchor, reason }], pathSamples: Point[], stamp, basisUsed }`. Every `undefinedAnchors` entry becomes `anchor-unavailable` (category `missing`) with ecmanim's `reason` in `detail.reason`; `pathSamples` are `path:0`, `path:1`, ...; an index past the samples is `anchor-unavailable` too. The stamps are checked: a measurement, its `text` metrics and its anchor report must each be in the scene's space, or `createScene`, `insert` and `placeAround` throw or return `space-mismatch` (category `invalid`, `detail.part` says which). ecmanim stamps its measurements `world` (centered, Y up), so give the scene `space: { name: 'world', units: 'scene', origin: 'center', yAxis: 'up' }`, or convert to camera space first; the default scene space is `camera`, which is what `planPlacement` hands a solver.
 
 A metric that is `null`, missing or `unavailable` returns `metric-unavailable` (category `missing`) naming the metric. Zero is a measurement: an x-height of 0 gives an anchor. Formulae have no baseline in ecmanim, so `firstBaseline` on one fails while its ink box works.
 
@@ -117,7 +151,7 @@ const rules = scene.align([['Caption#1', 'firstBaseline'], ['Title#2', 'firstBas
 console.log(scene.add(rules.rules).ok, scene.anchor('Title#2', 'capHeightTop').offset);
 ```
 
-`scene.align(specs, { optical: true })` swaps `left`, `right`, `top` and `bottom` for the ink edges where an ink box was measured and lists the items that fell back; `'strict'` fails instead. `scene.attach([id, anchor], [id, anchor], { dx, dy, axis })` binds two points or two anchors on one axis, such as a label corner to an arrow end. Both return rules; pass them to `scene.add`, and release by removing the handle. Reversed paths simply swap `start` and `end` in the item's `anchors`. A sampled anchor, and an anchor from an estimated metric, is a fixed input that goes stale if the shape, rotation or scale changes: re-measure and `insert` again. `equalGaps` and `distributeCenters` complete the recipe set next to the core's `above`, `below`, `leftOf`, `rightOf`, `align`, `adjacent`, `centerIn`, `matchSize`, `span` and `inside` (use `inside(a, b, { inset })` when the container is another item; `scene.contain` takes a numeric Y-up region, which `inside` cannot, and `inset` is the core's `Insets`); `scene.contain(id, region)` and `scene.cover(id, region)` take a Y-up region, and `scene.pin` and `scene.remove(handle)` pin and release.
+`scene.align(specs, { optical: true })` swaps `edge:left`, `edge:right`, `edge:top` and `edge:bottom` for the ink edges where an ink box was measured and lists the items that fell back; `'strict'` fails instead. `scene.attach([id, anchor], [id, anchor], { dx, dy, axis })` binds two points or two anchors on one axis, such as a label corner to an arrow end. Both return rules; pass them to `scene.add`, and release by removing the handle. Reversed paths simply swap `start` and `end` in the item's `anchors`. A sampled anchor, and an anchor from an estimated metric, is a fixed input that goes stale if the shape, rotation or scale changes: re-measure and `insert` again. `equalGaps` and `distributeCenters` complete the recipe set next to the core's `above`, `below`, `leftOf`, `rightOf`, `align`, `adjacent`, `centerIn`, `matchSize`, `span` and `inside` (use `inside(a, b, { inset })` when the container is another item; `scene.contain` takes a numeric Y-up region, which `inside` cannot, and `inset` is the core's `Insets`); `scene.contain(id, region)` and `scene.cover(id, region)` take a Y-up region, and `scene.pin` and `scene.remove(handle)` pin and release.
 
 ## Collision-free placement
 
@@ -144,7 +178,9 @@ console.log(checkPlacements(problem, out.rects).ok); // audit, with re-measured 
 - **Required**: containment in the safe region (the container), clearance from obstacles and exclusion regions, a gap between items, pins, your own `rules(scene)`.
 - **Allowed overlap** per pair: `allowOverlap: [['badge', 'node'], ['*', 'canvas']]`. Allowed intersections are listed, not hidden.
 - **Preferences**: `prefer: [{ id, near: {x, y}, weight }]` pull a center toward a point, below every required rule.
-- **Search**: best first on cost, each node one ordinary solve of the chosen sides. Adding a choice cannot lower the cost, so the first collision-free node is a minimum-displacement answer within the solve budget (`limits.nodes`, default 200). It branches on the worst collision first; order, tie breaks (left, right, above, below) and the pair table are fixed, so reruns are identical. `optimal` is true only when the search finished.
+- **Search**: best first on cost, each node one ordinary solve of the chosen sides. Adding a choice cannot lower the cost, so the first collision-free node is a minimum-displacement answer within the solve budget (`limits.nodes`, default 200). It branches on the worst collision first; order, tie breaks (left, right, above, below) and the pair table are fixed, so reruns are identical. `optimal` is true only when the search finished. If the budget runs out while a collision-free arrangement is already waiting, the best one is returned with `optimal: false` and `budgetStopped: true` (it is valid and verified, just not proved minimal); `budget-exhausted` is returned only when none exists yet.
+- **Pins** use every key (`x`/`left`, `right`, `centerX`, `y`/`bottom`, `top`, `centerY`). Two fully pinned items that overlap, or one pinned onto an obstacle, fail before any search with `infeasible`, `detail.stage: 'pins'` and `detail.conflict.rules` naming the pins. The greedy strategy places pinned items first, exactly where they are pinned, and never moves them; a pin it cannot honour (outside the safe region, on another pin or an obstacle, or asking for two positions) is rejected, never reported `ok`.
+- **Outcome**: `placeAround` and the label placer return `outcome: 'planned'` (or `'unchanged'`); nothing is applied until you call `applyPlan` or write the rectangles yourself.
 - **Empty or contradictory**: containment, pins and rules that cannot hold together fail at the root with `detail.stage: 'root'` and the conflict explanation. If every separation was tried, the answer is `infeasible` (proved). Sides that cannot fit are skipped and recorded as `does-not-fit` in `candidates`.
 
 | Reason | Category | Meaning |
@@ -196,15 +232,15 @@ The demo is a checked-in fixture, `tests/fixtures/ecmanim-labels.json`, with pin
 | middle label pinned off its native spot | 3 | 0 | 0.84 |
 | contradictory second pin | rejected: `infeasible`, conflict `pin:Text#22`, `pin:Text#23`, `order:Text#22 before Text#23`; the previous placement is retained | | |
 
-A rejection never changes the accepted placement: `retained` is true and `placements` and `rects` are the last good ones. Insertion, removal, `update` (a moved anchor or a remeasured label) and `reorder` (for `order: 'fixed'`) each recompute; a failed change restores the previous labels.
+A rejection never changes the accepted placement: `retained` is true and `placements` and `rects` are the last good ones (a failed `remove` or `update` restores the previous placement too). Insertion, removal, `update` (a moved anchor or a remeasured label) and `reorder` (for `order: 'fixed'`) each recompute; a failed change restores the previous labels.
 
 **More than one side, obstacles, flexible order.** `sides: ['right', 'left']` makes every side assignment a candidate, up to `maxCandidates` (64), enumerated in preference order. Each candidate is solved with `placeAround` (so obstacles and cross-column collisions use the search above), then scored:
 
 `total = movement + 0.25 previous + 0.1 leaderLength + 5 crossings + 0.5 sideChanges + 1000 overlaps` (weights in `weights`).
 
-`movement` is the distance from the anchor-based preferred position, `previous` the distance from the last accepted placement. Each result carries the best five candidates with their scores so the tradeoff is visible. `order: 'flexible'` drops the order rule and lets the search order the labels, with the cost limits above. The optional `stability` option adds a soft pull toward the previous placement.
+`movement` is the distance from the anchor-based preferred position, `previous` the distance from the last accepted placement. Each result carries the best five candidates with their scores so the tradeoff is visible. `order: 'flexible'` drops the order rule and lets the search order the labels, with the cost limits above. The optional `stability` option adds a soft pull toward the previous placement. `optimal` is false when `maxCandidates` truncated the side assignments (`truncated: true`), because an untried assignment may be better. A label may carry its own `offset` (distance from its anchor, negative when its near edge is past the anchor), and `pins` can be given up front as an option.
 
-**Leaders.** After solving, each leader attaches at the label point (the closest boundary point or an edge midpoint) that minimizes length plus penalties for passing through another label, an obstacle or an earlier leader. `hideLeader`, `showLeader` and `removeLeader` change what is drawn; a hidden leader stays in the list, a removed one is absent, and `leaders: { minLength }` hides short ones. Crossings that routing cannot avoid are listed under `crossings` and `unavoidable` with a note. They are measured, not guaranteed away: leader routing is a small greedy step, not an affine result, and not a diagram router (see the [diagram runner](specialized-solvers.md#diagram-routing) for that).
+**Leaders.** After solving, each leader attaches at the label point (the closest boundary point or an edge midpoint) that minimizes length plus penalties for passing through another label, an obstacle or an earlier leader. `hideLeader`, `showLeader` and `removeLeader` change what is drawn; a hidden leader stays in the list, a removed one is absent, and `leaders: { minLength }` hides short ones. A leader that passes through an obstacle is reported as `leader-obstacle`, next to `leader-leader` and `leader-label`. Crossings that routing cannot avoid are listed under `crossings` and `unavoidable` with a note. They are measured, not guaranteed away: leader routing is a small greedy step, not an affine result, and not a diagram router (see the [diagram runner](specialized-solvers.md#diagram-routing) for that).
 
 **Against native and greedy.** `strategy: 'native'` keeps the measured positions and `'greedy'` pushes each label down just far enough. On the fixture native leaves 3 overlapping pairs, greedy leaves 0 but moves the labels farther (total movement 1.11 against 0.74 for the optimum); the test asserts both.
 

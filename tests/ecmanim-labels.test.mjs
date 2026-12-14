@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-import {createLabelPlacer,createLabelSolver,checkPlacements,createScene,applyPlan} from '../extensions/ecmanim.mjs';
+import {createLabelPlacer,createLabelSolver,createTopLeftSolver,checkPlacements,createScene,applyPlan} from '../extensions/ecmanim.mjs';
 
 const path=new URL('./fixtures/ecmanim-labels.json',import.meta.url);
 const fixture=JSON.parse(readFileSync(path,'utf8'));
@@ -103,7 +103,7 @@ test('membership changes recompute and a failed change leaves the state alone',(
  const removed=placer.remove('Text#24');
  assert.ok(removed.ok);assert.equal(removed.placements.length,3);
  for(const id of Object.keys(before))near(removed.rects[id].y,before[id].y,1e-5);
- assert.equal(placer.remove('nope').reason,'unknown-id');
+ assert.equal(placer.remove('nope').reason,'unknown-target');
  const moved=placer.update('Text#21',{anchor:{x:3,y:-.1}});
  assert.ok(moved.ok);assert.ok(moved.rects['Text#21'].y<moved.rects['Text#22'].y,'moving an anchor re-sorts the order');
  assert.equal(placer.update('Text#21',{color:'red'}).reason,'invalid-input');
@@ -161,7 +161,7 @@ test('placer failures are results, not throws, and bad options throw immediately
  assert.throws(()=>createLabelPlacer({frame:fixture.frame,sides:[]}),/sides/);
  assert.equal(createLabelPlacer({frame:fixture.frame,labels:[]}).place().placements.length,0);
  const placer=make();
- assert.equal(placer.pin('nope',{x:0}).reason,'unknown-id');
+ assert.equal(placer.pin('nope',{x:0}).reason,'unknown-target');
  assert.equal(placer.pin('Text#21',{middle:1}).reason,'invalid-input');
  assert.equal(placer.release('Text#21').reason,'invalid-input');
  assert.equal(placer.insert({id:'x',rect:R(0,0,1,1)}).reason,'invalid-input');
@@ -195,4 +195,137 @@ test('visible text versus a rendered line: a leader that has to cross another la
  assert.ok(r.ok,r.message);
  assert.ok(r.crossings.some(c=>c.kind==='leader-label'&&c.ids[0]==='small'&&c.ids[1]==='big'),JSON.stringify(r.crossings));
  assert.ok(r.unavoidable.length>=1);
+});
+
+const FRAME2={x:-7.111,y:-4,width:14.222,height:8};
+const lab=(id,x,y,ax,ay,w=1.5)=>({id,rect:R(x,y,w,.4),anchor:{x:ax,y:ay}});
+const trio=()=>[lab('A',3.1,.4,3,.6),lab('B',3.1,.3,3,.5),lab('C',3.1,.2,3,.4)];
+
+test('greedy never moves a pinned label and honours every pin key; a pin it cannot honour rejects',()=>{
+ const p=createLabelPlacer({frame:FRAME2,gap:.1,strategy:'greedy',labels:trio()});
+ p.place();
+ const a=p.pin('B',{x:3.1,y:.35});
+ assert.ok(a.ok,a.message);near(a.rects.B.y,.35);near(a.rects.B.x,3.1);
+ const top=p.pin('C',{top:2});
+ assert.ok(top.ok,top.message);near(top.rects.C.y+.4,2);
+ const centered=p.pin('A',{centerX:-2,centerY:-1});
+ assert.ok(centered.ok,centered.message);near(centered.rects.A.x+.75,-2);near(centered.rects.A.y+.2,-1);
+ const out=p.pin('A',{x:100,y:0});
+ assert.equal(out.ok,false);assert.equal(out.reason,'infeasible');assert.equal(out.category,'conflict');assert.equal(out.retained,true);
+ // pins on top of each other in greedy are rejected, never reported ok
+ const q=createLabelPlacer({frame:FRAME2,gap:.1,strategy:'greedy',labels:trio()});
+ q.place();q.pin('A',{x:3.1,y:.4});
+ const clash=q.pin('B',{x:3.1,y:.45});
+ assert.equal(clash.ok,false);assert.equal(clash.reason,'infeasible');assert.deepEqual(clash.detail.conflict.rules.map(r=>r.name),['pin:B','pin:A']);
+ // the rejected pin left the accepted placement alone: the pinned label did not move
+ near(q.rects.A.y,.4);near(q.rects.A.x,3.1);
+ const free=q.pin('C',{x:3.1,y:1});
+ assert.ok(free.ok,free.message);near(free.rects.A.y,.4);near(free.rects.C.y,1);
+});
+
+test('a truncated candidate list is never called optimal',()=>{
+ const make2=max=>createLabelPlacer({frame:FRAME2,gap:.1,sides:['right','left','above','below'],maxCandidates:max,labels:[lab('A',3.1,.4,3,.6),lab('B',3.1,.3,3,.5)]});
+ const cut=make2(2).place();
+ assert.ok(cut.ok);assert.equal(cut.truncated,true);assert.equal(cut.optimal,false);
+ const all=make2(64).place();
+ assert.equal(all.truncated,false);assert.equal(all.optimal,true);
+});
+
+test('place and its mutations return planned, not applied: nothing was written to a scene',()=>{
+ const p=createLabelPlacer({frame:FRAME2,gap:.1,labels:trio()});
+ assert.equal(p.place().outcome,'planned');
+ assert.equal(p.place().outcome,'unchanged');
+});
+
+test('a leader that runs through an obstacle is reported as a crossing',()=>{
+ const p=createLabelPlacer({frame:FRAME2,gap:.1,offset:2,leaders:{minLength:0},obstacles:[{id:'bar',rect:R(3.3,-1,.2,3)}],labels:[lab('A',6,0,3,.5,1)]});
+ const r=p.place();
+ assert.ok(r.ok);
+ assert.ok(r.crossings.some(c=>c.kind==='leader-obstacle'&&c.ids[0]==='A'&&c.ids[1]==='bar'),JSON.stringify(r.crossings));
+});
+
+test('pins can be given up front, to createLabelPlacer and to createLabelSolver, in the problem space',()=>{
+ const placer=createLabelPlacer({frame:FRAME2,gap:.1,labels:trio(),pins:{B:{x:3.1,y:.35}}});
+ const r=placer.place();assert.ok(r.ok);near(r.rects.B.y,.35);assert.equal(r.placements.find(p=>p.id==='B').pinned,true);
+  assert.throws(()=>createLabelPlacer({frame:FRAME2,labels:trio(),pins:{Z:{x:0}}}),e=>e.reason==='unknown-target');
+ const CAM={name:'camera',units:'scene',origin:'center',yAxis:'up'};
+ const problem={version:1,space:CAM,frame:FRAME2,safe:null,items:trio().map(l=>({id:l.id,name:l.id,rect:l.rect,movable:true}))};
+ const anchors=Object.fromEntries(trio().map(l=>[l.id,l.anchor]));
+ const solved=createLabelSolver({anchors,gap:.1,pins:{B:{x:3.1,y:.35}}})(problem);
+ assert.ok(solved.ok,solved.message);near(solved.placements.find(x=>x.id==='B').rect.y,.35);
+ // a contradictory pin through the solver slot is a conflict with the clashing rules, not a silent drop
+ const clash=createLabelSolver({anchors,gap:.1,pins:{B:{x:3.1,y:.35},C:{x:3.1,y:.35}}})(problem);
+ assert.equal(clash.ok,false);assert.equal(clash.reason,'infeasible');assert.equal(clash.category,'conflict');
+ assert.ok(clash.detail.conflict.rules.some(r=>r.name==='pin:B')&&clash.detail.conflict.rules.some(r=>r.name==='pin:C'));
+});
+
+test('label and placement solvers always carry a fingerprint derived from their options; function sources count, the word fn never appears alone',()=>{
+ const a=createLabelSolver({anchors:id=>({x:3,y:id.length}),gap:.1}),b=createLabelSolver({anchors:id=>({x:3,y:id.length+1}),gap:.1});
+ assert.equal(typeof a.fingerprint,'string');
+ assert.match(a.fingerprint,/^constrain-labels:/);assert.doesNotMatch(a.fingerprint,/"anchors":"fn"/);
+ assert.notEqual(a.fingerprint,b.fingerprint);
+ assert.equal(createLabelSolver({gap:.1}).fingerprint,createLabelSolver({gap:.1}).fingerprint);
+ assert.notEqual(createLabelSolver({gap:.1}).fingerprint,createLabelSolver({gap:.2}).fingerprint);
+ assert.notEqual(createLabelSolver({anchors:{A:{x:1,y:1}}}).fingerprint,createLabelSolver({anchors:{A:{x:1,y:2}}}).fingerprint);
+ assert.notEqual(createLabelSolver({gap:.1,pins:{A:{x:1}}}).fingerprint,createLabelSolver({gap:.1,pins:{A:{x:2}}}).fingerprint);
+ assert.equal(createLabelSolver({anchors:id=>id,fingerprint:'mine'}).fingerprint,'mine');
+ assert.equal(typeof createTopLeftSolver().fingerprint,'string');
+ assert.notEqual(createTopLeftSolver({gap:.1}).fingerprint,createTopLeftSolver({gap:.2}).fingerprint);
+});
+
+// The shape ecmanim's adaptTopLeftSolver gives a solver: container, safe, items and rules in top-left, Y-down terms.
+const TL=(items,rules={},extra={})=>({version:1,container:{width:14.222,height:8},safe:null,items,rules:{pins:{},anchors:{},...rules},...extra});
+const tl=(id,x,y,w=2,h=.4,movable=true)=>({id,name:id,rect:R(x,y,w,h),movable});
+const apart=(a,b,gap)=>b.y-(a.y+a.height)>=gap-1e-6||a.y-(b.y+b.height)>=gap-1e-6;
+
+test('createTopLeftSolver: gap, anchors and the safe region, in the top-left Y-down space ecmanim hands over',()=>{
+ const solve=createTopLeftSolver();
+ const items=[tl('N',10,2.34),tl('E',10,2.53),tl('S',10,2.7)];
+ const out=solve(TL(items,{gap:.1,anchors:{N:{x:10,y:2.4},E:{x:10,y:2.7},S:{x:10,y:2.9}}},{safe:R(.4,.4,13.4,7.2)}));
+ assert.ok(out.ok,out.message);
+ assert.deepEqual(out.placements.map(p=>p.id),['N','E','S']);
+ const [n,e,s]=out.placements.map(p=>p.rect);
+ assert.ok(n.y<e.y&&e.y<s.y,'anchor order is kept: smaller y (higher on screen) first');
+ assert.ok(apart(n,e,.1)&&apart(e,s,.1),'the gap holds');
+ for(const r of [n,e,s]){near(r.x,10);near(r.height,.4);assert.ok(r.y>=.4-1e-6&&r.y+r.height<=7.6+1e-6);}
+ // sizes and x are untouched, the vertical center aims at the anchor
+ near(n.width,2);
+ // idempotent: feeding the answer back changes nothing
+ const again=solve(TL(out.placements.map(p=>tl(p.id,p.rect.x,p.rect.y)),{gap:.1,anchors:{N:{x:10,y:2.4},E:{x:10,y:2.7},S:{x:10,y:2.9}}},{safe:R(.4,.4,13.4,7.2)}));
+ again.placements.forEach((p,i)=>{near(p.rect.y,out.placements[i].rect.y,1e-5);});
+});
+
+test('createTopLeftSolver: pins are top-left corners and hold exactly; contradictory pins are a conflict that names them',()=>{
+ const solve=createTopLeftSolver();
+ const items=[tl('N',10,2.34),tl('E',10,2.53),tl('S',10,2.7)];
+ const pinned=solve(TL(items,{gap:.1,pins:{E:{x:10,y:2.53}},anchors:{N:{x:10,y:2.5},E:{x:10,y:2.7},S:{x:10,y:2.8}}}));
+ assert.ok(pinned.ok,pinned.message);
+ const rect=id=>pinned.placements.find(p=>p.id===id).rect;
+ near(rect('E').x,10,1e-9);near(rect('E').y,2.53,1e-9);
+ assert.ok(rect('N').y+rect('N').height<=2.53-.1+1e-6,'N moves above the pin');assert.ok(rect('S').y>=2.53+.4+.1-1e-6,'S moves below the pin');
+ const clash=solve(TL(items,{gap:.1,pins:{E:{x:10,y:2.53},S:{x:10,y:2.53}},anchors:{N:{x:10,y:2.5}}}));
+ assert.equal(clash.ok,false);assert.equal(clash.reason,'infeasible');assert.equal(clash.category,'conflict');
+ assert.ok(['pin:E','pin:S'].every(n=>clash.detail.conflict.rules.some(r=>r.name===n)),'the clashing pins are named');
+ // a pin on a fixed item or an unknown id is named
+ assert.equal(solve(TL([tl('A',1,1),tl('F',5,5,2,1,false)],{pins:{F:{x:5,y:5}}})).reason,'unknown-target');
+ assert.equal(solve(TL([tl('A',1,1)],{pins:{Z:{x:5,y:5}}})).reason,'unknown-target');
+ assert.equal(solve(TL([tl('A',1,1)],{pins:{A:{x:'5',y:5}}})).reason,'invalid-input');
+ // a pin outside the safe region is infeasible
+ assert.equal(solve(TL([tl('A',1,1)],{pins:{A:{x:30,y:1}}})).reason,'infeasible');
+});
+
+test('createTopLeftSolver: without anchors items move only as far as a collision needs; fixed items are obstacles; the gap rule is read from the problem',()=>{
+ const solve=createTopLeftSolver();
+ const far=solve(TL([tl('A',1,1),tl('B',6,4)],{gap:.1}));
+ assert.ok(far.ok);near(far.placements[0].rect.x,1);near(far.placements[0].rect.y,1);near(far.placements[1].rect.x,6);
+ const hit=solve(TL([tl('A',1,1),tl('B',1.5,1.2)],{gap:.25}));
+ assert.ok(hit.ok);
+ const [a,b]=hit.placements.map(p=>p.rect);
+ assert.ok(!(a.x+a.width+.25-1e-6>b.x&&b.x+b.width+.25-1e-6>a.x&&!apart(a,b,.25)),'no overlap within the gap');
+ const wall=solve(TL([tl('A',3.2,3.2),tl('W',3,3,2,1,false)],{gap:.1}));
+ assert.ok(wall.ok);assert.deepEqual(wall.placements.map(p=>p.id),['A'],'only movable items come back');
+ const r=wall.placements[0].rect;assert.ok(r.x+r.width<=3-.1+1e-6||r.x>=5+.1-1e-6||r.y+r.height<=3-.1+1e-6||r.y>=4+.1-1e-6);
+ // contradictory: an item wider than the container
+ assert.equal(solve(TL([tl('Big',0,0,20,1)],{})).reason,'infeasible');
+ assert.equal(solve({}).reason,'invalid-input');
 });

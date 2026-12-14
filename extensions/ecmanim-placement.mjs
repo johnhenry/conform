@@ -6,14 +6,28 @@
 // only raise the cost, so the first node without a collision is a minimum-displacement answer within the
 // budget. The problem is discrete and non-affine as a whole; nothing here claims otherwise.
 import {atLeast,atMost,equal} from '../model/index.mjs';
-import {createScene,failure,caught,EPSILON,DEFAULT_SPACE} from './ecmanim-scene.mjs';
+import {createScene,failure,caught,EPSILON,DEFAULT_SPACE,fingerprintOf} from './ecmanim-scene.mjs';
 
 export const SIDES=Object.freeze(['left','right','above','below']);
 export const DEFAULT_NODES=200;
 const TOL=1e-6;
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const isRect=r=>r&&['x','y','width','height'].every(k=>finite(r[k]));
-const key=(a,b)=>a<b?a+'\u0000'+b:b+'\u0000'+a;
+const PIN_KEYS=['x','y','left','right','top','bottom','centerX','centerY'];
+/** The Y-up rectangle a pin asks for, from a measured rectangle. Every pin key counts: `x`/`left`, `right`, `centerX`, `y`/`bottom`, `top`, `centerY`.
+ * Returns `{rect, full}` (full: both axes are decided), `{conflict:true}` when the keys disagree, or `{error}` for an unknown key. */
+export const pinnedRect=(m,at)=>{
+ const xs=[],ys=[];
+ for(const [k,v] of Object.entries(at??{})){
+  if(!PIN_KEYS.includes(k)||!finite(v))return {error:`Cannot pin ${k}`};
+  if(k==='x'||k==='left')xs.push(v);else if(k==='right')xs.push(v-m.width);else if(k==='centerX')xs.push(v-m.width/2);
+  else if(k==='y'||k==='bottom')ys.push(v);else if(k==='top')ys.push(v-m.height);else ys.push(v-m.height/2);
+ }
+ if(!xs.length&&!ys.length)return {error:'A pin needs at least one of '+PIN_KEYS.join(', ')};
+ const agree=l=>l.every(v=>Math.abs(v-l[0])<=TOL);
+ if(!agree(xs)||!agree(ys))return {conflict:true};
+ return {rect:{x:xs.length?xs[0]:m.x,y:ys.length?ys[0]:m.y,width:m.width,height:m.height},full:xs.length>0&&ys.length>0};
+};
 
 /** Does an `allowOverlap` list permit these two ids? Entries are `[a, b]`; `'*'` matches any id. */
 const allowed=(list,a,b)=>(list??[]).some(([x,y])=>(x===a&&y===b)||(x===b&&y===a)||(x==='*'&&(y===a||y===b))||(y==='*'&&(x===a||x===b)));
@@ -30,7 +44,7 @@ export const checkPlacements=(problem,rects)=>{
  const moving=items.filter(i=>i.movable!==false),fixed=[...items.filter(i=>i.movable===false).map(i=>({id:i.id,rect:i.rect})),...obstacles.map((o,i)=>({id:o.id??`obstacle:${i}`,rect:o.rect})),...exclusions.map((r,i)=>({id:`exclusion:${i}`,rect:r.rect??r}))];
  for(const it of moving){
   const r=rects[it.id];
-  if(!isRect(r)){violations.push({reason:'unknown-id',ids:[it.id]});continue;}
+  if(!isRect(r)){violations.push({reason:'unknown-target',ids:[it.id]});continue;}
   if(Math.abs(r.width-it.rect.width)>1e-5||Math.abs(r.height-it.rect.height)>1e-5)violations.push({reason:'size-changed',ids:[it.id]});
   if(r.x<safe.x-TOL||r.y<safe.y-TOL||r.x+r.width>safe.x+safe.width+TOL||r.y+r.height>safe.y+safe.height+TOL)violations.push({reason:'outside-safe-area',ids:[it.id]});
  }
@@ -91,7 +105,7 @@ const run=problem=>{
  const maxNodes=limits.nodes??DEFAULT_NODES;
  if(!['search','greedy','fixed-order'].includes(strategy))return failure('invalid-input',`Unknown strategy ${strategy}`);
  const movable=scene.ids,staticIds=[...scene.fixedIds],fixedRects=new Map(staticIds.map(id=>[id,scene.toContainer(scene.fixed(id).rect)]));
- for(const id of Object.keys(pins))if(!movable.includes(id))return failure('unknown-id',`Cannot pin ${id}`,{ids:[id]});
+ for(const id of Object.keys(pins))if(!movable.includes(id))return failure('unknown-target',`Cannot pin ${id}`,{ids:[id]});
  for(const p of prefer)if(!movable.includes(p.id)||!finite(p.near?.x)||!finite(p.near?.y))return failure('invalid-input','Each preference needs a movable id and a finite near point',{id:p.id});
  const base=s=>{
   const out=[];
@@ -111,13 +125,34 @@ const run=problem=>{
   if(!plan.ok)return plan;
   const placements=plan.items.map(i=>({id:i.id,rect:i.to,from:i.from,delta:i.delta}));
   const verify=checkPlacements({...problem,frame:scene.frame,safe:scene.safe},Object.fromEntries(plan.items.map(i=>[i.id,i.to])));
-  return {ok:true,outcome:plan.moved.length?'applied':'unchanged',strategy,placements,rects:Object.fromEntries(placements.map(p=>[p.id,p.rect])),plan,scene,
+  return {ok:true,outcome:plan.moved.length?'planned':'unchanged',strategy,placements,rects:Object.fromEntries(placements.map(p=>[p.id,p.rect])),plan,scene,
    score:{displacement:displacement(scene.rects,scene),preference:prefError(scene.rects)},verified:verify.ok,violations:verify.violations,allowedOverlaps:verify.allowedOverlaps,
    ...(conservative.length?{conservative,notes:['Envelope rectangles are conservative: free space inside a rotated shape is treated as occupied.']}:{}),...extra.report};
  };
  if(strategy==='fixed-order')return fixedOrder(scene,{problem,base,clearance:itemGap,finish});
  if(strategy==='greedy')return greedy(scene,{problem,base,movable,fixedRects,clearance,itemGap,allowOverlap,finish,pins});
  return search(scene,{problem,base,movable,fixedRects,clearance,itemGap,allowOverlap,maxNodes,finish,prefError});
+};
+
+/** Pins that cannot all hold, found before any search: two fully pinned items that overlap, or one pinned onto an obstacle.
+ * The explanation names the pin rules, like the core's `explainConflict`. */
+const pinClash=(scene,pins,fixedRects,movable,itemGap,clearance,allowOverlap)=>{
+ const full=new Map();
+ for(const [id,at] of Object.entries(pins)){
+  const found=pinnedRect(scene.measured[id],at);
+  if(found.error)return failure('invalid-input',found.error,{ids:[id]});
+  if(found.conflict)return failure('infeasible',`The pin for ${id} asks for two different positions`,{stage:'pins',ids:[id],conflict:{rules:[{name:`pin:${id}`}]}});
+  if(found.full)full.set(id,scene.toContainer(found.rect));
+ }
+ const ids=[...full.keys()];
+ for(let i=0;i<ids.length;i++){
+  for(let j=i+1;j<ids.length;j++)if(!allowed(allowOverlap,ids[i],ids[j])&&overlapping(full.get(ids[i]),full.get(ids[j]),itemGap))
+   return failure('infeasible',`The pins for ${ids[i]} and ${ids[j]} put them on top of each other`,{stage:'pins',ids:[ids[i],ids[j]],conflict:{rules:[{name:`pin:${ids[i]}`},{name:`pin:${ids[j]}`}]}});
+  for(const [fid,r] of fixedRects)if(!allowed(allowOverlap,ids[i],fid)&&overlapping(full.get(ids[i]),r,clearance))
+   return failure('infeasible',`The pin for ${ids[i]} puts it on ${fid}`,{stage:'pins',ids:[ids[i],fid],conflict:{rules:[{name:`pin:${ids[i]}`}]}});
+ }
+ void movable;
+ return null;
 };
 
 const sideRule=(scene,a,b,side,gap,fixedRects)=>{
@@ -178,19 +213,25 @@ const search=(scene,{problem,base,movable,fixedRects,clearance,itemGap,allowOver
   const why=scene.simulate(s=>{const g=base(s);if(g.length)s.add(g);});
   return failure('infeasible','The required rules, pins and safe region cannot all hold',{stage:'root',conflict:why.conflict??null},{strategy:'search',candidates:trail,nodes:evaluations});
  }
+ // The required rules hold; if two full pins still sit on each other, say which rules clash instead of searching in vain.
+ const clash=pinClash(scene,problem.pins??{},fixedRects,movable,itemGap,clearance,allowOverlap);
+ if(clash)return {...clash,strategy:'search',candidates:trail,nodes:evaluations};
  const open=[root.node];
+ const done=(node,optimal,extra)=>finish(node.rects,{rules:[...base(scene),...node.choices.map(c=>sideRule(scene,c.pair.a,c.pair.b,c.side,c.pair.gap,fixedRects))],
+  report:{nodes:evaluations,choices:node.choices.map(c=>({a:c.pair.a,b:c.pair.b,side:c.side})),candidates:trail,optimal:optimal&&!unknown,exhaustive:false,...extra}});
  while(open.length){
   open.sort(cost);
   const node=open.shift();
-  if(!node.violated.length){
-   const result=finish(node.rects,{rules:[...base(scene),...node.choices.map(c=>sideRule(scene,c.pair.a,c.pair.b,c.side,c.pair.gap,fixedRects))],
-    report:{nodes:evaluations,choices:node.choices.map(c=>({a:c.pair.a,b:c.pair.b,side:c.side})),candidates:trail,optimal:!unknown,exhaustive:false}});
-   return result;
-  }
+  if(!node.violated.length)return done(node,true);
   const pair=node.violated[0];
   for(const side of SIDES){
    if(!viable(pair,side)){record({choices:[...node.choices.map(c=>`${c.pair.a} ${c.side} of ${c.pair.b}`),`${pair.a} ${side} of ${pair.b}`],status:'does-not-fit'});continue;}
-   if(evaluations>=maxNodes)return failure('budget-exhausted',`Search stopped after ${maxNodes} solves without a collision-free arrangement; this is not a proof of infeasibility`,{limit:maxNodes,frontier:open.length+1},{strategy:'search',candidates:trail,nodes:evaluations});
+   if(evaluations>=maxNodes){
+    // A collision-free node may already be waiting in the open set. It is a valid arrangement, just not proved minimal.
+    const waiting=open.filter(n=>!n.violated.length).sort(cost)[0];
+    if(waiting)return done(waiting,false,{budgetStopped:true});
+    return failure('budget-exhausted',`Search stopped after ${maxNodes} solves without a collision-free arrangement; this is not a proof of infeasibility`,{limit:maxNodes,frontier:open.length+1},{strategy:'search',candidates:trail,nodes:evaluations});
+   }
    const child=evaluate([...node.choices,{pair,side}],node.depth+1);
    if(child.node)open.push(child.node);
   }
@@ -199,23 +240,28 @@ const search=(scene,{problem,base,movable,fixedRects,clearance,itemGap,allowOver
  return failure('infeasible','Every way of separating the colliding items has been tried and none fits',{stage:'search'},{strategy:'search',candidates:trail,nodes:evaluations});
 };
 
-const greedy=(scene,{problem,base,movable,fixedRects,clearance,itemGap,allowOverlap,finish,pins})=>{
- void base;
+const greedy=(scene,{problem,movable,fixedRects,clearance,itemGap,allowOverlap,finish,pins})=>{
+ void movable;
  const W=scene.safe.width,H=scene.safe.height,placed=new Map();
  const blockers=()=>[...[...fixedRects].map(([id,r])=>({id,r,gap:clearance})),...[...placed].map(([id,r])=>({id,r,gap:itemGap}))];
  const order=problem.items.filter(i=>i.movable!==false).map(i=>i.id);
- for(const id of order){
+ // Pinned items go first and never move; a pin that cannot be honoured rejects the whole answer.
+ for(const id of order.filter(id=>pins[id])){
+  const found=pinnedRect(scene.measured[id],pins[id]);
+  if(found.error)return failure('invalid-input',found.error,{ids:[id]},{strategy:'greedy'});
+  if(found.conflict)return failure('infeasible',`The pin for ${id} asks for two different positions`,{stage:'pins',ids:[id],conflict:{rules:[{name:`pin:${id}`}]}},{strategy:'greedy'});
+  const c=scene.toContainer(found.rect);
+  if(c.x<-TOL||c.y<-TOL||c.x+c.width>W+TOL||c.y+c.height>H+TOL)return failure('infeasible',`The pin for ${id} is outside the safe region`,{stage:'pins',ids:[id],conflict:{rules:[{name:`pin:${id}`}]}},{strategy:'greedy'});
+  const hit=blockers().find(b=>!allowed(allowOverlap,id,b.id)&&overlapping(c,b.r,b.gap));
+  if(hit)return failure('infeasible',`The pin for ${id} collides with ${hit.id}`,{stage:'pins',ids:[id,hit.id],conflict:{rules:[{name:`pin:${id}`}]}},{strategy:'greedy'});
+  placed.set(id,c);
+ }
+ for(const id of order.filter(id=>!pins[id])){
   const m=scene.toContainer(scene.measured[id]),w=m.width,h=m.height;
   const clamp=(x,y)=>({x:Math.min(Math.max(x,0),W-w),y:Math.min(Math.max(y,0),H-h),width:w,height:h});
-  let candidates;
-  if(pins[id]){
-   const pinned=scene.toContainer({...scene.measured[id],...Object.fromEntries(Object.entries(pins[id]).filter(([k])=>k==='x'||k==='y'))});
-   candidates=[{x:pinned.x,y:pinned.y,width:w,height:h}];
-  }else{
-   const xs=[m.x],ys=[m.y];
-   for(const b of blockers()){xs.push(b.r.x-b.gap-w,b.r.x+b.r.width+b.gap);ys.push(b.r.y-b.gap-h,b.r.y+b.r.height+b.gap);}
-   candidates=[];for(const x of xs)for(const y of ys)candidates.push(clamp(x,y));
-  }
+  const xs=[m.x],ys=[m.y];
+  for(const b of blockers()){xs.push(b.r.x-b.gap-w,b.r.x+b.r.width+b.gap);ys.push(b.r.y-b.gap-h,b.r.y+b.r.height+b.gap);}
+  const candidates=[];for(const x of xs)for(const y of ys)candidates.push(clamp(x,y));
   let best;
   for(const c of candidates){
    if(blockers().some(b=>!allowed(allowOverlap,id,b.id)&&overlapping(c,b.r,b.gap)))continue;
@@ -254,14 +300,13 @@ const fixedOrder=(scene,{problem,base,clearance,finish})=>{
  * @example planPlacement(targets,{solver:createPlacementSolver({clearance:.1})})
  */
 export const createPlacementSolver=(options={})=>{
- const {rules,fingerprint,...rest}=options;
+ const {fingerprint,...rest}=options;
  const solver=problem=>{
-  const result=placeAround({...rest,...(rules?{rules}:{}),frame:problem.frame,safe:problem.safe??problem.frame,space:problem.space,
+  const result=placeAround({...rest,frame:problem.frame,safe:problem.safe??problem.frame,space:problem.space,
    items:problem.items.map(i=>({id:i.id,rect:i.rect,movable:i.movable!==false}))});
   if(!result.ok){const {ok,reason,category,detail,message}=result;return {ok,reason,category,...(detail===undefined?{}:{detail}),message};}
   return {ok:true,placements:result.placements.map(p=>({id:p.id,rect:{...p.rect}}))};
  };
- if(typeof fingerprint==='string')solver.fingerprint=fingerprint;
- else if(!rules)solver.fingerprint='constrain-placement:'+JSON.stringify(rest);
+ solver.fingerprint=typeof fingerprint==='string'?fingerprint:fingerprintOf('constrain-placement',rest);
  return solver;
 };

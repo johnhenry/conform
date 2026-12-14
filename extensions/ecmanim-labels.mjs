@@ -6,14 +6,16 @@
 // then scored on movement, previous placement, leader length and crossings. Leader routing is a small dedicated step
 // after solving. Crossings that remain are reported, not claimed away.
 import {atLeast} from '../model/index.mjs';
-import {placeAround} from './ecmanim-placement.mjs';
+import {placeAround,pinnedRect} from './ecmanim-placement.mjs';
 import {rectOf} from './ecmanim-anchors.mjs';
-import {failure,caught,categoryOf,DEFAULT_SPACE} from './ecmanim-scene.mjs';
+import {failure,caught,categoryOf,DEFAULT_SPACE,fingerprintOf,toContainerRect,fromContainerRect} from './ecmanim-scene.mjs';
 
 const SIDES=['left','right','above','below'];
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const copy=r=>({x:r.x,y:r.y,width:r.width,height:r.height});
 const bad=(reason,message,detail)=>{throw Object.assign(new TypeError(message),{reason,category:categoryOf(reason),...(detail===undefined?{}:{detail})});};
+const PIN_KEYS=['x','y','left','right','top','bottom','centerX','centerY'];
+const checkPin=at=>{if(!at||typeof at!=='object'||!Object.keys(at).length||Object.entries(at).some(([k,v])=>!PIN_KEYS.includes(k)||!finite(v)))bad('invalid-input','pin accepts finite '+PIN_KEYS.join(', '));return {...at};};
 const DEFAULT_WEIGHTS=Object.freeze({movement:1,previous:.25,leader:.1,crossing:5,sideChange:.5,overlap:1000});
 
 const normalizeLabel=raw=>{
@@ -22,8 +24,9 @@ const normalizeLabel=raw=>{
  if(!rect)bad('invalid-input',`${raw.id} has no usable rectangle`,{ids:[raw.id]});
  if(!finite(raw.anchor?.x)||!finite(raw.anchor?.y))bad('invalid-input',`${raw.id} needs a finite anchor point`,{ids:[raw.id]});
  if(raw.side!==undefined&&!SIDES.includes(raw.side))bad('invalid-input',`${raw.id}: side accepts ${SIDES.join(', ')}`,{ids:[raw.id]});
- const {id,rect:_r,anchor,side,leader,...rest}=raw;
- return {id,rect:copy(rect),anchor:{x:anchor.x,y:anchor.y},side,leader:leader===false?'hidden':'shown',extras:rest,space:raw.space};
+ if(raw.offset!==undefined&&!finite(raw.offset))bad('invalid-input',`${raw.id}: offset must be a finite number`,{ids:[raw.id]});
+ const {id,rect:_r,anchor,side,leader,offset,...rest}=raw;
+ return {id,rect:copy(rect),anchor:{x:anchor.x,y:anchor.y},side,offset,leader:leader===false?'hidden':'shown',extras:rest,space:raw.space};
 };
 const centerFor=(label,side,offset)=>{
  const {width:w,height:h}=label.rect,a=label.anchor;
@@ -75,11 +78,12 @@ const routeLeaders=(labels,rects,order,obstacles,minLength)=>{
  }
  return routed;
 };
-const crossingsOf=(leaders,rects,order)=>{
+const crossingsOf=(leaders,rects,order,obstacles=[])=>{
  const out=[],visible=leaders.filter(l=>l.visible);
  for(let i=0;i<visible.length;i++){
   for(let j=i+1;j<visible.length;j++)if(crosses(visible[i].from,visible[i].to,visible[j].from,visible[j].to))out.push({kind:'leader-leader',ids:[visible[i].id,visible[j].id]});
   for(const id of order)if(id!==visible[i].id&&hitsRect(visible[i].from,visible[i].to,rects[id]))out.push({kind:'leader-label',ids:[visible[i].id,id]});
+  for(const [k,o] of obstacles.entries())if(hitsRect(visible[i].from,visible[i].to,o.rect))out.push({kind:'leader-obstacle',ids:[visible[i].id,o.id??`obstacle:${k}`]});
  }
  return out;
 };
@@ -101,8 +105,11 @@ export const createLabelPlacer=(options={})=>{
  let labels=new Map(),order=[],pins=new Map(),previous=null;
  const add=raw=>{const l=normalizeLabel(raw);if(labels.has(l.id))bad('duplicate-id',`Duplicate label ${l.id}`,{ids:[l.id]});if(leaders===false)l.leader='removed';labels.set(l.id,l);order.push(l.id);};
  for(const raw of options.labels??[])add(raw);
- const snapshot=()=>({labels:new Map([...labels].map(([k,v])=>[k,{...v}])),order:[...order],pins:new Map(pins)});
- const restore=s=>{labels=s.labels;order=s.order;pins=s.pins;};
+ for(const [id,at] of Object.entries(options.pins??{})){if(!labels.has(id))bad('unknown-target',`Cannot pin ${id}`,{ids:[id]});pins.set(id,checkPin(at));}
+ const cloneRects=r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,copy(v)]));
+ const snapshot=()=>({labels:new Map([...labels].map(([k,v])=>[k,{...v}])),order:[...order],pins:new Map(pins),
+  previous:previous&&{rects:cloneRects(previous.rects),sides:{...previous.sides},placements:previous.placements}});
+ const restore=s=>{labels=s.labels;order=s.order;pins=s.pins;previous=s.previous;};
 
  const groupsOf=(assignment)=>{
   const groups=new Map();
@@ -116,11 +123,12 @@ export const createLabelPlacer=(options={})=>{
   return groups;
  };
  const ids=()=>order.slice();
+ const off=id=>labels.get(id).offset??offset;
  const baselineMeasured=()=>Object.fromEntries(order.map(id=>[id,copy(labels.get(id).rect)]));
  const solve=(assignment)=>{
   const groups=groupsOf(assignment);
   const items=order.map(id=>({id,rect:labels.get(id).rect,...labels.get(id).extras}));
-  const prefer=order.map(id=>({id,near:centerFor(labels.get(id),assignment[id],offset)}));
+  const prefer=order.map(id=>({id,near:centerFor(labels.get(id),assignment[id],off(id))}));
   if(stability>0&&previous)for(const id of order)if(previous.rects[id]){const r=previous.rects[id];prefer.push({id,near:{x:r.x+r.width/2,y:r.y+r.height/2},weight:stability});}
   const rules=orderMode==='flexible'?undefined:s=>{
    const out=[];
@@ -137,21 +145,34 @@ export const createLabelPlacer=(options={})=>{
    strategy:'search'});
  };
  const greedy=(assignment)=>{
-  const placed={},groups=groupsOf(assignment);
-  const sf=safe;
+  const placed={},groups=groupsOf(assignment),sf=safe;
+  const outside=r=>r.x<sf.x-1e-6||r.y<sf.y-1e-6||r.x+r.width>sf.x+sf.width+1e-6||r.y+r.height>sf.y+sf.height+1e-6;
+  // Pinned labels are placed first, exactly where the pin says (every pin key), and never move. A pin that cannot hold rejects.
+  for(const id of order){
+   if(!pins.has(id))continue;
+   const found=pinnedRect(labels.get(id).rect,pins.get(id));
+   if(found.error)return failure('invalid-input',found.error,{ids:[id]});
+   const rule=[{name:`pin:${id}`}];
+   if(found.conflict)return failure('infeasible',`The pin for ${id} asks for two different positions`,{stage:'pins',ids:[id],conflict:{rules:rule}});
+   const r=found.rect;
+   if(outside(r))return failure('infeasible',`The pin for ${id} is outside the safe region`,{stage:'pins',ids:[id],conflict:{rules:rule}});
+   const hit=Object.keys(placed).find(o=>tooClose(r,placed[o],gap))??obstacles.find(o=>tooClose(r,o.rect,gap))?.id;
+   if(hit)return failure('infeasible',`The pin for ${id} collides with ${hit}`,{stage:'pins',ids:[id,hit],conflict:{rules:[...rule,...(pins.has(hit)?[{name:`pin:${hit}`}]:[])]}});
+   placed[id]=r;
+  }
   for(const list of groups.values()){
    const col=['left','right'].includes(assignment[list[0]]);
-   const done=[];
+   const done=list.filter(id=>pins.has(id));
    for(const id of list){
-    const l=labels.get(id),c=pins.has(id)?null:centerFor(l,assignment[id],offset);
-    const p=pins.get(id);
-    let r=p?{x:p.x??l.rect.x,y:p.y??l.rect.y,width:l.rect.width,height:l.rect.height}:{x:c.x-l.rect.width/2,y:c.y-l.rect.height/2,width:l.rect.width,height:l.rect.height};
+    if(pins.has(id))continue;
+    const l=labels.get(id),c=centerFor(l,assignment[id],off(id));
+    let r={x:c.x-l.rect.width/2,y:c.y-l.rect.height/2,width:l.rect.width,height:l.rect.height};
     for(let guard=0;guard<100;guard++){
      const hit=done.find(o=>tooClose(r,placed[o],gap));
      if(!hit)break;
      r=col?{...r,y:placed[hit].y-gap-r.height}:{...r,x:placed[hit].x+placed[hit].width+gap};
     }
-    if(r.x<sf.x-1e-6||r.y<sf.y-1e-6||r.x+r.width>sf.x+sf.width+1e-6||r.y+r.height>sf.y+sf.height+1e-6)return failure('unresolved',`Greedy placement pushed ${id} outside the safe region; this does not prove no placement exists`,{ids:[id]});
+    if(outside(r))return failure('unresolved',`Greedy placement pushed ${id} outside the safe region; this does not prove no placement exists`,{ids:[id]});
     placed[id]=r;done.push(id);
    }
   }
@@ -180,9 +201,9 @@ export const createLabelPlacer=(options={})=>{
   if(!solved.ok)return {ok:false,assignment,failure:solved};
   const rects=solved.rects,idsNow=ids();
   const routed=routeLeaders(labels,rects,idsNow,obstacles,minLength);
-  const crossings=leaders===false?[]:crossingsOf(routed,rects,idsNow);
+  const crossings=leaders===false?[]:crossingsOf(routed,rects,idsNow,obstacles);
   const overlaps=pairsOf(rects,idsNow);
-  const desired=Object.fromEntries(idsNow.map(id=>[id,centerFor(labels.get(id),assignment[id],offset)]));
+  const desired=Object.fromEntries(idsNow.map(id=>[id,centerFor(labels.get(id),assignment[id],off(id))]));
   const movement=idsNow.reduce((n,id)=>{const r=rects[id];return n+l1({x:r.x+r.width/2,y:r.y+r.height/2},desired[id]);},0);
   const prev=previous?idsNow.reduce((n,id)=>previous.rects[id]?n+l1(rects[id],previous.rects[id]):n,0):0;
   const sideChanges=previous?idsNow.filter(id=>previous.sides[id]&&previous.sides[id]!==assignment[id]).length:0;
@@ -214,10 +235,10 @@ export const createLabelPlacer=(options={})=>{
    const unchanged=previous&&idsNow.every(id=>previous.rects[id]&&Math.abs(previous.rects[id].x-best.rects[id].x)<1e-9&&Math.abs(previous.rects[id].y-best.rects[id].y)<1e-9)&&idsNow.length===Object.keys(previous.rects).length;
    const sidesNow=best.assignment;
    previous={rects:Object.fromEntries(idsNow.map(id=>[id,copy(best.rects[id])])),sides:{...sidesNow},placements};
-   return {ok:true,outcome:unchanged?'unchanged':'applied',strategy,placements,rects:Object.fromEntries(idsNow.map(id=>[id,copy(best.rects[id])])),
+   return {ok:true,outcome:unchanged?'unchanged':'planned',strategy,placements,rects:Object.fromEntries(idsNow.map(id=>[id,copy(best.rects[id])])),
     leaders:best.routed,crossings:best.crossings,overlaps:{before,after:best.overlaps},displacement:{total,perLabel},score:best.score,
     candidates:summary.sort((a,b)=>(a.ok===b.ok?0:a.ok?-1:1)||((a.score?.total??0)-(b.score?.total??0))).slice(0,5),truncated,
-    optimal:strategy==='optimal'&&!!best.raw?.optimal,plan:best.raw?.plan,retained:false,
+    optimal:strategy==='optimal'&&!!best.raw?.optimal&&!truncated,plan:best.raw?.plan,retained:false,
     ...(best.crossings.length?{unavoidable:best.crossings,note:'Crossings remain in the best candidate. Leader routing is not an affine guarantee.'}:{})};
   }catch(error){return {...caught(error),...retained({})};}
  };
@@ -228,7 +249,7 @@ export const createLabelPlacer=(options={})=>{
   if(!result.ok)restore(saved);
   return result;
  };
- const has=id=>{if(!labels.has(id))bad('unknown-id',`Unknown label ${id}`,{ids:[id]});};
+ const has=id=>{if(!labels.has(id))bad('unknown-target',`Unknown label ${id}`,{ids:[id]});};
  return {
   get ids(){return ids();},
   get placements(){return previous?previous.placements:[];},
@@ -247,7 +268,7 @@ export const createLabelPlacer=(options={})=>{
    if(!Array.isArray(list)||list.length!==order.length||new Set(list).size!==list.length||list.some(id=>!labels.has(id)))bad('invalid-input','reorder needs every label id exactly once');
    order=[...list];
   }),
-  pin:(id,at)=>mutate(()=>{has(id);if(!at||typeof at!=='object'||!Object.keys(at).length||Object.entries(at).some(([k,v])=>!['x','y','left','right','top','bottom','centerX','centerY'].includes(k)||!finite(v)))bad('invalid-input','pin accepts finite x, y, left, right, top, bottom, centerX, centerY');pins.set(id,{...at});}),
+  pin:(id,at)=>mutate(()=>{has(id);pins.set(id,checkPin(at));}),
   release:id=>mutate(()=>{has(id);if(!pins.has(id))bad('invalid-input',`${id} is not pinned`,{ids:[id]});pins.delete(id);}),
   showLeader:id=>mutate(()=>{has(id);if(leaders===false)bad('invalid-input','Leaders are disabled for this placer');labels.get(id).leader='shown';}),
   hideLeader:id=>mutate(()=>{has(id);if(leaders===false)bad('invalid-input','Leaders are disabled for this placer');labels.get(id).leader='hidden';}),
@@ -255,25 +276,105 @@ export const createLabelPlacer=(options={})=>{
  };
 };
 
+const SPACE_KEYS=['name','units','origin','yAxis'];
+const sameSpace=(declared,target)=>declared&&target&&SPACE_KEYS.every(k=>declared[k]===undefined||declared[k]===target[k]);
+const pointOf=v=>{const p=v?.point??v;return finite(p?.x)&&finite(p?.y)?{x:p.x,y:p.y}:null;};
+// World to camera for a pan and zoom: what ecmanim's camera does to a point on the z = 0 plane.
+const transformPoint=(p,transform,problem)=>{
+ if(typeof transform==='function')return pointOf(transform({...p},problem));
+ const c=transform.center??{x:0,y:0},z=transform.zoom??1;
+ return {x:(p.x-c.x)*z,y:(p.y-c.y)*z};
+};
+const failOf=result=>{const {ok,reason,category,detail,message}=result;return {ok,reason,category,...(detail===undefined?{}:{detail}),message};};
+const thrown=error=>{const r=caught(error);return {ok:false,reason:r.reason,category:r.category,message:r.message,...(r.detail===undefined?{}:{detail:r.detail})};};
+
 /** An ecmanim placement solver for labels: positions only, from anchor points looked up by item id.
- * `anchors` is `{ id: {x, y} }` or `(id) => point`. Items without an anchor use their own center.
- * Fixed items become obstacles. Use `createLabelPlacer` directly when you need leaders.
+ * `anchors` is `{ id: point }` or `(id) => point`; a value may be `{x, y}`, `{point, space}` or `{x, y, space}`. Items without an anchor use their own center.
+ * Anchors are in the problem's space (ecmanim's camera space) unless declared otherwise: `anchorSpace` names the space of every anchor
+ * (or a value carries its own `space`). A different space needs `anchorTransform`, a function `(point, problem) => point` or `{ center, zoom }`
+ * (camera = (world - center) * zoom); without one the solve is rejected with `space-mismatch`.
+ * `pins` is `{ id: { x, y, left, right, top, bottom, centerX, centerY } }` in the problem's space. Fixed items become obstacles.
+ * The solver always has a `fingerprint` (sorted JSON of the options, with function source text); pass `fingerprint` to cover closed-over values.
+ * Use `createLabelPlacer` directly when you need leaders.
  * @example planPlacement(labels,{solver:createLabelSolver({anchors,gap:.12})})
  */
 export const createLabelSolver=(options={})=>{
- const {anchors={},fingerprint,...rest}=options;
+ const {anchors={},anchorSpace,anchorTransform,pins,fingerprint,...rest}=options;
  const solver=problem=>{
-  const lookup=id=>typeof anchors==='function'?anchors(id):anchors[id];
-  const moving=problem.items.filter(i=>i.movable!==false),fixed=problem.items.filter(i=>i.movable===false);
   try{
+   const target=problem.space??DEFAULT_SPACE;
+   const lookup=id=>{
+    const v=typeof anchors==='function'?anchors(id):anchors[id];
+    if(v===undefined||v===null)return undefined;
+    if(v.ok===false)bad('anchor-unavailable',`The anchor for ${id} is unavailable: ${v.reason??'unknown'}`,{ids:[id],reason:v.reason});
+    let p=pointOf(v);
+    if(!p)bad('invalid-input',`The anchor for ${id} must be a finite point`,{ids:[id]});
+    const declared=v.space??v.stamp?.space??anchorSpace;
+    if(declared&&!sameSpace(declared,target)){
+     if(!anchorTransform)bad('space-mismatch',`The anchor for ${id} is in space ${declared.name??'?'}; the problem is in ${target.name}. Pass anchorTransform to convert it`,{ids:[id],expected:target,actual:declared});
+     p=transformPoint(p,anchorTransform,problem);
+     if(!p)bad('invalid-input',`anchorTransform returned no point for ${id}`,{ids:[id]});
+    }
+    return p;
+   };
+   const moving=problem.items.filter(i=>i.movable!==false),fixed=problem.items.filter(i=>i.movable===false);
    const placer=createLabelPlacer({...rest,frame:problem.frame,safe:problem.safe??problem.frame,space:problem.space,leaders:false,
-    obstacles:[...(rest.obstacles??[]),...fixed.map(i=>({id:i.id,rect:i.rect}))],
+    obstacles:[...(rest.obstacles??[]),...fixed.map(i=>({id:i.id,rect:i.rect}))],pins,
     labels:moving.map(i=>({id:i.id,rect:i.rect,anchor:lookup(i.id)??{x:i.rect.x+i.rect.width/2,y:i.rect.y+i.rect.height/2}}))});
    const result=placer.place();
-   if(!result.ok){const {ok,reason,category,detail,message}=result;return {ok,reason,category,...(detail===undefined?{}:{detail}),message};}
+   if(!result.ok)return failOf(result);
    return {ok:true,placements:result.placements.map(p=>({id:p.id,rect:{...p.rect}}))};
-  }catch(error){const r=caught(error);return {ok:false,reason:r.reason,category:r.category,message:r.message,...(r.detail===undefined?{}:{detail:r.detail})};}
+  }catch(error){return thrown(error);}
  };
- solver.fingerprint=typeof fingerprint==='string'?fingerprint:'constrain-labels:'+JSON.stringify({...rest,anchors:typeof anchors==='function'?'fn':anchors});
+ solver.fingerprint=typeof fingerprint==='string'?fingerprint:fingerprintOf('constrain-labels',{...rest,anchors,anchorSpace,anchorTransform,pins});
+ return solver;
+};
+
+/** A solver for ecmanim's top-left slot (`adaptTopLeftSolver`): the problem is
+ * `{ version, container: {width, height}, safe: Rect|null, items: [{id, name, rect, movable}], rules: { gap, pins, anchors } }`,
+ * everything top-left origin, Y down, `rect.x/y` the top-left corner; the answer is `{ ok: true, placements: [{ id, rect }] }`
+ * in the same space, or `{ ok: false, reason, category, detail?, message? }`.
+ * It honours `rules.gap` (between items, and from fixed items), `rules.pins` (`id -> top-left corner`, exactly) and `rules.anchors`
+ * (`id -> the point the item wants to stay level with`: it keeps its x and aims its vertical center at the anchor, in anchor order
+ * with the gap kept). Without anchors it moves each item as little as the collisions require. Fixed items are obstacles.
+ * Options: `gap` (default when the problem has none) and any `createLabelPlacer` option such as `strategy`, `limits`, `order`.
+ * @example adaptTopLeftSolver(createTopLeftSolver(),{rules:{gap:.1}})
+ */
+export const createTopLeftSolver=(options={})=>{
+ const {fingerprint,gap:defaultGap=0.1,...rest}=options;
+ const solver=problem=>{
+  try{
+   if(!problem||!problem.container||!finite(problem.container.width)||!finite(problem.container.height)||!Array.isArray(problem.items))bad('invalid-input','A top-left problem needs a container {width, height} and items');
+   const rules=problem.rules??{},gap=finite(rules.gap)?rules.gap:defaultGap,{width:W,height:H}=problem.container;
+   const frame={x:0,y:0,width:W,height:H},up=r=>fromContainerRect(r,frame),down=r=>toContainerRect(r,frame);
+   const safe=problem.safe?up(problem.safe):frame;
+   const moving=problem.items.filter(i=>i.movable!==false),fixed=problem.items.filter(i=>i.movable===false);
+   const byId=new Map(problem.items.map(i=>[i.id,i]));
+   const pins={};
+   for(const [id,at] of Object.entries(rules.pins??{})){
+    const it=byId.get(id);
+    if(!it||it.movable===false)bad('unknown-target',`Cannot pin ${id}`,{ids:[id]});
+    if(!finite(at?.x)||!finite(at?.y))bad('invalid-input',`The pin for ${id} needs a finite top-left corner`,{ids:[id]});
+    const r=up({x:at.x,y:at.y,width:it.rect.width,height:it.rect.height});
+    pins[id]={x:r.x,y:r.y};
+   }
+   const anchorsIn=rules.anchors??{},anchored=moving.some(i=>anchorsIn[i.id]);
+   const obstacles=fixed.map(i=>({id:i.id,rect:up(i.rect)}));
+   let result;
+   if(anchored){
+    const labels=moving.map(i=>{
+     const r=up(i.rect),a=anchorsIn[i.id]?{x:anchorsIn[i.id].x,y:H-anchorsIn[i.id].y}:{x:r.x+r.width/2,y:r.y+r.height/2};
+     if(!finite(a.x)||!finite(a.y))bad('invalid-input',`The anchor for ${i.id} must be a finite point`,{ids:[i.id]});
+     return {id:i.id,rect:r,anchor:a,side:'right',offset:r.x-a.x};
+    });
+    result=createLabelPlacer({...rest,gap,offset:0,frame,safe,leaders:false,obstacles,labels,pins}).place();
+   }else{
+    result=placeAround({...rest,strategy:rest.strategy==='greedy'?'greedy':'search',frame,safe,clearance:gap,itemGap:gap,pins,items:[...moving.map(i=>({id:i.id,rect:up(i.rect)})),...obstacles.map(o=>({id:o.id,rect:o.rect,movable:false}))]});
+   }
+   if(!result.ok)return failOf(result);
+   return {ok:true,placements:result.placements.map(p=>({id:p.id,rect:down(p.rect)}))};
+  }catch(error){return thrown(error);}
+ };
+ solver.fingerprint=typeof fingerprint==='string'?fingerprint:fingerprintOf('constrain-top-left',{gap:defaultGap,...rest});
  return solver;
 };

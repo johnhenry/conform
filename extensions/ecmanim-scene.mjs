@@ -6,16 +6,22 @@
 // in both directions, pins every measured size with required rules, solves, and
 // returns accepted geometry before anything is applied. Nothing imports ecmanim.
 import {createLayout,equal,atLeast,atMost,share,distribute} from '../model/index.mjs';
-import {resolveAnchor,rectOf} from './ecmanim-anchors.mjs';
+import {resolveAnchor,rectOf,readAnchors} from './ecmanim-anchors.mjs';
 
 export const EPSILON=1e-6;
 export const MAX_ITEMS=16;
 export const DEFAULT_SPACE=Object.freeze({name:'camera',units:'scene',origin:'center',yAxis:'up'});
 const CATEGORY={'invalid-input':'invalid','space-mismatch':'invalid','degenerate-size':'invalid','nested-targets':'invalid','duplicate-id':'invalid','unsupported-geometry':'invalid','size-changed':'invalid',
- 'unknown-id':'missing','stale-measurement':'missing','metric-unavailable':'missing','unknown-anchor':'missing','foreign-reference':'missing','unknown-rule':'missing',
+ 'unknown-target':'missing','anchor-unavailable':'missing','stale-measurement':'missing','metric-unavailable':'missing','unknown-anchor':'missing','foreign-reference':'missing','unknown-rule':'missing',
  'infeasible':'conflict','limit-exceeded':'conflict','budget-exhausted':'conflict','plan-rejected':'conflict','domain':'conflict',
  'apply-failed':'failed','solver-threw':'failed','unresolved':'failed'};
 export const categoryOf=reason=>CATEGORY[reason]??'failed';
+/** A stable identity for a solver and its options, for ecmanim's cache key: sorted-key JSON with every function
+ * replaced by its source text. A function's source does not see values it closed over; pass an explicit `fingerprint` to cover those. */
+export const fingerprintOf=(prefix,options)=>{
+ const norm=v=>typeof v==='function'?`fn:${Function.prototype.toString.call(v)}`:Array.isArray(v)?v.map(norm):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,norm(v[k])])):v;
+ return prefix+':'+JSON.stringify(norm(options));
+};
 /** A rejected result in the shared contract. */
 export const failure=(reason,message,detail,extra)=>({ok:false,outcome:'rejected',reason,category:categoryOf(reason),message,...(detail===undefined?{}:{detail}),...extra});
 const raise=(reason,message,detail)=>{throw Object.assign(new TypeError(message),{reason,category:categoryOf(reason),...(detail===undefined?{}:{detail})});};
@@ -48,15 +54,19 @@ const normalize=(raw,space,seen)=>{
  const id=raw.id;
  if(typeof id!=='string'||!id.length||id.length>96)raise('invalid-input','Each measurement needs a string id of at most 96 characters');
  if(seen.has(id))raise('duplicate-id',`Duplicate id ${id}`,{ids:[id]});
- const stamp=raw.space??raw.stamp?.space;
- if(stamp&&!sameSpace(stamp,space))raise('space-mismatch',`${id} was measured in space ${stamp.name??'?'}; this scene expects ${space.name}`,{ids:[id],expected:space,actual:stamp});
+ const anchors=readAnchors(raw.anchors);
+ if(anchors.error)raise('invalid-input',`${id}: ${anchors.error}`,{ids:[id],...(anchors.anchor?{anchor:anchors.anchor}:{})});
+ // Every part of a measurement carries its own stamp: the rectangle, the text metrics and the anchor report must all be in the scene's space.
+ for(const [part,stamp] of [['measurement',raw.space??raw.stamp?.space],['text metrics',raw.text?.stamp?.space],['anchors',anchors.space]]){
+  if(stamp&&!sameSpace(stamp,space))raise('space-mismatch',`${id}: the ${part} were measured in space ${stamp.name??'?'}; this scene expects ${space.name}`,{ids:[id],part,expected:space,actual:stamp});
+ }
  const rect=rectOf(raw.rect??raw.value);
  if(!rect)raise('invalid-input',`${id} has no usable rectangle`,{ids:[id]});
  if(rect.width<0||rect.height<0)raise('invalid-input',`${id} has a negative size`,{ids:[id]});
  const movable=raw.movable!==false;
  if(movable&&(rect.width<EPSILON||rect.height<EPSILON))raise('degenerate-size',`${id} is smaller than ${EPSILON} scene units; treat zero-size things as fixed anchors or obstacles`,{ids:[id]});
  return {id,measured:freeze(copy(rect)),movable,parent:raw.parent??null,children:Array.isArray(raw.children)?[...raw.children]:[],
-  extras:Object.fromEntries(PASS.filter(k=>raw[k]!==undefined).map(k=>[k,raw[k]])),text:raw.text??null,anchors:raw.anchors??null,exact:raw.exact!==false};
+  extras:Object.fromEntries(PASS.filter(k=>raw[k]!==undefined).map(k=>[k,raw[k]])),text:raw.text??null,anchors,exact:raw.exact!==false};
 };
 
 /** Create a measured scene. `frame` is the Y-up rectangle of the visible scene (ecmanim camera space).
@@ -107,7 +117,7 @@ export const createScene=(options={})=>{
  const rectsOf=values=>Object.fromEntries(Object.entries(values).filter(([name])=>ids.has(name)).map(([name,r])=>[ids.get(name),fromL(r)]));
  const idPath=path=>typeof path==='string'?path.replace(/\bo\d+\b/g,n=>ids.get(n)??n):path;
  const mapConflict=c=>c&&{...c,edits:c.edits.map(e=>({...e,path:idPath(e.path)}))};
- const nameOf=id=>{if(!names.has(id))raise(stored.has(id)?'invalid-input':'unknown-id',stored.has(id)?`${id} is fixed; it has no solvable reference. Use scene.fixed(id)`:`Unknown id ${id}`,{ids:[id]});return names.get(id);};
+ const nameOf=id=>{if(!names.has(id))raise(stored.has(id)?'invalid-input':'unknown-target',stored.has(id)?`${id} is fixed; it has no solvable reference. Use scene.fixed(id)`:`Unknown id ${id}`,{ids:[id]});return names.get(id);};
  const wrap=(answer,extra,explain=true)=>{
   if(!answer.ok){
    const conflict=answer.conflict?mapConflict(answer.conflict):explain&&answer.reason==='infeasible'?mapConflict(layout.explainConflict()):undefined;
@@ -133,7 +143,7 @@ export const createScene=(options={})=>{
   /** Container-space edges of a fixed (non-movable) measurement, as plain numbers. */
   fixed:id=>{
    const item=stored.get(id);
-   if(!item||item.movable)raise(item?'invalid-input':'unknown-id',item?`${id} is movable; use scene.ref(id)`:`Unknown id ${id}`,{ids:[id]});
+   if(!item||item.movable)raise(item?'invalid-input':'unknown-target',item?`${id} is movable; use scene.ref(id)`:`Unknown id ${id}`,{ids:[id]});
    const r=toL(item.measured);
    return Object.freeze({id,rect:copy(item.measured),left:r.x,top:r.y,right:r.x+r.width,bottom:r.y+r.height,centerX:r.x+r.width/2,centerY:r.y+r.height/2});
   },
@@ -185,7 +195,7 @@ export const createScene=(options={})=>{
   },
   /** Resolve a typographic, rectangle or sampled anchor of one item. See the ecmanim guide. */
   anchor:(id,name)=>{
-   if(!stored.has(id))return failure('unknown-id',`Unknown id ${id}`,{ids:[id]});
+   if(!stored.has(id))return failure('unknown-target',`Unknown id ${id}`,{ids:[id]});
    const found=resolve(id,name);
    if(!found.ok)return {...found,outcome:'rejected',detail:{...found.detail,id}};
    const ref=names.has(id)?scene.ref(id):null;
@@ -200,7 +210,7 @@ export const createScene=(options={})=>{
    for(const [id,raw] of specs){
     let name=raw;
     if(options.optical&&stored.has(id)){
-     const ink={left:'inkLeft',right:'inkRight',top:'inkTop',bottom:'inkBottom'}[raw];
+     const ink={'edge:left':'inkLeft','edge:right':'inkRight','edge:top':'inkTop','edge:bottom':'inkBottom'}[raw];
      if(ink){const probe=scene.anchor(id,ink);if(probe.ok)name=ink;else if(options.optical==='strict')return probe;else fallback.push({id,anchor:raw,reason:probe.reason});}
     }
     const a=scene.anchor(id,name);
@@ -249,7 +259,7 @@ export const createScene=(options={})=>{
   }),
   /** Remove an item. Rules that mention it are dropped with it and stale references to it stay invalid. */
   delete:id=>guard(()=>{
-   if(!stored.has(id))raise('unknown-id',`Unknown id ${id}`,{ids:[id]});
+   if(!stored.has(id))raise('unknown-target',`Unknown id ${id}`,{ids:[id]});
    const item=stored.get(id);
    if(!item.movable){stored.delete(id);return {ok:true,outcome:'applied',rects:scene.rects};}
    if([...stored.values()].filter(i=>i.movable).length<2)raise('invalid-input','A scene needs at least one movable item');
@@ -298,7 +308,7 @@ export const applyPlan=(plan,io)=>{
   if(!now)missing.push(item.id);
   else if(!sameRect(now,item.from,eps))stale.push({id:item.id,expected:item.from,actual:copy(now)});
  }
- if(missing.length)return failure('unknown-id','Some planned objects are no longer measurable',{ids:missing},{applied:[]});
+ if(missing.length)return failure('unknown-target','Some planned objects are no longer measurable',{ids:missing},{applied:[]});
  if(stale.length)return failure('stale-measurement','Geometry changed between measurement and application; re-measure and plan again',{ids:stale.map(s=>s.id),changed:stale},{applied:[]});
  const done=[];
  for(const item of plan.items){
