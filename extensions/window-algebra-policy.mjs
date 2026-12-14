@@ -1,11 +1,15 @@
 // The geometry policies (constrain#1, #7). Window Algebra's `createWindowManager({ policies })` runs every floating move,
 // resize and snap through them; nothing overrides a command handler.
 //
-//  * `constrain/links` is a preference: weight 1 by default, so a host policy that is heavier or listed first wins a tie, and
-//    `bypass: true`, `bypass: ['constrain/links']` or `bypass: ['link:<id>']` skips it for one command. It answers for the edited
-//    window (the nearest placement every link and native limit allows, anchored by the gesture) and names the others as companions.
-//  * `constrain/links:integrity` is a requirement: whatever else decided, a placement that no link can live with is refused whole
-//    (`policy-violation`, `detail.reason: 'link-infeasible'`, `detail.blockedBy`). It stands aside exactly when the preference does.
+//  * `constrain/links` is a preference: weight 1 by default, so a host policy that is heavier or listed first wins a tie. It answers
+//    for the edited window only: the nearest placement every link and native limit allows, anchored by the gesture.
+//  * `constrain/links:integrity` is a requirement: whatever else decided, it names the other members as companions (what the links
+//    want of them for the edited window's final place) and refuses the whole command when no placement works or when a companion
+//    would not end up where the links put it (`policy-violation`, `detail.reason: 'link-infeasible'` or `'link-broken'`,
+//    `detail.blockedBy`). A requirement is not bypassed in general: `bypass: true` skips the preference, not the links. Only the
+//    explicit names bypass linking: `bypass: ['constrain/links']` (every link) or `bypass: ['link:<id>']` (that link, which the
+//    integrity check then leaves out too).
+// One joint solve serves a whole command: the preference's answer is remembered for the requirement's companions and checks.
 // Both read the links from the state they are handed, so they are pure and a replay lands on the same state.
 import {POLICY_NAME,INTEGRITY_NAME,activeLinks,componentOf,bypassOf} from './window-algebra-links.mjs';
 import {solve,sameRect,preserveFor,sentence,EPSILON} from './window-algebra-solve.mjs';
@@ -31,7 +35,25 @@ export const sceneOf=(state,id,command,stage,{contain=true}={})=>{
 const usable=scene=>scene&&scene.component;
 /** Build the two policies over one stage control. */
 export const createPolicies=(stage,{weight=1,contain=true}={})=>{
- const scene=(ctx)=>ctx.kind==='detach'?null:sceneOf(ctx.state,ctx.id,ctx.command,stage,{contain});
+ // What one command has been asked already: scenes (per window) and joint solutions (per edited window). Keyed by the command
+ // the manager hands every hook (one object per run), never by the state: the stage is read from outside the state.
+ const memory=new WeakMap();
+ const of=ctx=>{let m=memory.get(ctx.command);if(!m){m={scenes:new Map(),roots:new Map()};memory.set(ctx.command,m);}return m;};
+ const scene=ctx=>{
+  if(ctx.kind==='detach')return null;
+  const m=of(ctx),key=ctx.id;
+  if(!m.scenes.has(key))m.scenes.set(key,sceneOf(ctx.state,ctx.id,ctx.command,stage,{contain}));
+  return m.scenes.get(key);
+ };
+ /** The joint solution for the window `ctx.id` placed at `rect` (every field), solved once and shared. */
+ const joint=(s,ctx,rect)=>{
+  const root=ctx.id,known=of(ctx).roots.get(root);
+  if(known&&sameRect(known.rect,rect))return known.out;
+  const out=solve(s.component,ctx.state,s.region,{pin:{[root]:rect}});
+  of(ctx).roots.set(root,{rect:{...rect},out});
+  return out;
+ };
+ const refusal=(ctx,s,out)=>({ok:false,reason:out.failure.reason==='infeasible'?'link-infeasible':`link-${out.failure.reason}`,detail:{window:ctx.id,links:s.component.links.map(l=>l.id),blockedBy:out.blockedBy,message:out.failure.message??sentence(out.blockedBy)}});
  const preference={
   name:POLICY_NAME,kind:'preference',weight,
   applies:ctx=>Boolean(usable(scene(ctx))),
@@ -49,12 +71,19 @@ export const createPolicies=(stage,{weight=1,contain=true}={})=>{
    if(!out.ok)return null;
    const mine=out.rects[ctx.id],answer={};
    for(const key of ctx.kind==='move'?['x','y']:FIELDS)if(Math.abs(mine[key]-current[key])>EPSILON)answer[key]=mine[key];
+   // The solution with the edited window at the place it answered is this very solution: the requirement reuses it.
+   of(ctx).roots.set(ctx.id,{rect:{...current,...answer},out:{ok:true,rects:out.rects}});
    return Object.keys(answer).length?answer:null;
   },
+ };
+ const integrity={
+  name:INTEGRITY_NAME,kind:'requirement',
+  applies:ctx=>Boolean(usable(scene(ctx))),
+  // What the links want of the other members for the edited window's final place. It lives here, not on the preference, so
+  // that skipping the preference (`bypass: true`) never leaves the others behind.
   companions(rect,ctx){
    const s=scene(ctx);if(!usable(s))return null;
-   const mine=full(ctx.window.placement,rect);
-   const out=solve(s.component,ctx.state,s.region,{pin:{[ctx.id]:mine}});
+   const out=joint(s,ctx,full(ctx.window.placement,rect));
    if(!out.ok)return null;
    const answer={};
    for(const id of s.component.members){
@@ -65,16 +94,18 @@ export const createPolicies=(stage,{weight=1,contain=true}={})=>{
    }
    return Object.keys(answer).length?answer:null;
   },
- };
- const integrity={
-  name:INTEGRITY_NAME,kind:'requirement',
-  applies:ctx=>Boolean(usable(scene(ctx))),
   check(rect,ctx){
    const s=scene(ctx);if(!usable(s))return true;
    const mine=full(ctx.window.placement,rect);
-   const out=solve(s.component,ctx.state,s.region,{pin:{[ctx.id]:mine}});
-   if(out.ok)return true;
-   return {ok:false,reason:out.failure.reason==='infeasible'?'link-infeasible':`link-${out.failure.reason}`,detail:{window:ctx.id,links:s.component.links.map(l=>l.id),blockedBy:out.blockedBy,message:out.failure.message??sentence(out.blockedBy)}};
+   const root=ctx.companion?.path?.[0];
+   if(root!==undefined){
+    // A companion: it must end up where the joint solution for the edited window's final place put it.
+    const known=of(ctx).roots.get(root);
+    if(!known||!known.out.ok)return true;
+    return sameRect(known.out.rects[ctx.id]??mine,mine)?true:{ok:false,reason:'link-broken',detail:{window:ctx.id,links:s.component.links.map(l=>l.id),blockedBy:[{kind:'companion-moved',window:ctx.id}],message:`${ctx.id} cannot stay where its links put it`}};
+   }
+   const out=joint(s,ctx,mine);
+   return out.ok?true:refusal(ctx,s,out);
   },
  };
  return Object.freeze([Object.freeze(preference),Object.freeze(integrity)]);

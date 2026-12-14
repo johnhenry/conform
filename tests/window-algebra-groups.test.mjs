@@ -58,8 +58,8 @@ test('close, tiling, scratchpad, other workspaces and id reuse suspend and resum
 test('one gesture can bypass the links through the modifier or the accessible equivalent, then they resume',()=>{
  const {wm,connection}=desk({link:true});
  const mars=place(wm,'mars');
- // the command-level bypass: true, the policy name, or one link
- for(const bypass of [true,['constrain/links'],['link:pair']]){
+ // the command-level bypass: the policy name, or one link (a bare `true` skips the preference only: see the review tests)
+ for(const bypass of [['constrain/links'],['link:pair']]){
   const out=wm.dispatch({type:'window/move',id:'earth',x:50+(Array.isArray(bypass)?bypass.length:0),y:300,bypass});
   assert.equal(out.ok,true);assert.deepEqual(place(wm,'mars'),mars,`${JSON.stringify(bypass)} leaves mars`);
  }
@@ -112,7 +112,7 @@ test('a link the windows cannot satisfy is refused when added or enabled, and ch
  // the lazy reattachment: the next gesture on a member is refused with the reasons, and the bypass moves it
  const blocked=wm.move('earth',{x:30});
  assert.equal(blocked.reason,'policy-violation');assert.equal(blocked.detail.reason,'link-infeasible');
- assert.equal(wm.dispatch({type:'window/move',id:'earth',x:30,bypass:true}).ok,true);
+ assert.equal(wm.dispatch({type:'window/move',id:'earth',x:30,bypass:['constrain/links']}).ok,true);
 });
 
 test('overlapping membership is one joint problem; independent groups never touch each other',()=>{

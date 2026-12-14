@@ -10,6 +10,8 @@ export const RULE_PREFIX='constrain/link:';
 export const APP_PREFIX='@johnhenry/constrain/window-algebra:';
 export const MIN_MEMBERS=2;
 export const MAX_MEMBERS=16;
+/** The most windows one component (links joined by shared members) may hold: it is solved as one layout. */
+export const MAX_COMPONENT=6;
 export const MAX_ID_LENGTH=96;
 export const MIN_SIZE=1e-3;
 const AXES=['x','y'],ORDERS=['logical','physical'],SIZES=['width','height','both','none'],ALIGNS=['start','center','end'];
@@ -124,11 +126,24 @@ export const componentOf=(links,id)=>{
  for(const link of ordered)for(const m of link.members)if(!seen.includes(m))seen.push(m);
  return {links:ordered,members:seen};
 };
-/** The link IDs a command's `bypass` skips: `'all'` for `true` or the policy name, else the set named as `link:<id>`. */
+/** The link IDs a command's `bypass` skips: `'all'` when it names the preference (`constrain/links`), else the set named as `link:<id>`.
+ * `bypass: true` and a name that is not ours (the integrity requirement included) never turn linking off: a requirement is not bypassed in general. */
 export const bypassOf=command=>{
  const bypass=command?.bypass;
- if(bypass===true)return 'all';
  if(!Array.isArray(bypass))return new Set();
- if(bypass.includes(POLICY_NAME)||bypass.includes(INTEGRITY_NAME))return 'all';
+ if(bypass.includes(POLICY_NAME))return 'all';
  return new Set(bypass.filter(name=>typeof name==='string'&&name.startsWith('link:')).map(name=>name.slice(5)));
+};
+/** `null`, or a `limit-exceeded` rejection when a component of `links` holds more windows than the cap. `only` limits the check to the component of one window. */
+export const overCap=(links,only)=>{
+ const seen=new Set();
+ for(const link of links){
+  if(seen.has(link.id))continue;
+  const comp=componentOf(links,only??link.members[0]);
+  if(!comp)continue;
+  comp.links.forEach(l=>seen.add(l.id));
+  if(comp.members.length>MAX_COMPONENT)return failure('limit-exceeded',`Linked windows form a group of ${comp.members.length}; a group holds at most ${MAX_COMPONENT}`,{members:comp.members.length,limit:MAX_COMPONENT,links:comp.links.map(l=>l.id)});
+  if(only!==undefined)break;
+ }
+ return null;
 };

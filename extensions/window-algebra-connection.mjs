@@ -4,8 +4,8 @@
 // transaction: one undo step for the link and the placements it caused, atomic, replayable, and saved with the workspace.
 // The connection itself holds only what is not state: listeners, the one-gesture bypass, the stage subscription and the
 // placements a reflow should return to. Disposing it releases those; the links stay with the workspace.
-import {LINK_VERSION,POLICY_NAME,RULE_PREFIX,carrier,checkLink,decode,readLinks,suspensions,activeLinks,componentOf,failure,categoryOf,validLinkId} from './window-algebra-links.mjs';
-import {solve,sameRect,sentence,EPSILON} from './window-algebra-solve.mjs';
+import {LINK_VERSION,POLICY_NAME,RULE_PREFIX,carrier,checkLink,decode,readLinks,suspensions,activeLinks,componentOf,failure,categoryOf,validLinkId,overCap} from './window-algebra-links.mjs';
+import {solve,sameRect,sentence,contradiction,EPSILON} from './window-algebra-solve.mjs';
 const FIELDS=['x','y','width','height'];
 const GEOMETRY=new Set(['window/move','window/resize']);
 const ENDS=new Set(['commit','cancel','restore']);
@@ -24,12 +24,24 @@ const partition=links=>{
  }
  return out;
 };
-/** Turn a rejected manager result into the adapter's contract, keeping what the manager said under `wa`. */
+/** Turn a rejected manager result into the adapter's contract. What else the manager said (and that it was the manager) is under `detail`. */
 const fromManager=(result,fallback)=>{
  const failed=result.failed;
  const reason=failed?.reason??result.reason??fallback;
  const detail=result.detail??failed?.detail;
- return {ok:false,outcome:'rejected',reason,category:result.category??failed?.category??categoryOf(reason),message:`The manager refused: ${reason}`,...(detail===undefined?{}:{detail}),source:'window-algebra',wa:result};
+ return {ok:false,outcome:'rejected',reason,category:result.category??failed?.category??categoryOf(reason),message:`The manager refused: ${reason}`,detail:{...(detail===undefined?{}:isObject(detail)?detail:{value:detail}),source:'window-algebra'}};
+};
+/** The links that are contradictions of each other, or `null`: checked with stand-in windows, so it needs no placement. */
+const contradicts=list=>{
+ const seen=new Set();
+ for(const link of list){
+  if(!link.enabled||seen.has(link.id))continue;
+  const comp=componentOf(list.filter(l=>l.enabled),link.members[0]);
+  comp.links.forEach(l=>seen.add(l.id));
+  const out=contradiction({...comp});
+  if(out)return failure('infeasible',out.failure.message,{blockedBy:out.blockedBy,links:comp.links.map(l=>l.id)});
+ }
+ return null;
 };
 /** Build the pure helpers and the connection. `floating` carries `stage`, `policies` and its `options`. */
 export const connect=(floating,wm,options={})=>{
@@ -74,8 +86,8 @@ export const connect=(floating,wm,options={})=>{
   }
   return {ok:true,moves};
  };
- const place=(m,moves,{history}={})=>{
-  for(const {id,to} of moves)m.dispatch({type:'window/resize',id,...to,bypass:[POLICY_NAME],...(history===false?{history:false}:{})});
+ const place=(m,moves,{history,gesture}={})=>{
+  for(const {id,to} of moves)m.dispatch({type:'window/resize',id,...to,bypass:[POLICY_NAME],...(history===false?{history:false}:{}),...(gesture===undefined?{}:{gesture})});
  };
  const run=(name,body,{result,history}={})=>{
   const out=wm.transaction(body,{name});
@@ -147,12 +159,16 @@ export const connect=(floating,wm,options={})=>{
   const st=state();
   const built=build(st);
   if(!built.ok)return built;
-  const {list,op}=built;
+  const {list,op,around}=built;
   let moves=[];
+  if(around!==undefined){const big=overCap(list,around);if(big)return big;}
   if(placing&&list.some(l=>l.id===id&&l.enabled)){
    const p=planned(st,list,[id]);
    if(!p.ok)return p.failure;
    moves=p.moves;
+  }else if(around!==undefined){
+   // Not placing: the links must still be able to hold together, whatever the windows are.
+   const bad=contradicts(list);if(bad)return bad;
   }
   const out=run(name,m=>{place(m,moves);op(m);},{result:()=>({link:handleFor(id),moved:Object.freeze(moves.map(x=>Object.freeze(x)))})});
   return out;
@@ -175,7 +191,7 @@ export const connect=(floating,wm,options={})=>{
    const missing=ensureWindows(st,checked.link.members);
    if(missing)return missing;
    const link=checked.link;
-   return edit('Link windows',id,s=>({ok:true,list:[...readLinks(s).links,link],op:m=>m.addRule(carrier(link))}),{placing});
+   return edit('Link windows',id,s=>({ok:true,list:[...readLinks(s).links,link],around:link.members[0],op:m=>m.addRule(carrier(link))}),{placing});
   },
   /** Change a link's members or options. The id never changes. */
   update(id,patch,{place:placing=true}={}){
@@ -189,7 +205,7 @@ export const connect=(floating,wm,options={})=>{
    const st=state(),missing=ensureWindows(st,checked.link.members);
    if(missing)return missing;
    const link=checked.link;
-   return edit('Change link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?link:l),op:m=>m.replaceRule(RULE_PREFIX+id,carrier(link))}),{placing});
+   return edit('Change link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?link:l),around:link.members[0],op:m=>m.replaceRule(RULE_PREFIX+id,carrier(link))}),{placing});
   },
   remove(id){
    const bad=guard();if(bad)return bad;
@@ -201,7 +217,7 @@ export const connect=(floating,wm,options={})=>{
    const bad=guard();if(bad)return bad;
    const existing=find(id);
    if(!existing)return failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});
-   return edit('Enable link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?{...l,enabled:true}:l),op:m=>m.enableRule(RULE_PREFIX+id)}),{placing});
+   return edit('Enable link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?{...l,enabled:true}:l),around:existing.members[0],op:m=>m.enableRule(RULE_PREFIX+id)}),{placing});
   },
   disable(id){
    const bad=guard();if(bad)return bad;
@@ -229,7 +245,8 @@ export const connect=(floating,wm,options={})=>{
  };
 
  // ---- bypass
- const gestures=new Set();
+ // Whether each open gesture was started bypassed: decided when it starts and kept until it ends, whatever the key does after.
+ const gestures=new Map();
  let held=0,once=false;
  const bypassListeners=new Set();
  const announce=()=>{for(const l of [...bypassListeners])l(bypass.active);};
@@ -254,26 +271,35 @@ export const connect=(floating,wm,options={})=>{
   },
   subscribe(listener){bypassListeners.add(listener);return disposable(()=>bypassListeners.delete(listener));},
  };
- const decorate=command=>{
+ const preferences=()=>(wm.policies??[]).filter(p=>p.kind==='preference').map(p=>p.name);
+ /** Apply the bypass to one command. `dry` (a preview) reads the decision and records or consumes nothing. */
+ const decorate=(command,{dry=false}={})=>{
   if(!isObject(command)||!GEOMETRY.has(command.type))return {command,finish:()=>{}};
   const intent=command.intent,gid=intent?.id??command.gesture,phase=intent?.phase;
-  let on=false,finish=()=>{};
-  if(phase==='cancel'||phase==='restore'){if(gid)gestures.delete(gid);return {command,finish};}
-  if(gid&&gestures.has(gid))on=true;
-  else if(bypass.active){
-   on=true;
-   if(gid){gestures.add(gid);if(gestures.size>64)gestures.delete(gestures.values().next().value);}
-   if(once){once=false;announce();}
+  if(phase==='cancel'||phase==='restore'){if(gid&&!dry)gestures.delete(gid);return {command,finish:()=>{}};}
+  let on;
+  if(gid&&gestures.has(gid))on=gestures.get(gid);
+  else{
+   on=bypass.active;
+   if(!dry){
+    if(on&&once){once=false;announce();}
+    if(gid){gestures.set(gid,on);if(gestures.size>64)gestures.delete(gestures.keys().next().value);}
+   }
   }
-  if(gid&&on&&phase==='commit')finish=()=>gestures.delete(gid);
+  const finish=gid&&!dry&&phase==='commit'?()=>gestures.delete(gid):()=>{};
   if(!on)return {command,finish};
-  const names=command.bypass===true?true:[...(Array.isArray(command.bypass)?command.bypass:[]),POLICY_NAME];
-  return {command:{...command,bypass:names},finish};
+  // `true` means every preference; ours is one, named, so the explicit name is added to what the caller asked for.
+  const asked=Array.isArray(command.bypass)?command.bypass:command.bypass===true?preferences():[];
+  return {command:{...command,bypass:[...new Set([...asked,POLICY_NAME])]},finish};
  };
 
  // ---- the manager hooks
  const rejectionListeners=new Set();
- let reflowing=false,openGesture=0,pending=false,scheduled=false;
+ const REFLOW='constrain/reflow';
+ let reflowing=false,pending=false,scheduled=false,repairing=false;
+ // The gestures that are open (id -> the window they move). A gesture that ends without a commit or cancel (an edit session
+ // superseded, its window closed, undo, load) is dropped when that happens, so a reflow never waits for it forever.
+ const open=new Map();
  const intended=new Map();
  const remember=st=>{
   if(reflowing)return;
@@ -283,26 +309,55 @@ export const connect=(floating,wm,options={})=>{
   }
  };
  remember(state());
+ stage.read();
+ const touched=command=>{
+  if(!command)return [];
+  if(command.type==='transaction')return (command.commands??[]).flatMap(touched);
+  return typeof command.id==='string'?[{id:command.id,gesture:command.intent?.id??command.gesture}]:[];
+ };
+ const queue=()=>{
+  if(scheduled||closed)return;
+  scheduled=true;
+  schedule(()=>{scheduled=false;if(closed)return;if(open.size){pending=true;return;}pending=false;connection.reflow();});
+ };
+ /** A member's size limits changed: the group is repaired in place (not an undo step of its own: it rides with the change). */
+ const repair=id=>{
+  const st=state(),comp=componentOf(activeLinks(st),id);
+  if(!comp)return;
+  const p=plan(st,comp.links);
+  if(!p.ok){
+   const detail=p.failure.detail??{};
+   const info=describeRejection({id,reason:'policy-violation',detail:{reason:'link-infeasible',links:comp.links.map(l=>l.id),blockedBy:detail.blockedBy??[],message:p.failure.message}},{type:'window/set-constraints',id});
+   for(const l of [...rejectionListeners])l(info);
+   return;
+  }
+  if(!p.moves.length)return;
+  repairing=true;
+  try{wm.transaction(m=>place(m,p.moves,{history:false}),{name:'Repair linked windows'});}finally{repairing=false;}
+ };
  const unsubscribe=wm.subscribe((st,events,command)=>{
   remember(st);
+  if(command===null){if(!(events??[]).every(e=>e?.type==='state/load-rejected')){open.clear();queue();}}
+  else{
+   for(const {id,gesture} of touched(command))for(const [gid,target] of open)if(target===id&&gid!==gesture)open.delete(gid);
+  }
+  for(const [gid,target] of open)if(!Object.hasOwn(st.windows,target))open.delete(gid);
+  if(!open.size&&pending)queue();
   for(const event of events??[]){
+   if(event?.type==='window/constrained'&&!repairing&&!reflowing&&typeof event.id==='string'){repair(event.id);continue;}
    if(event?.type!=='command/rejected'||event.reason!=='policy-violation'||typeof event.detail?.reason!=='string'||!event.detail.reason.startsWith('link-'))continue;
    const info=describeRejection(event,command);
    for(const l of [...rejectionListeners])l(info);
   }
  });
  releases.add(unsubscribe);
- const unwatch=typeof wm.subscribeGestures==='function'?wm.subscribeGestures(({intent})=>{
-  if(intent.phase==='start'||intent.phase==='update')openGesture=1;
-  else if(ENDS.has(intent.phase)){openGesture=0;if(pending)queue();}
+ const unwatch=typeof wm.subscribeGestures==='function'?wm.subscribeGestures(({intent,command})=>{
+  const gid=intent.id??command?.gesture;
+  if(intent.phase==='start'||intent.phase==='update'){if(gid!==undefined&&typeof command?.id==='string')open.set(gid,command.id);}
+  else if(ENDS.has(intent.phase)){if(gid!==undefined)open.delete(gid);if(!open.size&&pending)queue();}
  }):null;
  if(unwatch)releases.add(unwatch);
- const queue=()=>{
-  if(scheduled||closed)return;
-  scheduled=true;
-  schedule(()=>{scheduled=false;if(closed)return;if(openGesture){pending=true;return;}pending=false;connection.reflow();});
- };
- const unstage=stage.subscribe(()=>{if(openGesture)pending=true;else queue();});
+ const unstage=stage.subscribe(()=>{if(open.size)pending=true;else queue();});
  releases.add(unstage);
  /** Fit the linked windows to the stage as it is now: staged bounds, no manager re-creation, no undo step. A stage that is hidden, zero-sized or too small for a group leaves that group where it was, and a later, larger stage puts it back where it was meant to be. */
  connection.reflow=()=>{
@@ -314,7 +369,7 @@ export const connect=(floating,wm,options={})=>{
    for(const comp of partition(active))groups.push({links:comp.links.map(l=>l.id),state:'waiting',reason:where.reason});
    return {ok:true,outcome:'unchanged',groups,stage:where};
   }
-  let moved=0;
+  const batches=[];
   for(const comp of partition(active)){
    const ids=comp.links.map(l=>l.id);
    const start=Object.fromEntries(comp.members.filter(id=>intended.has(id)).map(id=>[id,intended.get(id)]));
@@ -322,11 +377,24 @@ export const connect=(floating,wm,options={})=>{
    const p=plan(st,comp.links,{start:complete?start:undefined});
    if(!p.ok){groups.push({links:ids,state:p.failure.reason==='infeasible'?'infeasible':'waiting',reason:p.failure.reason,detail:p.failure.detail});continue;}
    if(!p.moves.length){groups.push({links:ids,state:'unchanged'});continue;}
+   batches.push({ids,moves:p.moves});
+  }
+  // One transaction for every group: one command per window per stage change, never one per group.
+  let moved=0;
+  const apply=list=>{
    reflowing=true;
-   let out;
-   try{out=wm.transaction(m=>place(m,p.moves,{history:false}),{name:'Reflow linked windows'});}finally{reflowing=false;}
-   if(out.ok){moved+=p.moves.length;groups.push({links:ids,state:'moved',moved:p.moves.map(x=>x.id)});}
-   else groups.push({links:ids,state:'rejected',reason:out.failed?.reason??out.reason,detail:out.failed?.detail??out.detail});
+   try{return wm.transaction(m=>{for(const b of list)place(m,b.moves,{history:false,gesture:REFLOW});},{name:'Reflow linked windows'});}finally{reflowing=false;}
+  };
+  const report=(list,out)=>{
+   for(const b of list){
+    if(out.ok){moved+=b.moves.length;groups.push({links:b.ids,state:'moved',moved:b.moves.map(x=>x.id)});}
+    else groups.push({links:b.ids,state:'rejected',reason:out.failed?.reason??out.reason,detail:out.failed?.detail??out.detail});
+   }
+  };
+  if(batches.length){
+   const out=apply(batches);
+   if(out.ok||batches.length===1)report(batches,out);
+   else for(const b of batches)report([b],apply([b]));
   }
   return {ok:true,outcome:moved?'applied':'unchanged',groups,stage:where};
  };
@@ -372,8 +440,10 @@ export const connect=(floating,wm,options={})=>{
    const incoming=new Set(read.links.map(l=>l.id)),keep=mode==='merge'?existing.filter(l=>!incoming.has(l.id)):[];
    if(mode!=='merge'&&mode!=='replace')return failure('invalid-input','mode is "replace" or "merge"',{option:'mode'});
    const list=[...keep,...read.links];
+   const big=overCap(list);if(big)return big;
    let moves=[];
    if(placing){const p=planned(st,list,read.links.filter(l=>l.enabled).map(l=>l.id));if(!p.ok)return p.failure;moves=p.moves;}
+   else{const bad=contradicts(list);if(bad)return bad;}
    const rule=l=>RULE_PREFIX+l.id;
    return run('Import links',m=>{
     place(m,moves);
@@ -389,7 +459,15 @@ export const connect=(floating,wm,options={})=>{
    if(!isObject(data))return failure('malformed','A saved workspace is an object');
    const rules=data.config?.rules;
    if(rules!==undefined&&!Array.isArray(rules))return failure('malformed','config.rules is a list');
-   for(const rule of rules??[]){const item=decode(rule);if(item&&!item.ok)return {...item,ok:false,outcome:'rejected'};}
+   const incoming=[];
+   for(const rule of rules??[]){
+    const item=decode(rule);
+    if(item&&!item.ok)return failure(item.reason,item.message,{link:item.id,rule:item.rule,...(item.version===undefined?{}:{version:item.version}),...(item.option===undefined?{}:{option:item.option})});
+    if(item)incoming.push(item.link);
+   }
+   // Links that cannot all hold, or a group past the cap, are refused before anything changes.
+   const tooBig=overCap(incoming);if(tooBig)return tooBig;
+   const clash=contradicts(incoming);if(clash)return clash;
    const out=wm.restoreState(data);
    if(!out.ok)return {...fromManager(out,'restore-failed'),reason:out.reason??'restore-failed'};
    const st=state(),read=readLinks(st).links;
@@ -405,7 +483,7 @@ export const connect=(floating,wm,options={})=>{
   },
   [Symbol.dispose](){connection.dispose();},
  });
- function decorateDry(command){return decorate(command).command;}
+ function decorateDry(command){return decorate(command,{dry:true}).command;}
 };
 /** The links as a versioned plain-data document. */
 export const exportLinks=st=>({kind:'constrain/window-algebra/links',version:LINK_VERSION,links:readLinks(st).links.map(l=>({id:l.id,members:[...l.members],axis:l.axis,order:l.order,gap:l.gap,size:l.size,align:l.align,enabled:l.enabled}))});

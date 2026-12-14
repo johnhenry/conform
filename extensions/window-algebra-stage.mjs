@@ -40,11 +40,22 @@ const logicalRect=(reading,direction)=>{
 };
 /** Create the stage control a set of floating windows shares. `source` is a reading, or a function returning one each time. */
 export const createStage=source=>{
- let reading=typeof source==='function'?null:normalizeStage(source);
+ const polled=typeof source==='function';
+ let reading=polled?null:normalizeStage(source);
  const listeners=new Set();
- let observer=null,watching=null;
+ let observer=null,watching=null,last;
+ const notify=()=>{for(const listener of [...listeners])listener(stage.read());};
+ // A function source is asked every time the stage is read (a policy evaluation, a status), so a change nobody announced is
+ // still seen at the next edit. It is announced to subscribers from a microtask, never inside the evaluation that noticed it.
+ const current=()=>{
+  if(reading!==null||!polled)return reading;
+  const now=normalizeStage(source()),key=JSON.stringify(now);
+  if(last!==undefined&&key!==last)queueMicrotask(notify);
+  last=key;
+  return now;
+ };
  const read=(direction='ltr')=>{
-  const now=typeof source==='function'&&reading===null?normalizeStage(source()):reading??normalizeStage(source());
+  const now=current();
   if(now.status!=='ready')return {ok:false,reason:`stage-${now.status}`,...(now.detail?{detail:now.detail}:{})};
   const rect=logicalRect(now,direction);
   if(!rect)return {ok:false,reason:'stage-unresolved',detail:{reason:'a physical rectangle under rtl needs `stageWidth`'}};
@@ -54,13 +65,13 @@ export const createStage=source=>{
  const stage={
   /** The current region, or why there is none (`stage-hidden`, `stage-zero-size`, `stage-unresolved`, `stage-unavailable`). */
   read,
-  get status(){const now=typeof source==='function'&&reading===null?normalizeStage(source()):reading;return now.status;},
+  get status(){return current().status;},
   /** Replace the reading (a size, a rectangle, `{ rect, space, spaces }`, `{ hidden: true }` or `null`). Returns whether it changed. */
   set(input){
    const next=normalizeStage(input);
    if(reading&&same(reading,next))return false;
    reading=next;
-   for(const listener of [...listeners])listener(stage.read());
+   notify();
    return true;
   },
   /** Call `listener(read())` when the reading changes. Returns an unsubscribe function. */

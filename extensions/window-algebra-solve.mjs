@@ -6,6 +6,7 @@
 // manager's placement coordinates (x from the inline-start edge), so right-to-left needs no mirroring here.
 // The functions are pure: the same state, region and request give the same answer, which a policy needs.
 import {createLayout,equal,atLeast,atMost} from '../model/index.mjs';
+import {solveModel} from '../model/layout.mjs';
 import {rightOf,below,equalWidth,equalHeight,alignTop,alignBottom,alignCenterY,alignLeft,alignRight,alignCenterX,aspectRatio} from '../model/recipes.mjs';
 import {MIN_SIZE,failure} from './window-algebra-links.mjs';
 export const EPSILON=1e-6;
@@ -99,6 +100,44 @@ const rules=(component,refs,ids,limits,pins,extra)=>{
  }
  return {list,table};
 };
+// The hot path: the same rules as `rules()` below, written as the layout's own serialized rows and solved once, without
+// building a live layout (which solves three times and clones its state). Anything it cannot answer (a conflict, a limit) is
+// asked again of the live layout, whose explanation names what blocks. `tests/window-algebra-solve.test.mjs` holds the two
+// paths to the same answers.
+const EDGES={x:[['x',1]],y:[['y',1]],left:[['x',1]],right:[['x',1],['width',1]],top:[['y',1]],bottom:[['y',1],['height',1]],centerX:[['x',1],['width',.5]],centerY:[['y',1],['height',.5]],width:[['width',1]],height:[['height',1]]};
+const term=(names,i,edge,gap=0)=>({constant:gap,terms:Object.fromEntries(EDGES[edge].map(([k,n])=>[`${names[i]}.${k}`,n]))});
+const num=value=>({constant:value,terms:{}});
+const rawRules=(component,names,ids,limits,pins,extra)=>{
+ const list=[];
+ const put=(type,expressions,name)=>list.push({type,expressions,strength:'required',weight:1,name});
+ component.links.forEach((link,li)=>{
+  const seq=link.order==='physical'&&component.direction==='rtl'?[...link.members].reverse():link.members;
+  const at=id=>ids.indexOf(id);
+  for(let i=0;i<seq.length-1;i+=1)put('equal',link.axis==='x'?[term(names,at(seq[i+1]),'left'),term(names,at(seq[i]),'right',link.gap)]:[term(names,at(seq[i+1]),'top'),term(names,at(seq[i]),'bottom',link.gap)],`gap|${li}|${i}`);
+  const items=link.members.map(at);
+  if(link.size==='width'||link.size==='both')put('share',items.map(i=>term(names,i,'width')),`size|${li}`);
+  if(link.size==='height'||link.size==='both')put('share',items.map(i=>term(names,i,'height')),`size|${li}|h`);
+  const edge=link.axis==='x'?{start:'top',center:'centerY',end:'bottom'}[link.align]:{start:'left',center:'centerX',end:'right'}[link.align];
+  put('share',items.map(i=>term(names,i,edge)),`align|${li}`);
+ });
+ ids.forEach((id,index)=>{
+  const lim=limits[index];
+  for(const {key,dimension,kind,value} of lim.bounds)put(kind==='atLeast'?'atLeast':'atMost',[term(names,index,dimension),num(value)],`limit|${index}|${key}`);
+  if(lim.aspect){
+   const ratio=r=>({constant:0,terms:{[`${names[index]}.height`]:r}});
+   if(lim.aspect.exact!==undefined)put('equal',[term(names,index,'width'),ratio(lim.aspect.exact)],`aspect|${index}`);
+   else{
+    if(Number.isFinite(lim.aspect.min))put('atLeast',[term(names,index,'width'),ratio(lim.aspect.min)],`aspect|${index}`);
+    if(Number.isFinite(lim.aspect.max))put('atMost',[term(names,index,'width'),ratio(lim.aspect.max)],`aspect|${index}`);
+   }
+  }
+ });
+ for(const [id,value] of Object.entries(pins)){
+  const index=ids.indexOf(id);
+  for(const key of Object.keys(value))put('equal',[term(names,index,key),num(value[key])],key==='width'&&extra.stepPins?.has(id)?`step|${index}|w`:key==='height'&&extra.stepPins?.has(id)?`step|${index}|h`:`pin|${index}|${key}`);
+ }
+ return list;
+};
 const run=(component,state,region,request)=>{
  const ids=component.members;
  const rects=ids.map(id=>request.start?.[id]??pick(state.windows[id].placement));
@@ -123,7 +162,26 @@ const run=(component,state,region,request)=>{
  const shift=(r)=>r&&{...(r.x===undefined?{}:{x:r.x-frame.x}),...(r.y===undefined?{}:{y:r.y-frame.y}),...(r.width===undefined?{}:{width:r.width}),...(r.height===undefined?{}:{height:r.height})};
  const pins=Object.fromEntries(Object.entries(request.pin??{}).map(([id,r])=>[id,shift(r)]));
  let result;
+ const fast=extra=>{
+  const merged={...pins};
+  for(const [id,v] of Object.entries(extra.pins??{}))merged[id]={...(merged[id]??{}),...v};
+  const state={version:2,kind:'layout',width:frame.width,height:frame.height,inset:0,minSize:MIN_SIZE,nodes:names.map(n=>({id:n,...objects[n]})),rules:rawRules(component,names,ids,limits,merged,{stepPins:new Set(Object.keys(extra.pins??{}))})};
+  const rows=[];
+  if(request.edit){
+   const {id,patch,preserve}=request.edit,n=names[ids.indexOf(id)],start=objects[n],shifted=shift(patch);
+   for(const key of Object.keys(shifted))rows.push([{constant:0,terms:{[`${n}.${key}`]:1}},shifted[key],'strong']);
+   for(const anchor of preserve??[]){
+    const spec=EDGES[anchor],value=spec.reduce((v,[k,c])=>v+c*start[k],0);
+    rows.push([{constant:0,terms:Object.fromEntries(spec.map(([k,c])=>[`${n}.${k}`,c]))},value,'intent']);
+   }
+  }
+  try{
+   const solved=solveModel(state,rows.length?rows:undefined);
+   return {ok:true,values:Object.fromEntries(solved.nodes.map(({id,...box})=>[id,box]))};
+  }catch{return null;}
+ };
  const attempt=extra=>{
+  if(!request.slow){const quick=fast(extra);if(quick)return quick;}
   const layout=createLayout({bounds:{width:frame.width,height:frame.height},objects,inset:0,minSize:MIN_SIZE});
   const refs=names.map(n=>layout.refs[n]);
   const merged={...pins};
@@ -144,7 +202,8 @@ const run=(component,state,region,request)=>{
  for(let pass=0;pass<=ids.length;pass+=1){
   const out=attempt(extra);
   if(!out.ok){result=refuse(out,component,frame,ids,region);break;}
-  const values=Object.fromEntries(ids.map((id,i)=>{const v=out.layout.values[names[i]];return [id,{x:round(v.x+frame.x),y:round(v.y+frame.y),width:round(v.width),height:round(v.height)}];}));
+  const solvedValues=out.values??out.layout.values;
+  const values=Object.fromEntries(ids.map((id,i)=>{const v=solvedValues[names[i]];return [id,{x:round(v.x+frame.x),y:round(v.y+frame.y),width:round(v.width),height:round(v.height)}];}));
   // Size increments are not affine: round a size onto its grid and solve again with that size required.
   const off=ids.filter((id,i)=>['width','height'].some(d=>limits[i].steps[d]&&!onGrid(values[id][d],limits[i].steps[d])));
   if(!off.length){result={ok:true,rects:Object.freeze(Object.fromEntries(Object.entries(values).map(([id,r])=>[id,Object.freeze(r)])))};break;}
@@ -181,19 +240,29 @@ const refuse=(out,component,frame,ids,region)=>{
  }catch{}
  return {ok:false,failure:failure('infeasible',sentence(blockedBy),{blockedBy}),blockedBy};
 };
+let solves=0;
 const memo=new Map();
 const LIMIT=96;
-const keyOf=(component,state,region,request)=>JSON.stringify([component.links.map(l=>[l.id,l.members,l.axis,l.order,l.gap,l.size,l.align]),component.direction,region,component.members.map(id=>{const w=state.windows[id];return [id,w.placement.x,w.placement.y,w.placement.width,w.placement.height,w.constraints??null];}),request.edit??null,request.pin??null,request.start??null]);
+const keyOf=(component,state,region,request)=>JSON.stringify([component.links.map(l=>[l.id,l.members,l.axis,l.order,l.gap,l.size,l.align]),component.direction,region,component.members.map(id=>{const w=state.windows[id];return [id,w.placement.x,w.placement.y,w.placement.width,w.placement.height,w.constraints??null];}),request.edit??null,request.pin??null,request.start??null,request.slow===true]);
 /** Solve one component. `request` is `{ edit?: { id, patch, preserve }, pin?: { [id]: partialRect }, start?: { [id]: rect } }`.
  * Returns `{ ok: true, rects }` (every member's accepted rectangle) or `{ ok: false, failure, blockedBy }`. Memoized: a pointer move asks the same question many times. */
 export const solve=(component,state,region,request={})=>{
  const key=keyOf(component,state,region,request);
  let hit=memo.get(key);
  if(hit){memo.delete(key);memo.set(key,hit);return hit;}
+ solves+=1;
  try{hit=run(component,state,region,request);}
- catch(error){hit={ok:false,failure:failure('solver-threw',String(error?.message??error)),blockedBy:[]};}
+ catch(error){hit={ok:false,failure:failure("solver-threw",String(error?.message??error)),blockedBy:[]};}
  memo.set(key,hit);
  if(memo.size>LIMIT)memo.delete(memo.keys().next().value);
  return hit;
 };
 export const clearSolveCache=()=>memo.clear();
+/** How many layouts have been solved (not memo hits) since the module loaded: for tests and measurement. */
+export const solveCount=()=>solves;
+/** `null`, or the failed solve, when the links of `component` contradict each other whatever the windows are (stand-in windows, no stage, no limits). */
+export const contradiction=component=>{
+ const windows=Object.fromEntries(component.members.map((id,i)=>[id,{placement:{x:i*200,y:0,width:100,height:100},constraints:{}}]));
+ const out=solve({...component,direction:'ltr'},{windows},null,{});
+ return !out.ok&&out.failure.reason==='infeasible'?out:null;
+};

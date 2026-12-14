@@ -28,7 +28,7 @@ test('a preview matches the committed result, changes nothing and notifies nobod
  const body=m=>{m.move('earth',{x:200,y:200});m.resize('mars',{height:333});};
  const dry=connection.preview(body),real=wm.transaction(body,{name:'two'});
  assert.equal(dry.outcome,real.outcome);assert.deepEqual(wm.getState(),dry.state);
- assert.equal(connection.preview({type:'window/move',id:'earth',x:1,bypass:true}).moves.length,1,'with the bypass applied only earth would move');
+ assert.equal(connection.preview({type:'window/move',id:'earth',x:1,bypass:['constrain/links']}).moves.length,1,'with the bypass applied only earth would move');
 });
 
 test('requested and accepted geometry are reported per window in edits',()=>{

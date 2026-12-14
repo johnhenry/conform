@@ -41,7 +41,7 @@ $('#bypass-next').addEventListener('click',()=>{if(connection.bypass.pending)con
 $('#minimize-mars').addEventListener('click',()=>{if(wm.getState().windows.mars.status==='minimized')wm.restore('mars');else wm.minimize('mars');});
 $('#undo').addEventListener('click',()=>{refusal='none';wm.undo();});
 $('#redo').addEventListener('click',()=>{refusal='none';wm.redo();});
-$('#limit-mars').addEventListener('click',()=>{const on=wm.getState().windows.mars.constraints.maxWidth===360;wm.dispatch({type:'window/set-constraints',id:'mars',constraints:{minWidth:160,minHeight:120,...(on?{}:{maxWidth:360})}});connection.realign('planets');});
+$('#limit-mars').addEventListener('click',()=>{const on=wm.getState().windows.mars.constraints.maxWidth===360;wm.dispatch({type:'window/set-constraints',id:'mars',constraints:{minWidth:160,minHeight:120,...(on?{}:{maxWidth:360})}});});
 const width=$('#desktop-width');
 const resize=()=>{root.style.width=`${width.value}px`;$('#width-out').textContent=`${width.value} px`;floating.stage.set({width:Number(width.value),height:HEIGHT});};
 width.addEventListener('input',resize);

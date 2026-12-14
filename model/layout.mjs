@@ -179,3 +179,5 @@ export const fromSnapshot=(snapshot,exact=false,{history,sequence}={})=>{
 };
 createLayout.from=(snapshot,options)=>fromSnapshot(snapshot,true,options);
 export {descriptorFromRule};
+/** Internal: solve a layout model state (nodes, serialized rules and edit rows) once, without building a live layout. The Window Algebra adapter uses it for its hot path; it is not exported from any entry point. */
+export const solveModel=(state,edit)=>solve(state,edit);
