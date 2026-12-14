@@ -5,6 +5,10 @@ import { scenarios } from './scenarios.mjs';
 import {fromSnapshot} from '../../model/layout.mjs';
 import {runCode} from './code-client.mjs';
 import {designCode, presetModel} from './presentation.mjs';
+import {createState,reduce} from '../../model/core.mjs';
+import {describeCommands} from '../../model/commands.mjs';
+import {controlSpec,renderControl,readForm,commandFromValues} from '../command-controls.mjs';
+import {mountRecordingDemo} from '../recording-demo.mjs';
 const $=selector=>document.querySelector(selector);
 const storageKey='constrain-workspace-v2';
 const previousKey='gss-affine-workspace-v2';
@@ -37,6 +41,35 @@ const save=()=>{try{localStorage.setItem(storageKey,JSON.stringify(model));$('#s
 const status=(state,message)=>{$('#status').dataset.state=state;$('#status').textContent=message;};
 const select=id=>{selected=id;for(const card of $('#canvas').querySelectorAll('.card'))card.classList.toggle('selected',card.dataset.id===id);};
 const syncRuleInputs=()=>{const type=$('#rule-type').value;$('#rule-amount').disabled=type==='share';$('#rule-ratio').disabled=type!=='distribute';};
+// The generated control: described from the accepted design, run on the core, applied through the usual command path.
+const renderCommandControl=()=>{
+  const host=$('#command-control'),made=createState(model);
+  if(!made.ok){host.textContent=made.message;return;}
+  const state=made.state,described=describeCommands(state);
+  if(!described.ok){host.textContent=described.message;return;}
+  const description=described.commands.find(c=>c.type==='edit'),previous=host.querySelector('select')?.value;
+  const form=renderControl(document,controlSpec(description,{id:'edit-control'})),select=form.elements.target,input=form.elements.value;
+  host.replaceChildren(form);
+  if(previous&&[...select.options].some(option=>option.value===previous))select.value=previous;
+  const sync=()=>{const current=select.selectedOptions[0]?.dataset.current;input.value=current===undefined?'':String(Math.round(Number(current)*100)/100);};
+  sync();select.onchange=sync;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const out=$('#control-status'),read=commandFromValues(description,readForm(description,form));
+    if(!read.ok){out.dataset.state='error';out.textContent=read.problems[0].message;return;}
+    const answer=reduce(state,read.command);
+    if(!answer.ok){out.dataset.state='rejected';out.textContent=`Refused (${answer.reason}): ${answer.message} Nothing changed.`;return;}
+    const effect=answer.edits[0];
+    const result=await command(answer.state.snapshot);
+    out.dataset.state=result.status==='accepted'?answer.outcome:'error';
+    out.textContent=result.status!=='accepted'?'The design was not changed.':answer.outcome==='adjusted'&&effect?`Adjusted: asked for ${effect.requested}, accepted ${Math.round(effect.accepted*100)/100}.`:answer.outcome==='unchanged'?'Nothing changed.':'Applied.';
+  };
+  $('#command-list').replaceChildren(...described.commands.map(c=>{
+    const item=document.createElement('li');item.dataset.command=c.type;item.dataset.availability=c.availability;
+    item.textContent=`${c.title}: ${c.availability==='available'?(c.validation==='simulation'?'available; whether a value is accepted needs a simulation':'available'):`unavailable. ${c.disabledReason}`}`;
+    return item;
+  }));
+};
 const render=(controls=true)=>{
   const canvas=$('#canvas');canvas.style.width=`${model.width}px`;canvas.style.height=`${model.height}px`;
   if(!model.nodes.some(n=>n.id===selected))selected=model.nodes[0].id;
@@ -59,6 +92,7 @@ const render=(controls=true)=>{
       const remove=document.createElement('button');remove.className='remove-rule';remove.textContent='Remove relationship';remove.onclick=()=>command({...clone(model),rules:model.rules.filter(r=>r.id!==rule.id)});item.append(remove);return item;
     }));
     $('#model-source').textContent=JSON.stringify(model,null,2);
+    renderCommandControl();
     if(!codeDirty){setSource($('#design-code'),designCode(model));$('#code-status').textContent='Code matches the accepted design.';}else $('#code-status').textContent='Unapplied draft preserved. Apply it or use the current design.';
   }
 };
@@ -209,4 +243,5 @@ window.addEventListener('pagehide',event=>{
  if(!event.persisted)client.dispose();
 });
 render();await evaluate(clone(model));
+mountRecordingDemo(document);
 globalThis.workflow={get model(){return clone(model);},get pending(){return pending;},get historyLength(){return history.length;},get rejected(){return rejected;},get metrics(){return metrics;},command,replay,cancelGesture};

@@ -47,9 +47,12 @@ try{
  import {nonlinear} from '@johnhenry/constrain/nonlinear';
  import {equalWidth,centerOn,align,span} from '@johnhenry/constrain/recipes';
  import {createState,reduce} from '@johnhenry/constrain/core';
+ import {recordEdits,replay} from '@johnhenry/constrain/recording';
+ import {describeCommands} from '@johnhenry/constrain/commands';
+ import {hostSync,joinSync} from '@johnhenry/constrain/sync';
  import * as api from '@johnhenry/constrain';import * as alias from '@johnhenry/constrain/model';
  assert.deepEqual(Object.keys(api).sort(),['atLeast','atMost','createLayout','constrain','createModel','createPalette','distribute','equal','share','sum',... 'prefer createFrameScheduler select average weightedSum weightedAverage lerp between within ordered spaced evenlySpaced proportional mirror total product min max hypot clamp checkSnapshot migrateSnapshot restoreSnapshot diffSnapshots'.split(' ')].sort());assert.equal(api.createModel,alias.createModel);
- const core=createState({kind:'scalars',values:{a:1,b:2}});assert.ok(core.ok);const moved=reduce(core.state,{type:'edit',target:'a',value:5});assert.equal(moved.values.a,5);assert.equal(typeof align,'function');assert.equal(typeof span,'function');
+ const core=createState({kind:'scalars',values:{a:1,b:2}});assert.ok(core.ok);const moved=reduce(core.state,{type:'edit',target:'a',value:5});assert.equal(moved.values.a,5);assert.equal(typeof align,'function');assert.equal(typeof span,'function');assert.equal(typeof hostSync,'function');assert.equal(typeof joinSync,'function');{const live=api.createModel({values:{a:1}});const rec=recordEdits(live);live.edit('a',4);const played=replay(rec.export());assert.equal(played.ok,true);assert.equal(played.values.a,4);assert.equal(describeCommands(core.state).ok,true);}
  for(const subpath of ['relationships','affine','compiler','vite','auto'])await assert.rejects(()=>import('@johnhenry/constrain/'+subpath),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'});
  const area=api.createModel({values:{x:2,y:4},solver:nonlinear()});
  assert.ok(area.add(api.equal(area.refs.y,area.refs.x.squared())).ok);

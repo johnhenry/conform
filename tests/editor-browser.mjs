@@ -29,6 +29,36 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  await page.selectOption('#preset','budget');await page.click('#load-preset');await settled(page);
  await page.focus('.card[data-id="a"]');await page.keyboard.press('Shift+ArrowRight');await settled(page);
  near((await page.evaluate(()=>workflow.model)).nodes[0].width,304);
+ // The generated control: labelled inputs built from describeCommands; a value goes through the core and the usual command path.
+ await page.selectOption('#preset','free');await page.click('#load-preset');await settled(page);
+ assert.equal(await page.getByRole('form',{name:'Move a value'}).count(),1);
+ await page.getByLabel('Value',{exact:true}).selectOption('a.x');
+ assert.equal(await page.getByLabel('New value').inputValue(),String(Math.round((await page.evaluate(()=>workflow.model)).nodes[0].x*100)/100));
+ await page.getByLabel('New value').fill('130');await page.getByRole('button',{name:'Move a value'}).click();await settled(page);
+ near((await page.evaluate(()=>workflow.model)).nodes[0].x,130);
+ assert.match(await page.innerText('#control-status'),/Applied/);
+ assert.equal(await page.getByLabel('New value').inputValue(),'130');          // the control shows the accepted value again: round trip
+ await page.getByLabel('New value').fill('90000');await page.getByRole('button',{name:'Move a value'}).click();await settled(page);
+ assert.match(await page.innerText('#control-status'),/Adjusted: asked for 90000/);
+ assert.equal(await page.locator('#command-list li[data-command="remove"]').getAttribute('data-availability'),'disabled');
+ assert.match(await page.innerText('#command-list li[data-command="remove"]'),/There are no rules to remove/);
+ // Record, replay and report.
+ await page.click('#record-sample');
+ assert.equal(await page.locator('#recording-rows tr').count(),5);
+ assert.match(await page.innerText('#recording-attempts'),/refused as infeasible after entry 4/);
+ await page.fill('#replay-to','2');await page.click('#replay-button');
+ assert.match(await page.innerText('#recording-status'),/Replayed 2 of 5 entries/);
+ await page.click('#make-report');
+ assert.match(await page.innerText('#recording-status'),/Review it/);
+ await page.click('#verify-report');
+ assert.match(await page.innerText('#recording-status'),/report matches/);
+ const tampered=JSON.parse(await page.inputValue('#report-text'));tampered.expected.snapshot.nodes[0].x+=9;
+ await page.fill('#report-text',JSON.stringify(tampered));await page.click('#verify-report');
+ assert.match(await page.innerText('#recording-status'),/differs: final/);
+ await page.fill('#report-text','{ nope');await page.click('#verify-report');
+ assert.match(await page.innerText('#recording-status'),/not valid JSON/);
+ await page.selectOption('#preset','budget');await page.click('#load-preset');await settled(page);
+ await page.focus('.card[data-id="a"]');await page.keyboard.press('Shift+ArrowRight');await settled(page);
  await page.click('#apply-code');await page.waitForFunction(()=>!document.querySelector('#apply-code').disabled);
  assert.match(await page.innerText('#code-status'),/Code applied/);
  near((await page.evaluate(()=>workflow.model)).nodes[0].width,304);
