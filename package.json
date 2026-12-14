@@ -46,6 +46,10 @@
     "./recipes": {
       "types": "./model/recipes.d.mts",
       "import": "./model/recipes.mjs"
+    },
+    "./ecmanim": {
+      "types": "./extensions/ecmanim.d.mts",
+      "import": "./extensions/ecmanim.mjs"
     }
   },
   "scripts": {
@@ -74,7 +78,7 @@
     "test:model": "node --test tests/model.test.mjs tests/scalars.test.mjs",
     "test:api": "node tests/relationships-browser.mjs",
     "check:branding": "node tooling/check-branding.mjs",
-    "test:types": "tsc --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false tests/signatures.types.mts"
+    "test:types": "tsc --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 --skipLibCheck false tests/signatures.types.mts tests/ecmanim.types.mts"
   },
   "devDependencies": {
     "@dimforge/rapier2d-compat": "^0.21.0",
