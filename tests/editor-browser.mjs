@@ -32,16 +32,42 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
  // The generated control: labelled inputs built from describeCommands; a value goes through the core and the usual command path.
  await page.selectOption('#preset','free');await page.click('#load-preset');await settled(page);
  assert.equal(await page.getByRole('form',{name:'Move a value'}).count(),1);
- await page.getByLabel('Value',{exact:true}).selectOption('a.x');
- assert.equal(await page.getByLabel('New value').inputValue(),String(Math.round((await page.evaluate(()=>workflow.model)).nodes[0].x*100)/100));
- await page.getByLabel('New value').fill('130');await page.getByRole('button',{name:'Move a value'}).click();await settled(page);
+ await page.getByLabel('Value (required)',{exact:true}).selectOption('a.x');
+ assert.equal(await page.getByLabel('New value (required)',{exact:true}).inputValue(),String(Math.round((await page.evaluate(()=>workflow.model)).nodes[0].x*100)/100));
+ await page.getByLabel('New value (required)',{exact:true}).fill('130');await page.getByRole('button',{name:'Move a value'}).click();await settled(page);
  near((await page.evaluate(()=>workflow.model)).nodes[0].x,130);
  assert.match(await page.innerText('#control-status'),/Applied/);
- assert.equal(await page.getByLabel('New value').inputValue(),'130');          // the control shows the accepted value again: round trip
- await page.getByLabel('New value').fill('90000');await page.getByRole('button',{name:'Move a value'}).click();await settled(page);
+ assert.equal(await page.getByLabel('New value (required)',{exact:true}).inputValue(),'130');          // the control shows the accepted value again: round trip
+ await page.getByLabel('New value (required)',{exact:true}).fill('90000');await page.getByRole('button',{name:'Move a value'}).click();await settled(page);
  assert.match(await page.innerText('#control-status'),/Adjusted: asked for 90000/);
  assert.equal(await page.locator('#command-list li[data-command="remove"]').getAttribute('data-availability'),'disabled');
  assert.match(await page.innerText('#command-list li[data-command="remove"]'),/There are no rules to remove/);
+ // The canvas recording: what the user does on the real canvas (a key press, a drag, an undo) is mirrored onto a live copy and recorded, then replays to the live design.
+ await page.click('#record-canvas');
+ await page.focus('.card[data-id="a"]');await page.keyboard.press('ArrowLeft');await settled(page);   // card a sits at its largest x after the control test
+ const grab=await page.locator('.card[data-id="b"]').boundingBox();
+ await page.mouse.move(grab.x+20,grab.y+20);await page.mouse.down();await page.mouse.move(grab.x+90,grab.y+50,{steps:5});await page.mouse.up();await settled(page);
+ await page.click('#undo');await settled(page);
+ await page.click('#show-canvas');
+ assert.equal(await page.locator('#recording-rows tr').count(),3,await page.innerText('#recording-status')+' '+JSON.stringify(await page.evaluate(()=>recordingDemo.log.entries)));
+ assert.match(await page.innerText('#recording-status'),/Canvas recording: 3 entries/);
+ await page.click('#replay-button');
+ const replayed=await page.evaluate(()=>recordingDemo.lastReplay.values),liveNodes=await page.evaluate(()=>workflow.model.nodes);
+ for(const node of liveNodes)for(const key of ['x','y','width','height'])near(replayed[node.id][key],node[key]);
+ // The add control composes a rule from rows; an empty form says what is wrong and marks the field invalid.
+ await page.locator('details[data-command="add"] summary').click();
+ const addForm=page.locator('#add-control');
+ await addForm.getByRole('button',{name:'Add rules'}).click();
+ assert.equal(await addForm.locator('#add-control-rules').getAttribute('aria-invalid'),'true');
+ assert.match(await addForm.locator('#add-control-rules-error').innerText(),/Fill in at least one row/);
+ await addForm.getByLabel('Rule 1: kind').selectOption('atMost');await addForm.getByLabel('Rule 1: properties').fill('a.width');await addForm.getByLabel('Rule 1: offset, constant or total').fill('100');
+ await addForm.getByRole('button',{name:'Add rules'}).click();await settled(page);
+ assert.match(await page.innerText('#control-status'),/Applied|Adjusted/);
+ const withRule=await page.evaluate(()=>workflow.model);assert.equal(withRule.rules.length,1);assert.ok(withRule.nodes[0].width<=100.05);
+ // That control cannot be replayed as a command on the copy, so the recording says its segment ended and why.
+ await page.click('#show-canvas');
+ assert.match(await page.innerText('#recording-status'),/1 earlier segment ended: the add control/);
+ await page.click('#record-canvas');
  // Record, replay and report.
  await page.click('#record-sample');
  assert.equal(await page.locator('#recording-rows tr').count(),5);

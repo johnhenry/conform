@@ -29,7 +29,7 @@ export const recordSession=()=>{
  return log;
 };
 
-export const mountRecordingDemo=root=>{
+export const mountRecordingDemo=(root,{canvas,design}={})=>{
  const $=selector=>root.querySelector(selector);
  let log,report;
  const status=text=>{$('#recording-status').textContent=text;};
@@ -44,6 +44,25 @@ export const mountRecordingDemo=root=>{
   $('#replay-to').max=String(log.entries.length);$('#replay-to').value=String(log.entries.length);
   $('#recording-attempts').textContent=log.attempts?.length?`${log.attempts.length} rejected attempt${log.attempts.length===1?'':'s'}, kept apart from the entries: ${log.attempts.map(a=>`${a.command.type} refused as ${a.reason} after entry ${a.after}`).join('; ')}.`:'No rejected attempts.';
  };
+ // The canvas recording: the same table, replay, report and verify buttons, over what the user actually did on the canvas.
+ const canvasButtons=()=>{$('#record-canvas').textContent=canvas.active?'Stop recording the canvas':'Start recording the canvas';$('#show-canvas').disabled=false;};
+ if(canvas){
+  $('#record-canvas').onclick=()=>{
+   if(canvas.active){canvas.stop();status('Recording stopped. Show the canvas recording to replay it.');}
+   else{canvas.start(design());status('Recording the canvas. Move, resize and edit cards, add relationships, undo; then show the recording.');}
+   canvasButtons();
+  };
+  $('#show-canvas').onclick=()=>{
+   const seen=canvas.snapshot();
+   if(!seen.log)return status('Start recording the canvas first.');
+   log=seen.log;report=undefined;$('#report-text').value='';show();
+   const ended=seen.segments.length?` ${seen.segments.length} earlier segment${seen.segments.length===1?'':'s'} ended: ${seen.segments.map(item=>item.reason).join('; ')}.`:'';
+   const rebased=seen.rebases.length?` Rebased: ${seen.rebases.join('; ')}.`:'';
+   status(`Canvas recording: ${log.entries.length} entries in the current segment.${ended}${rebased}`);
+   globalThis.recordingDemo.canvas=seen;
+  };
+  canvasButtons();
+ }
  $('#record-sample').onclick=()=>{
   log=recordSession();report=undefined;$('#report-text').value='';show();
   status(`Recorded ${log.entries.length} entries from the starting design. Replay to any entry, then create a bug report.`);
@@ -71,5 +90,5 @@ export const mountRecordingDemo=root=>{
   status(checked.matches?'The report matches: the final state and every intermediate diff are reproduced.':`The report differs: ${checked.differences.map(d=>d.kind+(d.index!==undefined?` at entry ${d.index+1}`:'')).join(', ')}.`);
   globalThis.recordingDemo.lastVerification=checked;
  };
- globalThis.recordingDemo={get log(){return log;},get report(){return report;},lastReplay:undefined,lastVerification:undefined};
+ globalThis.recordingDemo={get log(){return log;},get report(){return report;},lastReplay:undefined,lastVerification:undefined,canvas:undefined};
 };

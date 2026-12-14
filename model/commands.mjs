@@ -1,7 +1,7 @@
 // Descriptions of the edits a state supports, and named presets composed from recipes. Pure data in, pure data out:
 // nothing here knows about a DOM, a framework or a form. A host generates its controls from these descriptions.
 import {createState,portableRules} from './core.mjs';
-import {categoryOf} from './outcome.mjs';
+import {categoryOf,edgeTerms} from './outcome.mjs';
 import {PALETTE_RANGES} from './colors.mjs';
 
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;
@@ -30,6 +30,20 @@ const targetsOf=snapshot=>{
  return flat(snapshot.values).map(([path,current])=>({value:path,label:words(path),current,...snapshot.bounds?.[path]}));
 };
 
+// What a rule can refer to, each with the terms it stands for, so a host can build rules from names without knowing the domain:
+// a layout object has edges and centers made of its x, y, width and height, and the container has a width and a height.
+const propertiesOf=snapshot=>{
+ if(snapshot.kind==='layout'||Array.isArray(snapshot.nodes)){
+  const own=(name,label)=>[
+   ...['x','y','width','height'].map(field=>[field,{[`${name}.${field}`]:1}]),
+   ['left',{[`${name}.x`]:1}],['top',{[`${name}.y`]:1}],
+   ...Object.entries(edgeTerms).map(([edge,t])=>[edge,Object.fromEntries(Object.entries(t).map(([field,n])=>[`${name}.${field}`,n]))])
+  ].map(([field,terms])=>({value:`${label}.${field}`,label:`${label} ${field}`,terms}));
+  return [...snapshot.nodes.flatMap(node=>own(node.id,node.id)),...['width','height'].map(field=>({value:`container.${field}`,label:`container ${field}`,terms:{[`$root.${field}`]:1}}))];
+ }
+ return targetsOf(snapshot).map(({value,label})=>({value,label,terms:{[value]:1}}));
+};
+const COMMAND_CHOICES=[{value:'edit',label:'Move a value'},{value:'disable',label:'Pause rules'},{value:'enable',label:'Resume rules'},{value:'remove',label:'Remove rules'}];
 const ruleChoices=(rules,pick)=>rules.filter(pick).map(rule=>({value:rule.id,label:ruleLabel(rule),...(rule.disabled?{paused:true}:{})}));
 const off=reason=>({availability:'disabled',disabledReason:reason});
 const on={availability:'available'};
@@ -49,17 +63,17 @@ export const describeCommands=(state,options)=>{
  if(!made.ok)return {...made,detail:{...made.detail,path:'state.snapshot'}};
  const {snapshot}=state;
  const {rules}=snapshot,paused=rules.filter(rule=>rule.disabled),active=rules.filter(rule=>!rule.disabled);
- const targets=targetsOf(snapshot);
+ const targets=targetsOf(snapshot),properties=propertiesOf(snapshot);
  const ruleField=(name,label,pick)=>({name,label,kind:'rule-ids',required:true,multiple:true,choices:ruleChoices(rules,pick)});
  const commands=[
   {type:'edit',title:'Move a value',description:'Set one value. The rules may adjust it or refuse it.',validation:'simulation',...on,fields:[
    {name:'target',label:'Value',kind:'target',required:true,choices:targets},
    {name:'value',label:'New value',kind:'number',required:true}
   ]},
-  {type:'add',title:'Add rules',description:'Install rules, all or none.',validation:'simulation',...on,fields:[{name:'rules',label:'Rules',kind:'rules',required:true}]},
+  {type:'add',title:'Add rules',description:'Install rules, all or none.',validation:'simulation',...on,fields:[{name:'rules',label:'Rules',kind:'rules',required:true,choices:properties}]},
   {type:'replace',title:'Replace rules',description:'Swap existing rules for new ones in one step.',validation:'simulation',
    ...(rules.length?on:off('There are no rules to replace.')),fields:[
-    ruleField('ids','Rules to replace',()=>true),{name:'rules',label:'New rules',kind:'rules',required:true}
+    ruleField('ids','Rules to replace',()=>true),{name:'rules',label:'New rules',kind:'rules',required:true,choices:properties}
    ]},
   {type:'remove',title:'Remove rules',description:'Delete rules. Their IDs are never reused.',validation:'static',
    ...(rules.length?on:off('There are no rules to remove.')),fields:[ruleField('ids','Rules to remove',()=>true)]},
@@ -68,7 +82,7 @@ export const describeCommands=(state,options)=>{
   {type:'enable',title:'Resume rules',description:'Apply paused rules again. They can conflict with the current values.',validation:'simulation',
    ...(paused.length?on:off(rules.length?'No rule is paused.':'There are no rules to resume.')),fields:[ruleField('ids','Rules to resume',rule=>rule.disabled)]},
   {type:'batch',title:'Run several commands',description:'Run commands in order as one step. The first failure undoes all of them.',validation:'simulation',...on,
-   fields:[{name:'commands',label:'Commands',kind:'commands',required:true},{name:'name',label:'Name',kind:'text',required:false}]}
+   fields:[{name:'commands',label:'Commands',kind:'commands',required:true,choices:COMMAND_CHOICES},{name:'name',label:'Name',kind:'text',required:false}]}
  ];
  return {ok:true,commands,...(presets.length?{presets:presets.map(preset=>describePreset(snapshot,preset))}:{})};
 };

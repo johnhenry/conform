@@ -22,8 +22,9 @@
       "setup": {},
       "steps": [
         {"op": "set", "cell": "a", "value": 0, "expect": {"depth": 0, "ok": true, "outcome": "unchanged"}},
-        {"op": "set", "cell": "ghost", "value": 1, "expect": {"depth": 0, "ok": false, "values": {"a": 0, "b": 0}}}
-      ]
+        {"op": "set", "cell": "ghost", "value": 1, "expect": {"depth": 0, "ok": false, "outcome": "rejected", "category": "missing", "values": {"a": 0, "b": 0}, "constrain": {"reason": "unknown-target"}, "windowAlgebra": {"reason": "unknown-window"}}}
+      ],
+      "why": "The category (missing) is the shared contract; the reason names the thing that is missing in each domain: a target for Constrain, a window for Window Algebra."
     },
     {
       "id": "named-batch-is-one-step",
@@ -51,8 +52,9 @@
       "steps": [
         {"op": "set", "cell": "a", "value": 1, "expect": {"depth": 1}},
         {"op": "undo", "expect": {"redoDepth": 1}},
-        {"op": "failedBatch", "sets": {"a": 7, "b": 8}, "expect": {"ok": false, "values": {"a": 0, "b": 0}, "depth": 0, "redoDepth": 1}}
-      ]
+        {"op": "failedBatch", "sets": {"a": 7, "b": 8}, "expect": {"ok": false, "outcome": "rejected", "category": "missing", "values": {"a": 0, "b": 0}, "depth": 0, "redoDepth": 1, "constrain": {"reason": "unknown-target"}, "windowAlgebra": {"reason": "unknown-window"}}}
+      ],
+      "why": "The refused step is an edit of a cell that does not exist: the category (missing) is shared, the reason is each domain's word for it."
     },
     {
       "id": "gesture-coalesces",
@@ -173,8 +175,9 @@
       "setup": {},
       "steps": [
         {"op": "set", "cell": "a", "value": 4},
-        {"op": "restoreBad", "expect": {"ok": false, "values": {"a": 4}, "depth": 1}}
-      ]
+        {"op": "restoreBad", "expect": {"ok": false, "category": "invalid", "values": {"a": 4}, "depth": 1, "constrain": {"reason": "unknown-kind"}, "windowAlgebra": {"reason": "invalid-json"}}}
+      ],
+      "why": "The bad data is not a snapshot: the category (invalid) is shared. Constrain reads an object and finds no model kind in it; Window Algebra is handed text and cannot parse it as JSON."
     },
     {
       "id": "open-gesture-released-by-disposal",
@@ -196,7 +199,7 @@
       "steps": [
         {"op": "set", "cell": "a", "value": 1},
         {"op": "dispose", "expect": {"values": {"a": 1}, "depth": 1}},
-        {"op": "set", "cell": "a", "value": 2, "expect": {"ok": false, "values": {"a": 1}, "depth": 1}},
+        {"op": "set", "cell": "a", "value": 2, "expect": {"ok": false, "outcome": "rejected", "category": "conflict", "reason": "disposed", "values": {"a": 1}, "depth": 1}},
         {"op": "undo", "expect": {"values": {"a": 1}, "depth": 1}}
       ],
       "why": "Window Algebra's manager owns mounted resources and has a disposal that freezes it. A Constrain model owns nothing that needs releasing (watchers and recorders have their own disposal), so it has no such state."

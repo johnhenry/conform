@@ -5,6 +5,7 @@ import {recordEdits,replay} from '../../model/recording.mjs';
 export const name='constrain';
 export const caps=['gesture','gestureCancel','where','savePoints','replay','restore','disposeGesture'];
 
+const result=r=>({ok:r.ok,outcome:r.outcome,...(r.ok?{}:{reason:r.reason,category:r.category})});
 const near=(a,b)=>Object.keys(a).every(key=>Math.abs(a[key]-b[key])<1e-6);
 export const create=({cells={a:0,b:0},limit}={})=>{
  const make=()=>createModel({values:cells,history:limit===undefined?true:{limit}});
@@ -13,9 +14,9 @@ export const create=({cells={a:0,b:0},limit}={})=>{
  return {
   run:step=>{
    switch(step.op){
-    case 'set':{const r=model.edit(step.cell,step.value);return {ok:r.ok,outcome:r.outcome};}
-    case 'batch':{const r=model.transaction(m=>{for(const [cell,value] of Object.entries(step.sets))m.edit(cell,value);},step.name?{name:step.name}:undefined);return {ok:r.ok,outcome:r.outcome};}
-    case 'failedBatch':{const r=model.transaction(m=>{for(const [cell,value] of Object.entries(step.sets))m.edit(cell,value);m.edit('ghost',1);});return {ok:r.ok,outcome:r.outcome};}
+    case 'set':{const r=model.edit(step.cell,step.value);return result(r);}
+    case 'batch':{const r=model.transaction(m=>{for(const [cell,value] of Object.entries(step.sets))m.edit(cell,value);},step.name?{name:step.name}:undefined);return result(r);}
+    case 'failedBatch':{const r=model.transaction(m=>{for(const [cell,value] of Object.entries(step.sets))m.edit(cell,value);m.edit('ghost',1);});return result(r);}
     case 'gesture':{const g=model.beginEdit(step.cell);for(const value of step.values)g.update(value);if(step.end==='cancel')g.cancel();else g.commit();return {};}
     case 'openGesture':{open=model.beginEdit(step.cell);for(const value of step.values)open.update(value);return {};}
     case 'dispose':open?.[Symbol.dispose]();return {};
@@ -25,8 +26,8 @@ export const create=({cells={a:0,b:0},limit}={})=>{
     case 'save':model.markSaved();return {};
     case 'replay':{const played=replay(recorder.export());return {replayMatches:played.ok&&near(played.values,model.values)};}
     case 'snapshot':snapshots.set(step.as,model.snapshot);return {};
-    case 'restore':{const r=restoreSnapshot(snapshots.get(step.from));if(r.ok){recorder.stop();model=r.model;recorder=recordEdits(model);}return {ok:r.ok};}
-    case 'restoreBad':return {ok:restoreSnapshot({nope:1}).ok};
+    case 'restore':{const r=restoreSnapshot(snapshots.get(step.from));if(r.ok){recorder.stop();model=r.model;recorder=recordEdits(model);}return result(r);}
+    case 'restoreBad':return result(restoreSnapshot({nope:1}));
     default:throw new Error('Unknown op '+step.op);
    }
   },

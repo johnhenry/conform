@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 
 export const name='windowAlgebra';
+const result=r=>({ok:r.ok,outcome:r.outcome,...(r.ok?{}:{reason:r.reason,category:r.category})});
 export const caps=['gesture','where','replay','restore','disposeModel'];
 
 export const load=async(root=process.env.WINDOW_ALGEBRA)=>{
@@ -38,17 +39,17 @@ export const adapterFor=async(root)=>{
    return {
     run:step=>{
      switch(step.op){
-      case 'set':{const r=wm.move(step.cell,{x:step.value});return {ok:r.ok,outcome:r.outcome};}
-      case 'batch':{const r=wm.transaction(m=>{for(const [cell,value] of Object.entries(step.sets))m.move(cell,{x:value});},step.name?{name:step.name}:undefined);return {ok:r.ok,outcome:r.outcome};}
-      case 'failedBatch':{const r=wm.transaction(m=>{for(const [cell,value] of Object.entries(step.sets))m.move(cell,{x:value});m.move('ghost',{x:1});});return {ok:r.ok,outcome:r.outcome};}
+      case 'set':{const r=wm.move(step.cell,{x:step.value});return result(r);}
+      case 'batch':{const r=wm.transaction(m=>{for(const [cell,value] of Object.entries(step.sets))m.move(cell,{x:value});},step.name?{name:step.name}:undefined);return result(r);}
+      case 'failedBatch':{const r=wm.transaction(m=>{for(const [cell,value] of Object.entries(step.sets))m.move(cell,{x:value});m.move('ghost',{x:1});});return result(r);}
       case 'gesture':{const token={};for(const value of step.values)wm.move(step.cell,{x:value,y:0},{gesture:token});return {};}
       case 'undo':for(let n=0;n<(step.count??1);n++)wm.undo();return {ok:true};
       case 'redo':for(let n=0;n<(step.count??1);n++)wm.redo();return {ok:true};
       case 'undoWhere':wm.undo({where:commands=>commands.some(command=>command.id===step.cell)});return {ok:true};
       case 'replay':{let matches=true;try{assert.deepEqual(replay(wm.origin,wm.log),wm.getState());}catch{matches=false;}return {replayMatches:matches};}
       case 'snapshot':snapshots.set(step.as,wm.snapshot());return {};
-      case 'restore':{const r=wm.restoreState(snapshots.get(step.from));return {ok:r.ok};}
-      case 'restoreBad':return {ok:wm.restoreState('{ nope').ok};
+      case 'restore':{const r=wm.restoreState(snapshots.get(step.from));return result(r);}
+      case 'restoreBad':return result(wm.restoreState('{ nope'));
       case 'dispose':frozen={depth:depth(),redoDepth:redoDepth()};wm.dispose();return {};
       default:throw new Error('Unknown op '+step.op);
      }
