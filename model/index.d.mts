@@ -1,7 +1,12 @@
 /// <reference lib="esnext.disposable" />
 export {};
 
-export interface Box {x:number;y:number;width:number;height:number}
+/** A position. Numbers are canvas coordinates; Expression is a symbolic coordinate. */
+export interface Point<T=number> {x:T;y:T}
+/** Dimensions. Use Size for bounds and Partial<Size> for resize patches. */
+export interface Size<T=number> {width:T;height:T}
+/** A position and dimensions. Numeric input never accepts CSS lengths. */
+export interface Rect<T=number> extends Point<T>,Size<T> {}
 /** Common operations on symbolic values. Read the result with model.value(expr). */
 export interface Expression {
  /** Add a constant or a reference from this model. @example left.plus(12) */
@@ -37,8 +42,9 @@ export type NumericPath<T,Depth extends 0[]=[]>=string extends keyof T ? string 
     T[K] extends object ? `${K}.${NumericPath<T[K],[...Depth,0]>}` : never
  }[keyof T & string];
 
-export interface ObjectReference {readonly x:Expression;readonly y:Expression;readonly width:Expression;readonly height:Expression;readonly left:Expression;readonly top:Expression;readonly right:Expression;readonly bottom:Expression;readonly centerX:Expression;readonly centerY:Expression}
-export type Target<Name extends string=string>=Name|Box|ObjectReference;
+/** Read-only Rect<Expression> plus derived edges and centers. Deleting the object invalidates it. */
+export interface ObjectReference extends Readonly<Rect<Expression>> {readonly left:Expression;readonly top:Expression;readonly right:Expression;readonly bottom:Expression;readonly centerX:Expression;readonly centerY:Expression}
+export type Target<Name extends string=string>=Name|Rect|ObjectReference;
 export type Strength='required'|'strong'|'medium'|'weak';
 export interface Preference {name?:string;strength?:Strength;weight?:number}
 declare const descriptor:unique symbol;
@@ -49,10 +55,10 @@ export interface Handle {readonly ids:readonly string[]}
 export interface ExpressionTree {op:string;args:(ExpressionTree|SerializedExpression)[]}
 export interface SerializedExpression {tree?:ExpressionTree;constant:number;terms:Record<string,number>}
 export interface StoredRule {name?:string;disabled?:boolean;id:string;type:'share'|'distribute'|'equal'|'atLeast'|'atMost';expressions:SerializedExpression[];strength:Strength;weight:number;total?:SerializedExpression;min?:number[];max?:number[]|null;ratio?:number[]}
-export interface Snapshot<Name extends string=string> {version:2;width:number;height:number;inset:number;minSize:number;nodes:Array<Box&{id:Name}>;rules:StoredRule[]}
-export type Result<Name extends string=string>={ok:true;values:Record<Name,Box>;handle?:Handle}|{ok:false;reason:'invalid'|'conflict';message:string;values:Record<Name,Box>;draft?:Snapshot};
+export interface Snapshot<Name extends string=string> {version:2;width:number;height:number;inset:number;minSize:number;nodes:Array<Rect&{id:Name}>;rules:StoredRule[]}
+export type Result<Name extends string=string>={ok:true;values:Record<Name,Rect>;handle?:Handle}|{ok:false;reason:'invalid'|'conflict';message:string;values:Record<Name,Rect>;draft?:Snapshot};
 export type AddResult<Name extends string=string>=Extract<Result<Name>,{ok:true}>&{handle:Handle}|Extract<Result<Name>,{ok:false}>;
-export interface Gesture<P=Partial<Box>,R=Result> {[Symbol.dispose]():void;update(patch:P):R;commit():R;cancel():R}
+export interface Gesture<P=Partial<Rect>,R=Result> {[Symbol.dispose]():void;update(patch:P):R;commit():R;cancel():R}
 export type PathGesture<S extends string,P,R>=string extends S?Gesture<number,R>|Gesture<P,R>:S extends `${string}.${string}`?Gesture<number,R>:Gesture<P,R>;
 export interface InspectedRule extends StoredRule {residual:number|null;active:boolean;satisfied:boolean|null}
 export interface Lifecycle<V,R,M,Path extends string=string,E extends Expression=Expression> {
@@ -83,15 +89,15 @@ export interface Lifecycle<V,R,M,Path extends string=string,E extends Expression
  explain(target:Path|E):{requested:number|null;accepted:number;limitedBy:string[]};
 }
 export type LayoutPath<Name extends string>=`${Name|'container'}.${keyof ObjectReference}`;
-export interface Layout<Name extends string=string> extends Lifecycle<Record<Name,Box>,Result<Name>,Layout<Name>,LayoutPath<Name>> {
+export interface Layout<Name extends string=string> extends Lifecycle<Record<Name,Rect>,Result<Name>,Layout<Name>,LayoutPath<Name>> {
  /** Object references by initial name. Use container for canvas bounds. */
  readonly refs:Readonly<Record<Name,ObjectReference>>;
- /** Resolve a box coordinate or derived edge. @example layout.variable('photo.right') */
+ /** Resolve a rect coordinate or derived edge. @example layout.variable('photo.right') */
  variable(path:LayoutPath<Name>):Expression;
  value(target:Expression|number|LayoutPath<Name>):number;
  object(target:Target<Name>):ObjectReference;
  readonly container:ObjectReference;
- readonly values:Record<Name,Box>;
+ readonly values:Record<Name,Rect>;
  readonly snapshot:Snapshot<Name>;
  readonly canUndo:boolean;
  readonly canRedo:boolean;
@@ -99,23 +105,23 @@ export interface Layout<Name extends string=string> extends Lifecycle<Record<Nam
  add(...rules:RuleGroup[]):AddResult<Name>;
  remove(handle:Handle|string):Result<Name>;
  replace(handle:Handle|string,...rules:RuleGroup[]):AddResult<Name>;
- /** Suggest a patch to a box. Check the returned accepted values. */
- edit(target:Target<Name>,patch:Partial<Box>):Result<Name>;
+ /** Suggest a patch to a rect. Check the returned accepted values. */
+ edit(target:Target<Name>,patch:Partial<Rect>):Result<Name>;
  edit(target:Expression|LayoutPath<Name>,value:number):Result<Name>;
- resize(bounds:{width?:number;height?:number}):Result<Name>;
+ resize(bounds:Partial<Size>):Result<Name>;
  /** For changing membership, create the layout with a string name parameter. */
- addObject(name:string,box:Box):Result<Name>;
+ addObject(name:string,rect:Rect):Result<Name>;
  deleteObject(target:Target<Name>):Result<Name>;
  beginEdit(target:Expression):Gesture<number,Result<Name>>;
- beginEdit<S extends Name|LayoutPath<Name>>(target:S):PathGesture<S,Partial<Box>,Result<Name>>;
- beginEdit(target:Box|ObjectReference):Gesture<Partial<Box>,Result<Name>>;
+ beginEdit<S extends Name|LayoutPath<Name>>(target:S):PathGesture<S,Partial<Rect>,Result<Name>>;
+ beginEdit(target:Rect|ObjectReference):Gesture<Partial<Rect>,Result<Name>>;
  undo():Result<Name>;
  redo():Result<Name>;
 }
 /** Create bounded rectangles. Use createLayout<string> for dynamic membership.
  * @example createLayout({bounds:{width:400,height:300},objects:{photo}})
  */
-export const createLayout:(<Name extends string>(options:{bounds:{width:number;height:number};objects:Record<Name,Box>;inset?:number;minSize?:number})=>Layout<Name>) & {from:<N extends string>(snapshot:Snapshot<N>)=>Layout<N>};
+export const createLayout:(<Name extends string>(options:{bounds:Size;objects:Record<Name,Rect>;inset?:number;minSize?:number})=>Layout<Name>) & {from:<N extends string>(snapshot:Snapshot<N>)=>Layout<N>};
 /** Make every expression in the array equal. This covers equal dimensions, aligned edges/centers, and cross-axis equality.
  * @example layout.add(share([photo.right, caption.right]));
  */

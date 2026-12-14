@@ -38,11 +38,13 @@ export const typeGroups=[
   ScalarAddResult:['Scalar or palette installation outcome','On success, save handle for later changes. On failure the previous values are retained.','model.add / remove / replace']
  }],
  ['Layout and geometry',{
-  Box:['Rectangle in canvas coordinates','Supply x and y for the top-left corner and positive dimensions. Read accepted numbers from layout.values.','createLayout','layout.edit'],
-  Layout:['Bounded rectangle model','Use refs to relate members, container for canvas edges and values to render accepted boxes. Membership can change at runtime.','createLayout','layout.state'],
-  LayoutPath:['Box property path','Combine an object name or container with a field such as width, right or centerY. Derived edges are available too.','model.variable'],
-  ObjectReference:['Live box properties','A facade exposes expressions for position, size, edges and centers. Deleting a box invalidates its references.','layout.object','layout.container'],
-  Target:['Layout object identifier','Pass a name, the original input box or its reference. A copied box does not preserve identity.','layout.object','layout.edit'],
+  Point:['A position','Holds x and y. Layouts use numeric canvas coordinates, references use Expression, and a diagram route reports numeric points to connect in section order. The same shape as Window Algebra.','layout.edit','createDiagramRunner'],
+  Size:['Dimensions','Holds width and height. Use Size for layout bounds and Partial<Size> for resize patches. CSS lengths are rejected.','createLayout','layout.resize'],
+  Rect:['Rectangle in canvas coordinates','A Point plus a Size: x and y for the top-left corner and positive dimensions. Use Partial<Rect> for edits. Read accepted numbers from layout.values.','createLayout','layout.edit'],
+  Layout:['Bounded rectangle model','Use refs to relate members, container for canvas edges and values to render accepted rectangles. Membership can change at runtime.','createLayout','layout.state'],
+  LayoutPath:['Rect property path','Combine an object name or container with a field such as width, right or centerY. Derived edges are available too.','model.variable'],
+  ObjectReference:['Live rectangle properties','A read-only Rect<Expression> plus derived left, top, right, bottom, centerX and centerY. Deleting an object invalidates its references.','layout.object','layout.container'],
+  Target:['Layout object identifier','Pass a name, the original input rect or its reference. A copied rect does not preserve identity.','layout.object','layout.edit'],
   Snapshot:['Saved layout state','Version 2 stores bounds, layout policies, nodes and rules. Restoring creates a separate layout with fresh references.','createLayout.from']
  }],
  ['Colors',{
@@ -63,7 +65,6 @@ export const typeGroups=[
   NonlinearModel:['Worker geometry fit','Refer to points by zero-based index. Lengths use model units and angles use radians. This worker solves a submitted geometry problem separately from the scalar adapter.','createGeometryRunner'],
   GeometryOutcome:['Packing, optimization or fitting result','Packing returns placements, quadratic optimization returns values, and a local fit returns points. Check status before using candidate data.','createGeometryRunner'],
   DiagramModel:['Graph layout request','Nodes have unique IDs and sizes. Edges reference existing nodes. The default direction is RIGHT.','createDiagramRunner'],
-  Point:['Diagram coordinate','Read x and y for a routed endpoint or bend point. Connect the points in section order.','createDiagramRunner'],
   DiagramOutcome:['Graph placement and routing result','On success read graph.children for node bounds and graph.edges for connector sections. Check for absent sections.','createDiagramRunner'],
   Vector:['Two-dimensional physics quantity','The interpretation of x and y depends on the field, such as gravity or velocity.','createPhysicsRunner'],
   Body:['Rectangular rigid body','Position uses center coordinates. Width and height are full dimensions. Fixed bodies remain stationary.','createPhysicsRunner'],

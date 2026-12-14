@@ -184,7 +184,7 @@ console.log(layout.value(caption.left.minus(photo.right))); // 24
 
 **References describe relationships. Values are numbers.** `const { refs } = layout` gives you every named object. `refs.photo.right` is the same expression as `layout.variable('photo.right')`. You can also resolve a name or the original registered object with `layout.object(target)`. Read `layout.refs` again after adding or deleting objects. The canvas is available separately as `layout.container`.
 
-To render a box, read its `x`, `y`, `width`, and `height` from `layout.values`. Apply those values in pixels to an absolutely positioned element inside a relatively positioned container, or draw them in SVG or Canvas. Constrain leaves the original input objects and DOM untouched.
+To render an object, read its `x`, `y`, `width`, and `height` from `layout.values`. Apply those values in pixels to an absolutely positioned element inside a relatively positioned container, or draw them in SVG or Canvas. Constrain leaves the original input objects and DOM untouched.
 
 ## Choose a rule
 

@@ -499,7 +499,7 @@ export const referenceGroups = [
       },
       {
         "name": "layout.addObject",
-        "signature": "layout.addObject(name, box)",
+        "signature": "layout.addObject(name, rect)",
         "description": "Register a new original object and append it to the model.",
         "arguments": "A unique valid name and unregistered {x,y,width,height} object. Up to 16 objects.",
         "returns": "Returns {ok:true,values} or {ok:false,reason:\"invalid\"|\"conflict\",message,values}. Failure preserves accepted state. Ordinary mutations throw while a gesture is open.",
@@ -543,7 +543,7 @@ export const referenceGroups = [
         "description": "Inspect detached numeric geometry, serialized rules, and history flags.",
         "arguments": "Read-only getters. The version-2 snapshot includes bounds, policies, ordered nodes, and grouped affine rules.",
         "returns": "Mutating returned copies changes nothing. Do not treat raw ObjectReferences as transferable data; use snapshots or generated code.",
-        "example": "const box = layout.values.photo;\nconsole.log(layout.snapshot.rules);"
+        "example": "const rect = layout.values.photo;\nconsole.log(layout.snapshot.rules);"
       }
     ]
   },

@@ -34,13 +34,13 @@ The path union is `'clip.start' | 'clip.duration'`. The branch `'clip'` is an ob
 ## Distinguish rules, results and handles
 
 ```ts
-import { createLayout, type Box, type Rule } from '@johnhenry/constrain';
+import { createLayout, type Rect, type Rule } from '@johnhenry/constrain';
 import { equalWidth } from '@johnhenry/constrain/recipes';
 
 const objects = {
   photo: { x: 20, y: 20, width: 160, height: 90 },
   caption: { x: 20, y: 130, width: 160, height: 50 }
-} satisfies Record<string, Box>;
+} satisfies Record<string, Rect>;
 const layout = createLayout({ bounds: { width: 500, height: 300 }, objects });
 const { photo, caption } = layout.refs;
 const rule: Rule = equalWidth([photo, caption]);

@@ -5,7 +5,7 @@ A solver chooses values that satisfy relationships. First identify what the user
 | Need | Start with | What you get |
 | --- | --- | --- |
 | Keep editable quantities in sync | `constrain(values)` | Synchronous edits, accepted values and history |
-| Keep boxes or color channels related | `createLayout` or `createPalette` | Affine rules plus domain checks |
+| Keep rectangles or color channels related | `createLayout` or `createPalette` | Affine rules plus domain checks |
 | Edit both operands of a product or ratio | `constrain(values, { solver: nonlinear() })` | Local, iterative scalar edits |
 | Choose placements or route a graph | Packing or diagram runner | One asynchronous arrangement |
 | Minimize weighted squared errors | Quadratic runner | Numerical solution subject to linear constraints |
