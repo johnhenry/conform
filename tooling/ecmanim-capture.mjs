@@ -3,6 +3,7 @@
 //
 //   node tooling/ecmanim-capture.mjs <ecmanim-checkout> measure [out-dir]  # real measureBounds / measureText / measureAnchors  -> tests/fixtures/ecmanim-measured.json
 //   node tooling/ecmanim-capture.mjs <ecmanim-checkout> slot [out-dir]     # ecmanim's comparison example with constrain plugged in -> tests/fixtures/ecmanim-slot.json
+//   node tooling/ecmanim-capture.mjs <ecmanim-checkout> binding [out-dir]  # a constrain binding in ecmanim's placement hook over a recorded scene -> tests/fixtures/ecmanim-binding.json
 //
 // `measure` needs a checkout with the measurement API (main). `slot` needs one that has `examples/measure-compare` and
 // `adaptTopLeftSolver` (ecmanim PR #213, until it merges). Node 26 runs ecmanim's TypeScript directly. Needs `npm ci` in the checkout.
@@ -11,10 +12,11 @@ import {execFileSync} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createLabelPlacer,createTopLeftSolver} from '../extensions/ecmanim.mjs';
+import {createLabelPlacer,createTopLeftSolver,createBinding} from '../extensions/ecmanim.mjs';
+import {below} from '../model/recipes.mjs';
 
 const [,, checkoutArg,mode='measure',outDir]=process.argv;
-if(!checkoutArg||!['measure','slot'].includes(mode)){console.error('usage: node tooling/ecmanim-capture.mjs <ecmanim-checkout> [measure|slot] [out-dir]');process.exit(2);}
+if(!checkoutArg||!['measure','slot','binding'].includes(mode)){console.error('usage: node tooling/ecmanim-capture.mjs <ecmanim-checkout> [measure|slot|binding] [out-dir]');process.exit(2);}
 const root=resolve(checkoutArg);
 const load=rel=>import(pathToFileURL(join(root,rel)).href);
 const git=(...a)=>execFileSync('git',['-C',root,...a],{encoding:'utf8'}).trim();
@@ -57,6 +59,42 @@ if(mode==='measure'){
   line:{id:M.mobjectId(line),bounds:M.measureBounds(line,{camera}),anchors:M.measureAnchors(line,{samples:3})},
   empty:{id:M.mobjectId(new Mobject()),anchors:M.measureAnchors(new Mobject())},
   textAnchors:M.measureAnchors(labels[0]),problems});
+}else if(mode==='binding'){
+ const {Scene}=await load('src/scene/Scene.ts');
+ const seek=await load('src/scene/seek.ts');
+ const camera=new Camera();
+ const build=()=>{
+  const ms=['Alpha','Beta','Gamma'].map((s,i)=>{const t=new Text(s,{fontSize:.5});t.shift([[0,.1,.2][i],[0,.1,-.1][i],0]);return t;});
+  const ids=ms.map(m=>M.mobjectId(m));
+  const binding=createBinding({rules:{stack:(sc,ctx)=>[below(sc.ref(ids[1]),sc.ref(ids[0]),{gap:ctx.params.gap,name:'stack:1'}),below(sc.ref(ids[2]),sc.ref(ids[1]),{gap:ctx.params.gap,name:'stack:2'})]},parameters:{gap:t=>.2+.2*t}});
+  const problems=[],opts=binding.hookOptions();
+  const solver=p=>{problems.push(JSON.parse(JSON.stringify(p)));return opts.solver(p);};
+  Object.defineProperty(solver,'fingerprint',{get:()=>opts.solver.fingerprint});
+  let hook;
+  const factory=async()=>{
+   const s=new Scene({fps:10});
+   s.construct=async function(){
+    this.add(...ms);
+    ms[1].addUpdater((m,dt)=>m.shift([0.5*dt,0,0]));
+    hook=M.attachPlacementHook(this,{targets:ms,solver,onResult:opts.onResult});
+    await this.wait(1);
+   };
+   return s;
+  };
+  return {ms,ids,binding,problems,factory,hook:()=>hook};
+ };
+ // snapshots hold copies of the scene's mobjects in order, so they are matched to the ids by position
+ const rectsOf=(mobjects,ids)=>Object.fromEntries(ids.map((id,i)=>[id,M.measureBounds(mobjects[i],{camera}).collision.rect]));
+ const run=build();
+ const rec=await seek.recordScene(null,{sceneFactory:run.factory});
+ const frames=[];
+ for(let f=0;f<rec.frameCount;f++)frames.push({frame:f,time:rec.frameTimes[f],rects:rectsOf(rec.snapshot(f).mobjects,run.ids)});
+ const again=build(),seeked=await seek.snapshotSceneAt(null,.4,{sceneFactory:again.factory});
+ const at4=rectsOf(seeked.mobjects,run.ids);
+ write('ecmanim-binding.json',{source,frame:{x:-7.111111,y:-4,width:14.222222,height:8},ids:run.ids,frames,
+  seek:{time:.4,rects:at4,sequentialFrame:frames.find(f=>Math.abs(f.time-.4)<1e-6)?.rects??null},
+  problems:[run.problems[0],run.problems[Math.floor(run.problems.length/2)],run.problems.at(-1)],
+  stats:run.binding.stats,hookEvaluations:run.hook().evaluations,hookResult:{ok:run.hook().lastResult?.ok,outcome:run.hook().lastResult?.outcome},fingerprint:run.binding.fingerprint});
 }else{
  const run=await load('examples/measure-compare/run.ts');
  const fx=run.loadFixture();

@@ -75,6 +75,17 @@ The optional [ecmanim entry](ecmanim.md) uses the same fields and adds reasons o
 | `budget-exhausted` | `conflict` | Inconclusive | The collision search ran out of solves with no arrangement in hand. It does not prove infeasibility |
 | `apply-failed` | `failed` | Internal | A write threw in `applyPlan`; `detail.restored` says whether the rollback worked |
 | `solver-threw` | `failed` | Internal | A measure callback or an unexpected error in a solver |
+| `stale-candidate` | `missing` | Absent target | A repair was suggested for an older revision of the composition |
+| `unknown-candidate` | `missing` | Absent target | A repair this composition did not suggest |
+| `detached` | `missing` | Absent target | A binding was used after `dispose` |
+| `stale-bake` | `missing` | Absent target | A baked track's source, fonts, camera, solver or space changed, or it was invalidated by hand; `detail.changed` names what |
+| `no-bake` | `missing` | Absent target | A bake store has nothing to rebake |
+| `repeated-state` | `conflict` | Refused | A repair would return to a composition the chain already visited |
+| `not-approved` | `conflict` | Refused | A repair needs an approval (reflow) the composition did not grant |
+| `no-match` | `conflict` | Refused | No variant matches and the fallback is `reject` |
+| `inverse-impossible` | `conflict` | Refused | A bake has no authoring (or is a merge): procedural bindings cannot be recovered from samples |
+| `cancelled` | `failed` | Internal | An `AbortSignal` stopped baking or label motion planning; partial work is not returned as a result |
+| `bake-failed` | `failed` | Internal | The solver failed or threw while baking; the last good bake is returned as `retained` |
 
 Snapshot failures use the same fields and the same categories:
 

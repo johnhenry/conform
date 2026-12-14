@@ -47,7 +47,9 @@ export const createBinding=(options={})=>{
  const putState=s=>{rules=s.rules;pins=s.pins;drivers=s.drivers;yielded=s.yielded;parameters=s.parameters;paused=s.paused;held=s.held;mode=s.mode;revision=s.revision;lastValid=s.lastValid;cache.clear();};
  const touch=()=>{revision++;cache.clear();};
 
- const timeNow=time=>time!==undefined?time:typeof clock==='function'?clock():0;
+ // ecmanim stamps each problem with the logical time and frame index; they say when, not what, so they stay out of the cache key.
+ const stampKey=stamp=>stamp&&typeof stamp==='object'?Object.fromEntries(Object.entries(stamp).filter(([k])=>!['time','frameIndex','frame'].includes(k))):stamp??null;
+ const timeNow=(time,problem)=>time!==undefined?time:typeof clock==='function'?clock():finite(problem?.stamp?.time)?problem.stamp.time:0;
  const paramsAt=t=>{
   const out={};
   for(const [name,p] of parameters){
@@ -57,10 +59,10 @@ export const createBinding=(options={})=>{
   }
   return out;
  };
- const keyOf=(problem,time,params)=>JSON.stringify({r:revision,m:mode,t:problem.stamp??null,s:problem.space??null,f:problem.frame,a:problem.safe??null,p:params,
+ const keyOf=(problem,time,params)=>JSON.stringify({r:revision,m:mode,t:stampKey(problem.stamp),s:problem.space??null,f:problem.frame,a:problem.safe??null,p:params,
   i:problem.items.map(i=>[i.id,i.movable!==false&&!yielded.has(i.id),i.parent??null,i.rect.x,i.rect.y,i.rect.width,i.rect.height])});
  const reasonsFor=problem=>{
-  const prev=lastInputs,now={stamp:JSON.stringify(problem.stamp??null),camera:JSON.stringify([problem.space??null,problem.frame,problem.safe??null]),ids:problem.items.map(i=>i.id).join('\u0000'),
+  const prev=lastInputs,now={stamp:JSON.stringify(stampKey(problem.stamp)),camera:JSON.stringify([problem.space??null,problem.frame,problem.safe??null]),ids:problem.items.map(i=>i.id).join('\u0000'),
    rects:JSON.stringify(problem.items.map(i=>i.rect)),revision};
   const out=[];
   if(prev){
@@ -120,7 +122,7 @@ export const createBinding=(options={})=>{
   try{
    stats.evaluations++;
    if(!problem||!Array.isArray(problem.items)||!problem.frame)return failure('invalid-input','A placement problem needs a frame and items');
-   const t=timeNow(time);
+   const t=timeNow(time,problem);
    if(paused){stats.released++;return identity(problem);}
    if(held){stats.held++;return fromLast(problem);}
    let params;try{params=paramsAt(t);}catch(error){return caught(error);}

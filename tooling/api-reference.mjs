@@ -1458,6 +1458,204 @@ export const referenceGroups = [
         "example": "adaptTopLeftSolver(createTopLeftSolver(), { rules: { gap: 0.1 } });"
       }
     ]
+  },
+  {
+    "title": "Ecmanim adapter: repairs, variants, bindings, time, motion and bake",
+    "scope": "@johnhenry/constrain/ecmanim",
+    "items": [
+      {
+        "name": "createComposition",
+        "signature": "createComposition({ frame, safe?, space?, items, entries?, allowOverlap?, ignore?, repairs? })",
+        "description": "Author a composition as data and ask what is wrong with it. inspect solves it and reports what holds, what limits it, requested and available sizes, proposed adjustments and remaining violations. suggest ranks reversible repairs (translate, relax or release a rule, shrink a gap, widen the safe area, an approved wrapped or variant measurement, drop a label) and previews each on a copy. Nothing is applied until you accept a candidate, and accept refuses a candidate made for an older state.",
+        "arguments": "entries are { name, spec, role, locked, minGap, relax }; a spec is { kind: pin | contain | above | below | leftOf | rightOf, ... } (portable data) or a function (scene, { name }) => rules. A locked entry is never relaxed. suggest takes limit, maxSolves and includeUnresolved. Contrast, hidden ink and arbitrary occlusion are not repaired. A repair that needs reflow is blocked until repairs.approve includes reflow.",
+        "returns": "Returns a Composition. Malformed input throws a TypeError with reason and category. Methods return results: stale-candidate, unknown-candidate, repeated-state and not-approved are rejections that change nothing.",
+        "example": "const comp = createComposition({ frame, items, entries: [{ name: \"title-pin\", spec: { kind: \"pin\", id: \"Title\", at: { y: 2.5 } } }] });\nconst { candidates } = comp.suggest();\nif (candidates[0]) comp.accept(candidates[0]);"
+      },
+      {
+        "name": "createVariantSelector",
+        "signature": "createVariantSelector({ variants, fallback?, hysteresis? })",
+        "description": "Choose among declared variants from external metrics before any solving. A variant matches when its condition holds exactly; the current variant stays while it still matches within the hysteresis margin, so a size near a threshold does not flap. Ties go to the higher priority and then the earlier declaration. The decision lists every candidate and why.",
+        "arguments": "variants are { id, when, priority? }; when is data ({ aspect: { gte: 1 } }, { orientation }, { metric, gte }, all, any, not) or a function (not portable). fallback is original (default), reject or a variant id. hysteresis is a relative margin from 0 to under 1. Missing metrics make a comparison false and are reported.",
+        "returns": "Returns a VariantSelector. peek decides without committing, select commits, override forces a variant. A no-match with fallback reject is a rejection with reason no-match.",
+        "example": "const selector = createVariantSelector({ variants: [{ id: \"wide\", when: { aspect: { gte: 1 } } }, { id: \"tall\", when: { aspect: { lt: 1 } } }], hysteresis: 0.05 });\nselector.select({ width: 1920, height: 1080 });"
+      },
+      {
+        "name": "createVariantScene",
+        "signature": "createVariantScene({ frame, items, rules?, variants, fallback?, hysteresis?, allowReflow? })",
+        "description": "Solve one composition in several output formats. update selects a variant from the metrics, then solves it from the original measurements, so repeated resizing never accumulates transforms. A failed switch changes nothing and returns what was retained. fresh solves independently for comparison.",
+        "arguments": "variants are { id, when, priority?, frame?, safe?, rules?, band?, reflow? }. band reserves a caption band: those items are centered in it and the rest solve in what remains. reflow measurements are used only when allowReflow is true. replaceContent re-solves after content or translation changes, all or nothing.",
+        "returns": "Returns a VariantScene. update returns accepted rects, the variant, the previous one, whether it switched and the decision, or a rejection with retained geometry.",
+        "example": "const vs = createVariantScene({ frame, items, variants });\nconst a = vs.update({ width: 1920, height: 1080 });\nconst b = vs.update({ width: 1080, height: 1920 });"
+      },
+      {
+        "name": "readMetrics",
+        "signature": "readMetrics({ width, height, ...extra })",
+        "description": "Add aspect (width over height) and orientation (landscape, portrait or square within 2 percent) to a metrics object.",
+        "arguments": "width and height must be positive finite numbers when given. Other numbers pass through.",
+        "returns": "Returns a new metrics object. Throws a TypeError with reason invalid-input.",
+        "example": "readMetrics({ width: 1080, height: 1920 }).orientation; // \"portrait\""
+      },
+      {
+        "name": "createBinding",
+        "signature": "createBinding({ rules?, pins?, drivers?, parameters?, clock?, mode?, solve?, fingerprint? })",
+        "description": "Keep relationships true while a scene animates. A binding is a placement solver in the shape of ecmanim's hook (pass binding.solver to attachPlacementHook, or spread hookOptions()) with a lifecycle: named rules you can enable, disable and replace, pins, changing which object drives a rule, yielding an object to an animation, holding a pose, releasing control, observation, simulated edits, snapshots and idempotent disposal (Symbol.dispose too).",
+        "arguments": "rules are (scene, { time, params, driver, movable }) => rules. parameters are numbers, functions of time or tracks, sampled once per logical time (ecmanim's stamp time unless you pass clock). mode strict returns a failure; last-valid keeps the last accepted pose. An animation and a rule on the same property: the rule wins while active; yield the object to let the animation win. Unchanged input is not solved again; dispose leaves nothing retained.",
+        "returns": "Returns a Binding. Methods return results with stable reasons (unknown-rule, detached, infeasible); transaction and simulate check the edit against the last problem and roll back.",
+        "example": "const binding = createBinding({ rules: { follow: (scene, ctx) => equal(scene.ref(\"Label\").left, scene.fixed(\"Anchor\").right + ctx.params.gap, { name: \"follow\" }) }, parameters: { gap: 0.2 } });\nattachPlacementHook(scene, { targets, ...binding.hookOptions() });"
+      },
+      {
+        "name": "createTrack",
+        "signature": "createTrack(keyframes, { extrapolate? })",
+        "description": "Prototype. A numeric parameter over explicit timestamps with easing, hold, step, jumps, endpoints, inverse interpolation and reversal. Every read is a pure function of the time you give, so seek, reverse and repeated reads agree.",
+        "arguments": "keyframes are { t, value, easing? } in time order; the easing shapes the segment that starts there. Two keyframes at one time are a jump (value(t, { side })). At most two share a time. extrapolate clamp (default) or reject.",
+        "returns": "Returns a Track. value throws a RangeError for a rejected time; sample returns a result. inverse lists every solution and says when it is ambiguous.",
+        "example": "const gap = createTrack([{ t: 0, value: 0.2, easing: \"easeInOut\" }, { t: 2, value: 1 }]);\ngap.value(1);"
+      },
+      {
+        "name": "createTimeline",
+        "signature": "createTimeline({ frame, items, parameters?, arrangements?, schedule? })",
+        "description": "Prototype. Switch between arrangements over time while parameters change. A switch without a transition jumps; with one, positions blend while both arrangements read the same parameters, so there is no jump at either end. Evaluations are pure and solve a fresh scene, so the source model is never mutated.",
+        "arguments": "schedule is [{ at, arrangement, transition?: { duration, easing? } }] in order. evaluate(t, { freezeParameters }), sample(times, { signal }), jumpAt(t), interpolate and compare. compare reports where interpolating positions stops matching a real solve (limits, soft preferences, arrangement changes).",
+        "returns": "Returns a Timeline. Evaluations return rects or a rejection naming the arrangement and time.",
+        "example": "const tl = createTimeline({ frame, items, parameters: { gap: gapTrack }, arrangements: { beside, below }, schedule: [{ at: 0, arrangement: \"beside\" }, { at: 2, arrangement: \"below\", transition: { duration: 1 } }] });\ntl.evaluate(2.5);"
+      },
+      {
+        "name": "easings",
+        "signature": "easings",
+        "description": "The named easings that createTrack accepts, each with the function and whether it is monotone. backOut overshoots, so a value can be reached twice.",
+        "arguments": "Read only.",
+        "returns": "Returns a frozen object.",
+        "example": "easings.easeInOut.f(0.5);"
+      },
+      {
+        "name": "planLabelMotion",
+        "signature": "planLabelMotion({ frame, samples, strategy?, window?, minDwell?, hysteresis?, weights?, limits?, budget?, signal? })",
+        "description": "Plan label placements over timed samples so a sequence of valid stills does not flicker. It chooses a side assignment per sample from label-placer candidates, minimising displacement plus side-switch, smoothness, speed and dwell costs. frame-local looks back only; lookahead optimises a window of samples; sequence optimises the whole list for this cost. A candidate that overlaps or leaves the safe area is never chosen, so readability beats continuity.",
+        "arguments": "samples are { time, labels, obstacles?, cut? }. limits are in units per second and per second squared: speed is a soft cost, acceleration is reported only. A cut resets continuity; an infeasible sample holds the previous placement (holdOnInfeasible). budget { solves, ms } degrades later samples to held placements; signal cancels. Deterministic for the same input.",
+        "returns": "Returns a plan with per-sample placements and metrics (displacement, jitter, side switches, overlap duration, runtime, candidates, memory), or a rejection (cancelled, invalid-input).",
+        "example": "const plan = planLabelMotion({ frame, samples, strategy: \"lookahead\", window: 8, minDwell: 0.5 });\nplan.metrics.sideSwitches;"
+      },
+      {
+        "name": "measureMotion",
+        "signature": "measureMotion(samples, { limits?, obstaclesOf?, gap? })",
+        "description": "Measure placed samples: displacement, jitter (direction reversals), side switches, overlap duration, acceleration and limit violations, in time units.",
+        "arguments": "samples are { time, placements, cut?, status? }.",
+        "returns": "Returns the metrics object.",
+        "example": "measureMotion(plan.samples, { limits: { speed: 6 } });"
+      },
+      {
+        "name": "checkClearance",
+        "signature": "checkClearance({ paths, obstacles?, clearance?, frameRates? })",
+        "description": "Check the motion between keyframes. The sampled results (at 15, 30 and 60 fps by default) are evidence of what a renderer would draw and can miss a fast crossing. The continuous result tests every straight segment exactly and is a guarantee only if the renderer moves linearly between your keyframes, which it states.",
+        "arguments": "paths is { id: [{ time, rect }] }; obstacles are { id, rect } or { id, path }. clearance is the required separation.",
+        "returns": "Returns { ok, proof, continuous, sampled, note }. proof is collision or clear-if-linear; it is never a blanket guarantee.",
+        "example": "checkClearance({ paths: motionPaths(plan), obstacles, clearance: 0.05 });"
+      },
+      {
+        "name": "motionPaths",
+        "signature": "motionPaths(plan)",
+        "description": "The label paths of a plan as { id: [{ time, rect }] }, ready for checkClearance.",
+        "arguments": "A plan from planLabelMotion.",
+        "returns": "Returns an object of paths.",
+        "example": "const paths = motionPaths(plan);"
+      },
+      {
+        "name": "bakePlacements",
+        "signature": "bakePlacements({ samples | times + solveAt, space?, source, solver, mode?, tolerance?, interpolation?, authoring?, previous?, signal? })",
+        "description": "Bake accepted placements into versioned plain data: tracks keyed by object id and explicit times, with the coordinate space, source fingerprint, fonts, camera and solver settings. keyframes mode keeps only the samples linear interpolation needs, within tolerance at the source samples. The authoring is stored in its own field.",
+        "arguments": "source.fingerprint and solver.fingerprint are required. A repeated time with different rectangles, a time going back or a non-finite rectangle is invalid-input. A failed or cancelled bake returns a rejection (bake-failed, cancelled) with the previous bake as retained; there is never a partial bake.",
+        "returns": "Returns { ok: true, bake } or a rejection.",
+        "example": "const baked = bakePlacements({ times, solveAt: t => plan(t), source: { fingerprint: \"scene-v3\" }, solver: { fingerprint: \"labels\" }, mode: \"keyframes\" });"
+      },
+      {
+        "name": "checkBake",
+        "signature": "checkBake(input)",
+        "description": "Validate untrusted bake data without changing it. Reasons follow the snapshot conventions: malformed with a path, unknown-kind, unsupported-version, future-version (never downgraded). It does not throw on hostile input.",
+        "arguments": "Any value.",
+        "returns": "Returns { ok: true, bake } or a rejection with detail.path.",
+        "example": "checkBake(JSON.parse(text));"
+      },
+      {
+        "name": "migrateBake",
+        "signature": "migrateBake(input)",
+        "description": "Bring a bake to the current version. Version 1 is the only version, so this validates and returns it; older data would be migrated here and newer data is refused.",
+        "arguments": "Any value.",
+        "returns": "Returns { ok: true, bake } or a rejection.",
+        "example": "migrateBake(JSON.parse(text));"
+      },
+      {
+        "name": "createBakedTrack",
+        "signature": "createBakedTrack(bake, { inputs? })",
+        "description": "Replay a bake without a solver: random access in any order, frame stepping, pause, play, absolute and idempotent apply, and explicit invalidation. With inputs, every read checks that the source, fonts, camera, solver and space still match; otherwise it answers stale-bake with what changed.",
+        "arguments": "The bake must pass checkBake (else a TypeError with reason). apply(time, { write, measure? }) writes absolute rectangles and skips objects already there, so applying twice never doubles a move. Outside the range the end values hold (clamped).",
+        "returns": "Returns a BakedTrack. Reads return rects or a rejection (stale-bake, invalid-input, unknown-target).",
+        "example": "const track = createBakedTrack(bake, { inputs: { source: { fingerprint: \"scene-v3\" } } });\ntrack.at(1.25);"
+      },
+      {
+        "name": "mergeBakes",
+        "signature": "mergeBakes(bakes)",
+        "description": "Combine bakes that play together (different objects) or one after another (the same object at different times). Spaces must match.",
+        "arguments": "An object driven by two bakes at overlapping times is duplicate-id. A merge drops the authoring.",
+        "returns": "Returns { ok: true, bake } or a rejection.",
+        "example": "mergeBakes([labelsBake, arrowsBake]);"
+      },
+      {
+        "name": "editBake",
+        "signature": "editBake(bake, { id, time, rect })",
+        "description": "Edit one sample of a bake by hand. Returns a new bake that records the edit; static data you can keep editing.",
+        "arguments": "id must have a track. unbake discards edits and lists them.",
+        "returns": "Returns { ok: true, bake } or a rejection.",
+        "example": "editBake(bake, { id: \"Label#1\", time: 0.5, rect });"
+      },
+      {
+        "name": "unbake",
+        "signature": "unbake(bake)",
+        "description": "Restore the procedural side: the authoring that was kept when baking. Samples alone never reveal the rules that produced them, so a bake without authoring cannot be inverted and a merged bake keeps none.",
+        "arguments": "Returns the authoring and any edits that are discarded.",
+        "returns": "Returns { ok: true, authoring, discarded } or a rejection with reason inverse-impossible.",
+        "example": "const back = unbake(bake); if (back.ok) binding.restore(back.authoring.snapshot);"
+      },
+      {
+        "name": "rebake",
+        "signature": "rebake(bake, options?)",
+        "description": "Bake again with the same times and mode, keeping the authoring. Use it after an input changed. On failure the old bake is returned as retained.",
+        "arguments": "options override source, solver, authoring, solveAt and the rest of the bake options.",
+        "returns": "Returns the same as bakePlacements.",
+        "example": "rebake(bake, { solveAt, source: { fingerprint: \"scene-v4\" } });"
+      },
+      {
+        "name": "compareBake",
+        "signature": "compareBake(bake, procedural, { tolerance?, baked?, times? })",
+        "description": "Compare baked geometry with procedural geometry at every kept sample time and at the midpoints between them, within a tolerance. Pass baked to compare rendered measurements of both sides instead of rectangles.",
+        "arguments": "procedural(time) returns { id: Rect } or { ok, rects }. times limits the probes to the given times (for example the source samples a lossy bake guarantees).",
+        "returns": "Returns { ok, max, perId, probes, violations, intermediate } or a rejection (bake-failed).",
+        "example": "compareBake(bake, t => solveAt(t), { tolerance: 1e-3 });"
+      },
+      {
+        "name": "createBakeStore",
+        "signature": "createBakeStore()",
+        "description": "Hold the last good bake. A failed or cancelled bake leaves it unchanged.",
+        "arguments": "None.",
+        "returns": "Returns a BakeStore with current, bake, rebake and clear.",
+        "example": "const store = createBakeStore(); store.bake(options);"
+      },
+      {
+        "name": "bakeBinding",
+        "signature": "bakeBinding(binding, { times, problemAt, source, mode?, tolerance?, signal?, previous? })",
+        "description": "Bake what a binding places over time. The binding's snapshot is kept as the authoring so restoreBinding can bring the live binding back. The binding itself is not changed.",
+        "arguments": "problemAt(time) returns the placement problem at that time.",
+        "returns": "Returns { ok: true, bake } or a rejection.",
+        "example": "bakeBinding(binding, { times, problemAt, source: { fingerprint: \"scene-v3\" } });"
+      },
+      {
+        "name": "restoreBinding",
+        "signature": "restoreBinding(binding, bake)",
+        "description": "Restore a live binding from a bake made by bakeBinding: flags, pins, drivers and yielded objects return and control is handed back. The rule builders must already be registered on the binding.",
+        "arguments": "The authoring must be a binding snapshot.",
+        "returns": "Returns { ok: true } or a rejection (inverse-impossible, unknown-rule).",
+        "example": "restoreBinding(binding, bake);"
+      }
+    ]
   }
 ];
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
