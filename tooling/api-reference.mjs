@@ -358,12 +358,12 @@ export const referenceGroups = [
         "example": "model.transaction(m => { m.edit(\"x\", 2); m.edit(\"y\", 5); });"
       },
       {
-        "name": "model.preview",
-        "signature": "model.preview(fn)",
-        "description": "Run an isolated trial, restoring history and values on exit. External side effects still occur.",
-        "arguments": "Synchronous callback receiving the model. No nesting, gestures or history navigation.",
-        "returns": "Candidate values or failure.",
-        "example": "const trial = model.preview(m => m.edit(\"x\", 2));"
+        "name": "model.simulate",
+        "signature": "model.simulate(fn)",
+        "description": "Run the callback that transaction accepts, then always roll back. Values, rules, handles, history, diagnostics and notifications are never committed, including on rejection or throw. External side effects still occur.",
+        "arguments": "Synchronous callback receiving the model. Nesting, async functions, promise returns, gestures and history navigation throw TypeError or Error.",
+        "returns": "The candidate result or failure transaction would return from the same state. Exceptions propagate.",
+        "example": "const trial = model.simulate(m => m.edit(\"x\", 2));"
       },
       {
         "name": "model.explain",

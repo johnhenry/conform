@@ -23,7 +23,7 @@ stop();
 ## Make changes safely
 
 ```js
-const candidate = model.preview(m => m.edit(duration, 12));
+const candidate = model.simulate(m => m.edit(duration, 12));
 console.log(candidate.values.duration, model.values.duration); // 12, 30
 const changed = model.transaction(m => {
   m.disable(cap.handle);
@@ -34,7 +34,25 @@ model.redo();
 model.enable(cap.handle); // reapplies the limit
 ```
 
-Each step solves in order. Use a single `add` or `replace` for rules that must enter together. One failed mutation rolls back the whole callback even if ignored. Exceptions roll back and propagate. A successful transaction makes at most one history entry and one notification. Preview always rolls back and returns detached candidate values. IDs can skip numbers. Neither operation reverses external side effects. Use synchronous callbacks only. Nested batches, undo, redo and gestures are unavailable inside a batch.
+Each step solves in order. Use a single `add` or `replace` for rules that must enter together. One failed mutation rolls back the whole callback even if ignored. Exceptions roll back and propagate.
+
+### `simulate(fn)` and `transaction(fn, { name })`
+
+Both take the same synchronous callback and run it against a staged copy of the model. Give a callback to `simulate` to see what `transaction` would do, then give the same callback to `transaction` to do it:
+
+```js
+const edit = m => { m.edit(duration, 12); return m.value(duration); };
+const trial = model.simulate(edit); // candidate or failure, nothing committed
+if (trial.ok) model.transaction(edit, { name: 'Shorten clip' });
+```
+
+- **Same outcome.** From the same starting state the two calls return the same candidate values, the same failure (`reason`, `message`, `values`) and rethrow the same exception. `transaction` then keeps the result, as one undo step and at most one notification. `simulate` never does.
+- **Nothing committed.** A simulation never changes values, rules, rule handles (the next ID is the one an untouched model would hand out), undo and redo history, `undoLabel`, `redoLabel`, `canReset`, `explain` diagnostics or subscriber notifications. This holds when a step is rejected, when the callback throws and when it returns a promise.
+- **Nested.** Calling `simulate` or `transaction` inside either one throws, as do `undo`, `redo` and `beginEdit`. A listener cannot start one during a notification.
+- **Asynchronous.** An `async` function, or a callback that returns a thenable, throws `TypeError`. A callback that returns a promise has already run when this is detected, and its model edits are rolled back. Await your own work first, then call `simulate` or `transaction` synchronously.
+- **Model edits versus side effects.** Rollback covers edits made through the model. It cannot undo what your callback does elsewhere: network requests, DOM writes, logging or changes to your own variables. Keep callbacks pure or collect effects after you read the result.
+
+This is the model-side half of the pairing with Window Algebra's batch and simulation API ([johnhenry/window-algebra#17](https://github.com/johnhenry/window-algebra/issues/17)). Window Algebra stages every window command in a callback, and `simulate(fn)` there never notifies, renders, runs effects or commits history. The shared contract is the same: one callback shape, a dry run that leaves no trace, and a real run with one history step. Constrain stays independent. It does not import Window Algebra, so a host that uses both runs one callback against each library and commits only when both candidates are acceptable.
 
 ```js
 const drag = samples => {

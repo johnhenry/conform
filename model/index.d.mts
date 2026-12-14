@@ -76,8 +76,8 @@ export interface Lifecycle<V,R,M,Path extends string=string,E extends Expression
  observe(target:Path|E,listener:(value:number|undefined)=>void):Disposable;
  /** Group mutations into one undo step. Failed changes roll back the group. */
  transaction(fn:(model:M)=>unknown,options?:{name?:string}):R;
- /** Evaluate edits without committing them to the live model. */
- preview(fn:(model:M)=>unknown):R;
+ /** Run the same callback as transaction in a staging area and always roll back. Never commits values, rules, handles, history, diagnostics or notifications. External side effects still happen. @example model.simulate(m => m.edit(x, 2)) */
+ simulate(fn:(model:M)=>unknown):R;
  enable(handle:Handle|string):R;disable(handle:Handle|string):R;reset():R;clone():M;
  /** Compare the latest requested value to the accepted value and limiting rules. */
  explain(target:Path|E):{requested:number|null;accepted:number;limitedBy:string[]};

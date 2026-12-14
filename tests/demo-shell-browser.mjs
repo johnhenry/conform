@@ -124,7 +124,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   await page.waitForURL(base+'/#colors');
   assert.ok(await page.locator('#color-hue').isVisible());
   await page.waitForFunction(()=>Boolean(globalThis.apiDemo));
-  for(const legacy of ['/editor.html','/studio.html']){await page.goto(base+legacy);await page.waitForURL(base+'/workspace.html');assert.equal(await page.locator('#canvas').count(),1);}
+  for(const legacy of ['/editor.html','/studio.html']){await page.goto(base+legacy);await page.waitForURL(base+'/workspace.html');await page.waitForSelector('#canvas [data-id]');assert.equal(await page.locator('#canvas').count(),1);}
   assert.deepEqual(errors,[]);
   const native=await browser.newPage({javaScriptEnabled:false});await native.goto(base+'/api.html');assert.ok(await native.locator('[data-api-method]').count()>=40);assert.equal(await native.locator('.demo-header nav a').count(),4);await native.locator('.demo-header a[href="./"]').first().click();await native.waitForURL(base+'/');assert.equal(await native.locator('.demo-header [aria-current="page"]').textContent(),'Start');await native.close();
   console.log(`${name}: shared theme, navigation, anchors, keyboard skip, mobile and no-JS shell passed`);

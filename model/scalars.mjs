@@ -104,7 +104,7 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
   if(e.tree)return solver.value(e,solved.values);
   return e.constant+Object.entries(e.terms).reduce((v,[path,n])=>v+n*solved.values[path],0);
  };
- return lifecycle(api,{capture:()=>clone(state),restore:s=>{state=clone(s);},past,future,remember,idle,attempt,result,trace,replay,evaluate:e=>e.tree?solver.value(e,state.values):api.value(expression(e)),from:snapshot=>from(snapshot,{solver})});
+ return lifecycle(api,{counter:{read:()=>sequence,write:n=>{sequence=n;}},capture:()=>clone(state),restore:s=>{state=clone(s);},past,future,remember,idle,attempt,result,trace,replay,evaluate:e=>e.tree?solver.value(e,state.values):api.value(expression(e)),from:snapshot=>from(snapshot,{solver})});
 };
 createModel.from=(saved,{solver}={})=>{
  if(saved?.version!==1||saved.kind!=='scalars'||!saved.bounds)throw new TypeError('Invalid scalar snapshot');
