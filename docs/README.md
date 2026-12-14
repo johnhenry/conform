@@ -18,6 +18,7 @@ For typed projects, follow the [TypeScript guide](typescript.md) for inference, 
 - [Pure core](core.md) for reducers, workers and reproducible edits over plain-data states and commands.
 - [Colors](colors.md) for OKLCH channels, complementary hues and gamut handling.
 - [Workspace](editor.md) for an editor with persistent relationships and conflict recovery.
+- [Measured 2D compositions](ecmanim.md) for the optional ecmanim adapter: scene conversion, anchors, collision-free placement and crowded labels.
 - [Runners](runners.md) for workers, cancellation, deadlines, cleanup and custom adapters.
 - [Specialized solvers](specialized-solvers.md) for five runnable examples with schemas and numerical limits.
 - [Solver lab](solver-lab.md) for live editing, rendering and playback.
