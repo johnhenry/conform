@@ -1,8 +1,73 @@
 {
  "source": {
-  "commit": "3a39f2793a87517d8ebd72eea15a8c9864b23b90",
+  "commit": "50beca65f6ec827868ffbad015309e878d3021c1",
   "ref": "HEAD",
   "note": "Numbers rounded to 9 decimals."
+ },
+ "lifecycle": {
+  "attach": {
+   "ok": true,
+   "state": "active"
+  },
+  "attached": {
+   "gap": 0.3,
+   "state": "active"
+  },
+  "again": "invalid-input",
+  "paused": {
+   "state": "paused",
+   "alphaMoved": 0.15,
+   "gap": 0.15
+  },
+  "resumed": {
+   "state": "active",
+   "gap": 0.3
+  },
+  "held": {
+   "state": "frozen",
+   "moved": [
+    0,
+    0,
+    0
+   ]
+  },
+  "unheld": {
+   "state": "active",
+   "gap": 0.3
+  },
+  "detached": {
+   "outcome": "applied",
+   "state": "detached"
+  },
+  "free": {
+   "alphaMoved": 0.09
+  },
+  "second": "unchanged",
+  "disposed": {
+   "disposed": true,
+   "hookState": "detached",
+   "retained": {
+    "rules": 0,
+    "pins": 0,
+    "observers": 0,
+    "cache": 0,
+    "problem": 0,
+    "hook": 0,
+    "parameters": 0
+   }
+  }
+ },
+ "rendered": {
+  "frames": 10,
+  "pixels": 576000,
+  "differingPixels": 0,
+  "inkPixels": 8551,
+  "maxChannelDifference": 0,
+  "maxBoundsDeviation": 0,
+  "size": {
+   "width": 320,
+   "height": 180
+  }
  },
  "frame": {
   "x": -7.111111,
@@ -508,5 +573,5 @@
   "ok": true,
   "outcome": "applied"
  },
- "fingerprint": "constrain-binding:{\"custom\":null,\"drivers\":[],\"held\":false,\"mode\":\"strict\",\"parameters\":[[\"gap\",\"fn:t=>.2+.2*t\"]],\"paused\":false,\"pins\":[],\"rules\":[[\"stack\",true,\"fn:(sc,ctx)=>[below(sc.ref(ids[1]),sc.ref(ids[0]),{gap:ctx.params.gap,name:'stack:1'}),below(sc.ref(ids[2]),sc.ref(ids[1]),{gap:ctx.params.gap,name:'stack:2'})]\"]],\"yielded\":[]}"
+ "fingerprint": "constrain-binding:{\"custom\":null,\"drivers\":[],\"held\":false,\"mode\":\"strict\",\"parameters\":[[\"gap\",\"fn:t=>.2+.2*t\"]],\"paused\":false,\"pins\":[],\"rules\":[[\"stack\",true,\"fn:(sc,ctx)=>[below(sc.ref(ids[1]),sc.ref(ids[0]),{gap:ctx.params.gap,name:'stack:1'}),below(sc.ref(ids[2]),sc.ref(ids[1]),{gap:ctx.params.gap,name:'stack:2'})]\"]],\"timeIndependent\":false,\"yielded\":[]}"
 }

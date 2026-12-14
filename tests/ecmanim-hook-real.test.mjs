@@ -58,6 +58,18 @@ const check=data=>{
  const live=make(ids);const viaBinding=bakeBinding(live,{times:[.1,.5],problemAt:t=>({...problems[0],stamp:{...problems[0].stamp,time:t}}),source:{fingerprint:'hook-scene'}});
  assert.equal(viaBinding.ok,true);
  assert.equal(restoreBinding(make(ids),viaBinding.bake).ok,true);assert.equal(unbake(baked.bake).reason,'inverse-impossible');
+ // the binding's lifecycle against the real hook (attach, pause, resume, hold = freeze, unhold, detach, re-attach, Symbol.dispose)
+ const L=data.lifecycle;
+ assert.deepEqual(L.attach,{ok:true,state:'active'});near(L.attached.gap,.3,1e-6);assert.equal(L.again,'invalid-input','one attachment at a time');
+ assert.equal(L.paused.state,'paused');assert.ok(L.paused.alphaMoved>.1,'a paused binding lets the animation move the label');assert.ok(L.paused.gap<.3-.1);
+ assert.equal(L.resumed.state,'active');near(L.resumed.gap,.3,1e-6);
+ assert.equal(L.held.state,'frozen');for(const m of L.held.moved)near(m,0,1e-9);
+ assert.equal(L.unheld.state,'active');near(L.unheld.gap,.3,1e-6);
+ assert.deepEqual(L.detached,{outcome:'applied',state:'detached'});assert.ok(L.free.alphaMoved>.05);assert.equal(L.second,'unchanged');
+ assert.deepEqual(L.disposed,{disposed:true,hookState:'detached',retained:{rules:0,pins:0,observers:0,cache:0,problem:0,hook:0,parameters:0}});
+ // a rendered comparison: the live binding and its bake (no solver, no hook) draw the same pixels and measure the same bounds in ecmanim's own renderer
+ const rd=data.rendered;
+ assert.ok(rd.frames>=10&&rd.inkPixels>0,'something was drawn');assert.equal(rd.differingPixels,0);assert.equal(rd.maxChannelDifference,0);assert.ok(rd.maxBoundsDeviation<1e-6);
 };
 
 test('a constrain binding in ecmanim\'s real placement hook, then baked and replayed (captured run)',()=>check(read()));
