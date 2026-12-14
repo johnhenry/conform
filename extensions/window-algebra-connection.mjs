@@ -4,7 +4,7 @@
 // manager transaction: one undo step for the link and the placements it caused, atomic, replayable, and saved with the workspace.
 // The connection itself holds only what is not state: listeners, the one-gesture bypass, the stage subscription and the
 // placements a reflow should return to. Disposing it releases those; the links stay with the workspace.
-import {LINK_VERSION,POLICY_NAME,INTEGRITY_NAME,NAMESPACE,involved,plain,decodeValue,readCarriers,registration,checkLink,readLinks,suspensions,activeLinks,componentOf,failure,categoryOf,validLinkId,overCap} from './window-algebra-links.mjs';
+import {LINK_VERSION,BASE_DOCUMENT_VERSION,fromManager,POLICY_NAME,INTEGRITY_NAME,NAMESPACE,involved,plain,decodeValue,readCarriers,registration,checkLink,readLinks,suspensions,activeLinks,componentOf,failure,categoryOf,validLinkId,overCap} from './window-algebra-links.mjs';
 import {solve,sameRect,sentence,contradicts,EPSILON} from './window-algebra-solve.mjs';
 const FIELDS=['x','y','width','height'];
 const GEOMETRY=new Set(['window/move','window/resize']);
@@ -23,13 +23,6 @@ const partition=links=>{
   out.push(comp);
  }
  return out;
-};
-/** Turn a rejected manager result into the adapter's contract. What else the manager said (and that it was the manager) is under `detail`. */
-const fromManager=(result,fallback)=>{
- const failed=result.failed;
- const reason=failed?.reason??result.reason??fallback;
- const detail=result.detail??failed?.detail;
- return {ok:false,outcome:'rejected',reason,category:result.category??failed?.category??categoryOf(reason),message:`The manager refused: ${reason}`,detail:{...(detail===undefined?{}:isObject(detail)?detail:{value:detail}),source:'window-algebra'}};
 };
 /** The links a saved workspace holds: from the slot, or from the carrier rules of a 0.2.0 state. A rejection names what is wrong with them. */
 const linksOfData=data=>{
@@ -100,17 +93,28 @@ export const connect=(floating,wm,options={})=>{
  };
  const run=(name,body,{result,dryRun=false,gesture,label}={})=>{
   // `gesture` joins the edit to the open gesture's undo step (a persistent snap on release): its commands go straight to the manager, one after another, instead of through a transaction (which would close the gesture).
-  const out=dryRun?wm.simulate(body):gesture!==undefined?joined(body):wm.transaction(body,{name:label??name});
+  const out=dryRun?wm.simulate(body):gesture!==undefined?joined(body,gesture):wm.transaction(body,{name:label??name});
   if(!out.ok)return fromManager(out,'rejected');
   return {ok:true,outcome:out.outcome,edits:out.edits??[],steps:out.steps,...(dryRun?{dryRun:true,state:out.state}:{wa:out}),...(result?result(out):{})};
  };
- const joined=body=>{
+ const joined=(body,gesture)=>{
+  // Every command goes to the manager one after another, to the open gesture's step. The first refusal stops the rest, and what was already applied is put back (the windows, then the links), so the gesture's step ends as the drop alone left it.
+  const before=state();
   let failed=null;
   const note=r=>{if(!r.ok&&!failed)failed=r;return r;};
-  body({dispatch:(command,meta)=>note(wm.dispatch(command,meta)),setExtensionData:(ns,value,meta)=>note(wm.setExtensionData(ns,value,meta)),removeExtensionData:(ns,meta)=>note(wm.removeExtensionData(ns,meta))});
-  return failed??{ok:true,outcome:'applied'};
+  const guarded=fn=>(...args)=>failed??note(fn(...args));
+  body({dispatch:guarded((command,meta)=>wm.dispatch(command,meta)),setExtensionData:guarded((ns,value,meta)=>wm.setExtensionData(ns,value,meta)),removeExtensionData:guarded((ns,meta)=>wm.removeExtensionData(ns,meta))});
+  if(!failed)return {ok:true,outcome:'applied'};
+  const now=state(),meta={gesture};
+  for(const [id,win] of Object.entries(now.windows)){
+   const was=before.windows[id]?.placement;
+   if(was&&!sameRect(rectOf(was),rectOf(win.placement)))wm.dispatch({type:'window/resize',id,...rectOf(was),bypass:[POLICY_NAME]},meta);
+  }
+  const slot=before.extensions?.[NAMESPACE];
+  if(slot===undefined){if(now.extensions?.[NAMESPACE]!==undefined)wm.removeExtensionData(NAMESPACE,meta);}
+  else if(JSON.stringify(now.extensions?.[NAMESPACE]?.value)!==JSON.stringify(slot.value))wm.setExtensionData(NAMESPACE,slot.value,meta);
+  return failed;
  };
-
  /** Write the whole link list into a staged manager (the slot), and drop the carrier rules a 0.2.0 state kept the links in. */
  const persist=(m,st,list,{quiet=false,gesture}={})=>{
   const meta=quiet?{history:false}:gesture!==undefined?{gesture}:undefined;
@@ -471,7 +475,7 @@ export const connect=(floating,wm,options={})=>{
   export(){return exportLinks(state());},
   /** Replace or merge links from a document, placing the windows, in one step. */
   import(doc,opts={}){
-   const {mode='replace',place:placing=true,only}=opts;
+   const {mode='replace',place:placing=true,only,restoring}=opts;
    const bad=guard();if(bad)return bad;
    const read=checkLinkDocument(doc);
    if(!read.ok)return read;
@@ -482,13 +486,21 @@ export const connect=(floating,wm,options={})=>{
    if(mode!=='merge'&&mode!=='replace')return failure('invalid-input','mode is "replace" or "merge"',{option:'mode'});
    const list=[...keep,...read.links];
    const big=overCap(list);if(big)return big;
-   let moves=[];
+   let moves=[],restored=[],from=st;
+   // `restoring` ({ id: rect }) puts windows back where they were in the same step, before the links are placed from there: nothing is ever active and violated in between.
+   if(restoring!==undefined){
+    if(!isObject(restoring))return failure('invalid-input','restoring is { id: rect }',{option:'restoring'});
+    const back=Object.entries(restoring).filter(([id,rect])=>Object.hasOwn(st.windows,id)&&isObject(rect)&&!sameRect(rectOf(st.windows[id].placement),rect));
+    restored=back.map(([id])=>id);
+    if(back.length)from={...st,windows:{...st.windows,...Object.fromEntries(back.map(([id,rect])=>[id,{...st.windows[id],placement:{...st.windows[id].placement,...rectOf(rect)}}]))}};
+   }
    // `only` limits placing to the named links (a reconcile that changes one group places that group, not every link in the list).
    const target=only===undefined?read.links.filter(l=>l.enabled).map(l=>l.id):only;
-   if(placing){const p=planned(st,list,target);if(!p.ok)return p.failure;moves=p.moves;}
+   if(placing){const p=planned(from,list,target);if(!p.ok)return p.failure;moves=p.moves;}
    else{const bad=contradicts(list);if(bad)return bad;}
    const {history,gesture,dryRun=false,name:label}=opts;
-   return run('Import links',m=>{place(m,moves,{history,gesture});persist(m,st,list,{quiet:history===false,gesture});},{dryRun,gesture,label,result:()=>({links:read.links.map(l=>l.id),moved:Object.freeze(moves)})});
+   const back=restored.map(id=>({id,to:rectOf(restoring[id])}));
+   return run('Import links',m=>{place(m,back,{history,gesture});place(m,moves,{history,gesture});persist(m,st,list,{quiet:history===false,gesture});},{dryRun,gesture,label,result:()=>({links:read.links.map(l=>l.id),moved:Object.freeze(moves),...(restoring===undefined?{}:{restored})})});
   },
   /** Restore a saved workspace (`wm.snapshot()` data or its JSON string). Link data is checked first; a refusal changes nothing, in the manager or in the links. */
   restore(saved){
@@ -520,7 +532,9 @@ export const connect=(floating,wm,options={})=>{
  function decorateDry(command){return decorate(command,{dry:true}).command;}
 };
 /** The links as a versioned plain-data document. */
-export const exportLinks=st=>({kind:'constrain/window-algebra/links',version:LINK_VERSION,links:readLinks(st).links.map(l=>({id:l.id,members:[...l.members],axis:l.axis,order:l.order,gap:l.gap,size:l.size,align:l.align,enabled:l.enabled,...(l.span?.length?{span:[...l.span]}:{})}))});
+/** A links document for a list of link records: version 3 only when a link spans (an older reader can read the rest). */
+export const linksDocument=list=>({kind:'constrain/window-algebra/links',version:list.some(l=>l.span?.length)?LINK_VERSION:BASE_DOCUMENT_VERSION,links:list.map(l=>({id:l.id,members:[...l.members],axis:l.axis,order:l.order,gap:l.gap,size:l.size,align:l.align,enabled:l.enabled,...(l.span?.length?{span:[...l.span]}:{})}))});
+export const exportLinks=st=>linksDocument(readLinks(st).links);
 /** Validate a links document without touching anything. `{ ok: true, links }` or a rejection: `malformed`, `unsupported-version`, `future-version`. */
 export const checkLinkDocument=doc=>{
  if(!isObject(doc)||doc.kind!=='constrain/window-algebra/links'||!Array.isArray(doc.links))return failure('malformed','Not a links document');

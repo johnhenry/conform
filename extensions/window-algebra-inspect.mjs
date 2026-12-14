@@ -4,7 +4,7 @@
 // requested, adjusted or moved indirectly and the rules behind each, and the ways out of a refusal. `createLinkOverlay` then draws
 // them with Window Algebra's overlay, which only annotates the stage: it never takes a click, never moves focus and never touches
 // history. Nothing here imports Window Algebra; the overlay and the manager are the ones the host hands in.
-import {readLinks,involved,failure} from './window-algebra-links.mjs';
+import {readLinks,involved,failure,fromManager,POLICY_NAME} from './window-algebra-links.mjs';
 const GEOMETRY=['x','y','width','height'];
 const rectOf=p=>({x:p.x,y:p.y,width:p.width,height:p.height});
 const round=v=>Math.round(v*100)/100;
@@ -36,26 +36,62 @@ export const traceField=(source,window,field)=>{
 };
 /** Every window a rule involves: the ones to highlight when someone asks what a rule affects. */
 export const affectedBy=rule=>[...new Set(rule?.windows??[])];
-const DIMENSION={x:['minWidth','maxWidth'],width:['minWidth','maxWidth','widthIncrement','aspectRatio'],y:['minHeight','maxHeight'],height:['minHeight','maxHeight','heightIncrement','aspectRatio']};
-/** What an edit did, field by field. `requested`: the window and fields the command named, accepted as asked. `adjusted`: the same window, a value that is not what was asked (or a field it did not name, such as the anchored edge of a resize). `indirect`: another window a rule moved. Each field says which rules (and native limits) stand behind it.
- *  `result` is the manager's result for the command (or a preview), `command` the command, `state` the state after (for the links and limits; defaults to `result.state`). */
-export const explainEdit=({command,result,state}={})=>{
+const EPS=1e-6;
+/** Which native limits of a window are *at work* on `field` for a value `accepted` that was asked as `requested`: a minimum or maximum the value sits on, an increment it was rounded to, an aspect ratio. */
+const bindingLimits=(constraints,field,requested,accepted)=>{
+ const out=[],rest=[];
+ for(const [limit,value] of Object.entries(constraints??{})){
+  const dim=field==='width'?'Width':field==='height'?'Height':null;
+  if(limit==='aspectRatio'){(dim?(requested!==accepted?out:rest):rest).push([limit,value]);continue;}
+  if(!dim||!limit.endsWith(dim)){continue;}
+  const kind=limit.slice(0,-dim.length);
+  if(kind==='min'||kind==='max')(typeof value==='number'&&Math.abs(accepted-value)<EPS?out:rest).push([limit,value]);
+  else if(kind==='width'||kind==='height'||limit==='widthIncrement'||limit==='heightIncrement')(typeof value==='number'&&value>0&&requested!==accepted&&Math.abs(accepted/value-Math.round(accepted/value))*value<1e-4?out:rest).push([limit,value]);
+ }
+ return [out,rest];
+};
+/** How far each window is from the edited one through the rules (the edited window is 0). */
+const distances=(rules,root)=>{
+ const dist=new Map(root===undefined?[]:[[root,0]]);
+ for(let queue=[...dist.keys()];queue.length;){
+  const next=[];
+  for(const id of queue)for(const rule of rules)if(rule.windows.includes(id))for(const w of rule.windows)if(!dist.has(w)){dist.set(w,dist.get(id)+1);next.push(w);}
+  queue=next;
+ }
+ return dist;
+};
+/** What an edit did, field by field. `requested`: the window and fields the command named, accepted as asked. `adjusted`: the same window, a value that is not what was asked (or a field it did not name, such as the anchored edge of a resize). `indirect`: another window a rule moved.
+ *  Each changed field says what stands behind it, and only what actually changed it in this command: `because` is the rules that moved it (a rule counts when it can set the field and ties the window to one nearer the edit, so the rule that merely passed a change along, or one about an unrelated link, is not named), `couldSet` the other rules that can set that field but did not, `limits` the window's native limits that are *at work* (the value sits on the limit, or was rounded to an increment), `otherLimits` the rest.
+ *  `result` is the manager's result for the command (or a preview), `command` the command, `state` the state after (for the links and limits; defaults to `result.state`). Window Algebra 0.3.0's provenance sharpens it: `result.policies` says whether the links ran for the command and which windows they moved (`companions`), and `settled` (the policy context's `ctx.settled`, `{ id: { changedBy } }`) names who moved a value away from what was asked. */
+export const explainEdit=({command,result,state,settled}={})=>{
  if(!result||typeof result!=='object')throw new TypeError('explainEdit needs { command, result }');
  const after=state??result.state,links=after?readLinks(after).links:[];
  const target=typeof command?.id==='string'?command.id:undefined;
  const asked=new Set(GEOMETRY.filter(k=>command&&Object.hasOwn(command,k)));
+ const rules=links.filter(l=>l.enabled!==false).flatMap(linkRules);
+ const dist=distances(rules,target);
+ const policies=result.policies,ran=policies===undefined||(policies.effective??[]).some(p=>p.name===POLICY_NAME);
+ const moved=policies?.companions===undefined?null:new Set([...policies.companions,...(target===undefined?[]:[target])]);
  const fields=[];
  for(const edit of result.edits??[]){
   if(!GEOMETRY.includes(edit.field))continue;
   const own=edit.id===target;
   const status=!own?'indirect':asked.has(edit.field)&&edit.requested===edit.accepted?'requested':'adjusted';
-  const because=status==='requested'?[]:traceField(links,edit.id,edit.field);
-  const limits=status==='requested'||!after?[]:Object.keys(after.windows?.[edit.id]?.constraints??{}).filter(k=>DIMENSION[edit.field]?.includes(k)).map(limit=>({kind:'native-limit',window:edit.id,limit,value:after.windows[edit.id].constraints[limit]}));
-  fields.push({window:edit.id,field:edit.field,requested:edit.requested,accepted:edit.accepted,status,because,limits});
+  let because=[],couldSet=[],limits=[],otherLimits=[];
+  if(status!=='requested'){
+   const candidates=traceField(links,edit.id,edit.field);
+   const here=dist.get(edit.id);
+   const prov=settled?.[edit.id];
+   const byLinks=ran&&(moved===null||moved.has(edit.id))&&(prov===undefined||[...(prov.changedBy??[]),...(prov.askedBy??[])].includes(POLICY_NAME));
+   because=byLinks?candidates.filter(rule=>rule.windows.some(w=>w!==edit.id&&dist.has(w)&&(own||dist.get(w)<here))):[];
+   couldSet=candidates.filter(rule=>!because.includes(rule));
+   if(after){[limits,otherLimits]=bindingLimits(after.windows?.[edit.id]?.constraints,edit.field,edit.requested,edit.accepted).map(list=>list.map(([limit,value])=>({kind:'native-limit',window:edit.id,limit,value})));}
+  }
+  fields.push({window:edit.id,field:edit.field,requested:edit.requested,accepted:edit.accepted,status,because,couldSet,limits,otherLimits});
  }
  const ids=status=>[...new Set(fields.filter(f=>f.status===status).map(f=>f.window))];
- const rules=[...new Map(fields.flatMap(f=>f.because).map(r=>[r.id,r])).values()];
- return Object.freeze({ok:result.ok!==false,window:target,fields:Object.freeze(fields),requested:ids('requested'),adjusted:ids('adjusted'),indirect:ids('indirect'),rules:Object.freeze(rules)});
+ const named=[...new Map(fields.flatMap(f=>f.because).map(r=>[r.id,r])).values()];
+ return Object.freeze({ok:result.ok!==false,window:target,fields:Object.freeze(fields),requested:ids('requested'),adjusted:ids('adjusted'),indirect:ids('indirect'),rules:Object.freeze(named)});
 };
 const normalize=refusal=>{
  const detail=refusal?.detail??{};
@@ -78,7 +114,7 @@ export const applyRecovery=({wm,connection},action)=>{
  if(!action||typeof action.action!=='string')return failure('invalid-input','A recovery action is { action, ... }');
  switch(action.action){
   case 'cancel':return {ok:true,outcome:'unchanged',edits:[]};
-  case 'undo':{if(!wm.canUndo)return failure('nothing-to-undo','There is nothing to undo');const out=wm.undo();return out.ok===false?failure(out.reason??'rejected','Undo was refused',{source:'window-algebra'}):{ok:true,outcome:'applied',edits:[]};}
+  case 'undo':{if(!wm.canUndo)return failure('nothing-to-undo','There is nothing to undo');const out=wm.undo();return out.ok===false?fromManager(out,'rejected'):{ok:true,outcome:'applied',edits:[]};}
   case 'bypass-next':connection.bypass.next();return {ok:true,outcome:'applied',edits:[]};
   case 'disable-link':return connection.disable(action.link);
   case 'remove-link':return connection.remove(action.link);
@@ -148,7 +184,7 @@ export const linkAnnotations=(scene,{selected}={})=>{
 export const createLinkOverlay=(overlay,{wm,connection,snap,gapHandle=true,onSelect,onPreview}={})=>{
  if(!overlay||typeof overlay.show!=='function'||typeof overlay.session!=='function')throw new TypeError('createLinkOverlay needs a Window Algebra overlay (createOverlay)');
  if(!wm||!connection)throw new TypeError('createLinkOverlay needs { wm, connection }');
- let closed=false,selected=null,preview=null,session=null,highlighted=[];
+ let closed=false,selected=null,preview=null,session=null,highlighted=[],traced=null;
  const shown=new Set();
  const listeners=new Set();
  const clearSession=()=>{if(session){try{session.cancel();}catch{}session=null;}};
@@ -165,7 +201,19 @@ export const createLinkOverlay=(overlay,{wm,connection,snap,gapHandle=true,onSel
   for(const a of list)overlay.show(a);
   for(const id of [...shown])if(!keep.has(id)&&!id.startsWith('trace:')){overlay.remove(id);shown.delete(id);}
   for(const a of list)shown.add(a.id);
+  drawTrace();
   for(const l of [...listeners])l({selected});
+ };
+ /** The marks of the current trace, where the windows are now: they follow every change, and are gone when what they explain is. */
+ const drawTrace=()=>{
+  const rules=traced===null?[]:typeof traced==='string'?describeLinks(wm,connection).links.flatMap(l=>l.rules).filter(r=>r.id===traced):traceField(wm.getState(),traced.window,traced.field);
+  const st=wm.getState(),ids=[...new Set(rules.flatMap(affectedBy))].filter(id=>Object.hasOwn(st.windows,id));
+  const want=new Set(ids.map(id=>`trace:${id}`));
+  for(const key of highlighted)if(!want.has(key)&&shown.has(key)){overlay.remove(key);shown.delete(key);}
+  for(const id of ids){const key=`trace:${id}`;overlay.show({kind:'outline',id:key,rect:rectOf(st.windows[id].placement),logical:true,windows:[id],label:`${id}: ${rules.map(r=>r.text).join('; ')}`});shown.add(key);}
+  highlighted=[...want];
+  if(!rules.length)traced=null;
+  return rules;
  };
  const handle=(link,d,id)=>{
   const x=link.axis==='x',mid={x:(d.a.x+d.b.x)/2,y:(d.a.y+d.b.y)/2};
@@ -233,20 +281,17 @@ export const createLinkOverlay=(overlay,{wm,connection,snap,gapHandle=true,onSel
   /** Outline every window a rule involves (an id from `linkRules`), or the rules that explain `window`'s `field`; replaces the earlier trace. */
   trace(target){
    if(closed)return [];
-   api.untrace();
-   const rules=typeof target==='string'?describeLinks(wm,connection).links.flatMap(l=>l.rules).filter(r=>r.id===target):traceField(wm.getState(),target.window,target.field);
-   const st=wm.getState(),ids=[...new Set(rules.flatMap(affectedBy))].filter(id=>Object.hasOwn(st.windows,id));
-   ids.forEach(id=>{const key=`trace:${id}`;overlay.show({kind:'outline',id:key,rect:rectOf(st.windows[id].placement),logical:true,windows:[id],label:`${id}: ${rules.map(r=>r.text).join('; ')}`});shown.add(key);highlighted.push(key);});
-   return rules;
+   traced=target;
+   return drawTrace();
   },
-  untrace(){for(const key of highlighted){if(shown.has(key)){overlay.remove(key);shown.delete(key);}}highlighted=[];},
+  untrace(){traced=null;drawTrace();},
   /** Draw a candidate that is not from the snap controller, e.g. a link being edited in the inspector: `result` is a dry-run result of `connection.add/update`. */
   propose(result,note){
    if(closed)return;
    clearSession();session=overlay.session('proposal');drawProposal(session,result,note);
   },
-  /** Remove what `propose` drew (a cancel). */
-  cancel(){clearSession();},
+  /** A cancel: remove what `propose` drew, and the trace. */
+  cancel(){clearSession();api.untrace();},
   refresh(){draw();},
   clear(){api.untrace();clearSession();for(const id of [...shown]){overlay.remove(id);}shown.clear();},
   dispose(){

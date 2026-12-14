@@ -103,7 +103,7 @@ The optional [Window Algebra entry](window-algebra.md) uses the same fields for 
 
 | `reason` | `category` | Class | Typical cause |
 | --- | --- | --- | --- |
-| `invalid-input`, `malformed`, `unsupported-version`, `future-version` | `invalid` | Malformed input | A bad link option, or link data that is unreadable, older than any readable version or newer than this release |
+| `invalid-input`, `self-referential-condition`, `malformed`, `unsupported-version`, `future-version` | `invalid` | Malformed input | A bad link option, a group condition that reads what the group itself places, or link data that is unreadable, older than any readable version or newer than this release |
 | `unknown-target`, `foreign-reference`, `unknown-link`, `unknown-group`, `no-candidate` | `missing` | Absent target | A member window that does not exist, a reference from another manager, a link id or stale handle, a group that was never defined, or no window close enough to link to |
 | `duplicate-link`, `infeasible`, `limit-exceeded`, `stage-unavailable`, `disposed`, `nonportable`, `nothing-to-undo` | `conflict` | Refused | A link id in use, windows that cannot satisfy the links and limits at once (`detail.blockedBy`), more than 6 windows in one group, contradictory links in a restore or import, no usable stage, a disposed connection |
 | `solver-threw` | `failed` | Internal | An unexpected solver error |

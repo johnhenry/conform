@@ -85,6 +85,15 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit}).filter(([k
   near(p.x,e.x+e.width+40,'with Constrain: gap');near(p.width,e.width,'equal widths');near(p.y,e.y,'aligned tops');
   assert.equal(await page.textContent('#mode-out'),'With Constrain');
   const undoAfterSwitch=await page.textContent('#undo-label');
+  assert.equal(undoAfterSwitch,'Switch to With Constrain','switching modes is a step of its own, named for what it does');
+  await page.click('#undo');await settle(page);
+  assert.equal(await page.isChecked('input[name=mode][value=alone]'),true,'undo moved the radios with the state');
+  assert.equal(await page.textContent('#mode-out'),'Window Algebra alone');
+  assert.equal((await links(page)).find(l=>l.id==='pair').enabled,false);
+  await page.click('#redo');await settle(page);
+  assert.equal(await page.isChecked('input[name=mode][value=constrain]'),true,'and so does redo');
+  assert.equal(await page.textContent('#mode-out'),'With Constrain');
+  assert.equal(await page.textContent('#undo-label'),'Switch to With Constrain');
 
   // ---- with Constrain: real gestures keep the pair
   const bar2=await titleOf(page,'editor');
@@ -189,11 +198,31 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit}).filter(([k
   assert.match(await marks(page,'[role=button]').getAttribute('aria-label'),/Adjust the gap of pair/);
   // decoration never takes a click
   const deco=await marks(page,'[data-kind=distance]').first().evaluate(el=>getComputedStyle(el).pointerEvents);assert.equal(deco,'none');
+  // a change from the inspector shows its preview first; the second press keeps it
+  const labelBefore=await page.textContent('#undo-label'),gapBefore=(await links(page))[0].gap;
   await page.fill('#insp-gap','60');await page.click('#insp-apply');await settle(page);
+  assert.ok(await marks(page,'[data-kind=preview]').count()>=1,'Apply previews before it commits');
+  assert.match(await page.textContent('#insp-note'),/Preview: .*again to keep it/);
+  assert.equal((await links(page))[0].gap,gapBefore,'nothing changed yet');assert.equal(await page.textContent('#undo-label'),labelBefore,'and no history entry');
+  await page.click('#insp-apply');await settle(page);
+  assert.equal(await marks(page,'[data-kind=preview]').count(),0,'the preview is gone once kept');
   e=await place(page,'editor');p=await place(page,'preview');near(p.x,e.x+e.width+60,'the inspector edited the gap');
-  await page.click('#insp-toggle');await settle(page);
+  await page.click('#insp-toggle');await settle(page);assert.equal((await links(page))[0].enabled,true,'Turn off previews first');await page.click('#insp-toggle');await settle(page);
   assert.equal((await links(page))[0].enabled,false);assert.match(await page.textContent('#insp-links option:checked'),/disabled/);
-  await page.click('#insp-toggle');await settle(page);assert.equal((await links(page))[0].enabled,true);
+  await page.click('#insp-toggle');await page.click('#insp-toggle');await settle(page);assert.equal((await links(page))[0].enabled,true);
+  // a preview is cancelled by Escape, and by changing the field
+  await page.fill('#insp-gap','70');await page.click('#insp-apply');assert.ok(await marks(page,'[data-kind=preview]').count()>=1);
+  await page.keyboard.press('Escape');assert.equal(await marks(page,'[data-kind=preview]').count(),0,'Escape cancels the preview');
+  assert.equal(await page.evaluate(()=>compareDemo.view.selected),'pair','and keeps the selection');
+  // the inspector is not rebuilt under the person: a half-typed value and the focused control survive changes elsewhere
+  await page.fill('#insp-gap','77');await page.focus('#insp-gap');
+  await page.evaluate(()=>{compareDemo.wm.move('console',{x:61,y:355});compareDemo.wm.move('console',{x:62,y:356});});await settle(page);
+  assert.equal(await page.inputValue('#insp-gap'),'77','a typed value is not overwritten');
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'insp-gap','and focus stays');
+  const kept=await page.evaluate(()=>{const o=document.querySelector('#insp-links option');o.dataset.mark='same';return true;});
+  await page.evaluate(()=>compareDemo.wm.move('console',{x:63,y:357}));await settle(page);
+  assert.equal(await page.evaluate(()=>document.querySelector('#insp-links option').dataset.mark),'same',`the list keeps its nodes (${kept})`);
+  await page.fill('#insp-gap','60');await page.evaluate(()=>document.querySelector('#insp-gap').blur());
   // the gap handle by keyboard: arrows preview (no history), Enter keeps, Escape cancels
   const handle=marks(page,'[role=button]');await handle.focus();
   const label0=await page.textContent('#undo-label');
@@ -209,7 +238,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit}).filter(([k
   // why did it move: drag and read the explanation
   const eb=await titleOf(page,'editor');await drag(page,center(eb),{x:center(eb).x+30,y:center(eb).y+20});
   const text=await page.textContent('#insp-explain');assert.match(text,/requested editor/);assert.match(text,/moved indirectly preview/);
-  await page.locator('#insp-explain button:has-text("Trace")').first().click();
+  await page.locator('#insp-explain button:not([hidden]):has-text("Trace")').first().click();
   assert.ok(await marks(page,'[data-kind=outline]').count()>=1);
   // keyboard navigation in both directions, and Escape clears every highlight
   await page.evaluate(()=>compareDemo.connection.add({id:'second',members:['preview','console'],axis:'y',gap:10,size:'none'}));await settle(page);
@@ -222,6 +251,9 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit}).filter(([k
   await page.evaluate(()=>compareDemo.connection.remove('second'));
   // add and delete from the inspector
   await page.selectOption('#add-first','editor');await page.selectOption('#add-second','console');await page.fill('#add-gap','8');await page.selectOption('#add-axis','y');
+  await page.click('#add-link');await settle(page);
+  assert.ok(!(await links(page)).some(l=>l.members.join()==='editor,console'),'Add link previews first');
+  assert.ok(await marks(page,'[data-kind=preview]').count()>=0);
   await page.click('#add-link');await settle(page);
   assert.ok((await links(page)).some(l=>l.members.join()==='editor,console'));
   await page.click('#insp-delete');await settle(page);
@@ -238,6 +270,15 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit}).filter(([k
   await page.locator('#insp-recovery button:has-text("Close the gap")').click();await settle(page);
   assert.equal((await links(page))[0].gap,0,'recovery closed the gap');
   await page.click('#undo');await settle(page);
+  assert.equal(await page.textContent('#undo-label'),'Make the windows at least 450 px wide','the impossible configuration is one step, with its limits');
+  await page.click('#undo');await settle(page);
+  assert.deepEqual(await page.evaluate(()=>['editor','preview'].map(id=>compareDemo.wm.getState().windows[id].constraints.minWidth)),[160,160],'one undo took both limits back');
+  // a recovery that removes its own button leaves focus somewhere sensible
+  await page.click('#impossible');await settle(page);
+  await page.locator('#insp-recovery button:has-text("Undo")').focus();
+  await page.locator('#insp-recovery button:has-text("Undo")').press('Enter');await settle(page);
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'insp-links','after Undo, focus goes to the list of links');
+  assert.equal(await page.locator('#insp-recovery [role=alert]').count(),0);
 
   // ---- groups and conditions
   await reset(page);await page.evaluate(()=>compareDemo.connection.enable('pair',{history:false}));
@@ -262,6 +303,12 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit}).filter(([k
   assert.equal(await page.evaluate(()=>compareDemo.wm.getState().windows.preview.mode),'tiled');
   assert.match(await page.textContent('#groups-out'),/follow: inactive/);
   await page.click('#preview-mode');await settle(page);assert.equal(await page.evaluate(()=>compareDemo.wm.getState().windows.preview.mode),'floating');
+  // the groups follow the mode, and an undo of the switch brings them back
+  await mode(page,'alone');
+  assert.ok(!(await links(page)).some(l=>l.id.startsWith('group:')),'alone: no group acts');
+  await page.click('#undo');await settle(page);await page.waitForTimeout(100);await settle(page);
+  assert.equal(await page.isChecked('input[name=mode][value=constrain]'),true,'undoing the switch turns Constrain back on');
+  assert.ok((await links(page)).some(l=>l.id.startsWith('group:terminals')),'and the groups act again');
   // both features off: the independent comparison is intact
   await page.uncheck('#groups-on');await settle(page);
   assert.equal(await page.textContent('#groups-out'),'off');assert.ok(!(await links(page)).some(l=>l.id.startsWith('group:')));

@@ -38,20 +38,20 @@ const packConstrain=async name=>{
   // --ignore-scripts skips `prepack`, which needs the WASM build: the geometry extension is not part of this matrix
   const {stdout}=await sh('npm',['pack','--ignore-scripts','--json','--pack-destination',temp],{cwd:root});
   const packed=JSON.parse(stdout)[0],file=path.join(temp,packed.filename);
-  entry={label:'constrain dev (packed)',spec:`file:${file}`,version:packed.version,commit:await gitHead(root),tarball:packed.filename,sha:await lock(file)};
+  entry={build:'development',label:'constrain dev (packed)',spec:`file:${file}`,version:packed.version,commit:await gitHead(root),tarball:packed.filename,sha:await lock(file)};
  }else{
   const version=name==='latest'?(await sh('npm',['view','@johnhenry/constrain','version'])).stdout.trim():name;
-  entry={label:`constrain ${version} (published)`,spec:version,version,commit:undefined,integrity:(await sh('npm',['view',`@johnhenry/constrain@${version}`,'dist.integrity']).catch(()=>({stdout:''}))).stdout.trim()||undefined};
+  entry={build:'published',label:`constrain ${version} (published)`,spec:version,version,commit:undefined,integrity:(await sh('npm',['view',`@johnhenry/constrain@${version}`,'dist.integrity']).catch(()=>({stdout:''}))).stdout.trim()||undefined};
  }
  builds.constrain.set(name,entry);return entry;
 };
 const prepareWindowAlgebra=async name=>{
  if(builds.windowAlgebra.has(name))return builds.windowAlgebra.get(name);
  let entry;
- if(name==='none')entry={label:'window-algebra not installed',spec:null};
+ if(name==='none')entry={build:'none',label:'window-algebra not installed',spec:null};
  else if(name==='published'||/^\d+\.\d+\.\d+/.test(name)){
   const version=name==='published'?(await sh('npm',['view','@johnhenry/window-algebra','version'])).stdout.trim():name;
-  entry={label:`window-algebra ${version} (published)`,spec:version,version,integrity:(await sh('npm',['view',`@johnhenry/window-algebra@${version}`,'dist.integrity']).catch(()=>({stdout:''}))).stdout.trim()||undefined};
+  entry={build:'published',label:`window-algebra ${version} (published)`,spec:version,version,integrity:(await sh('npm',['view',`@johnhenry/window-algebra@${version}`,'dist.integrity']).catch(()=>({stdout:''}))).stdout.trim()||undefined};
  }else{
   const local=name.startsWith('path:')?name.slice(5):name==='dev'&&process.env.WINDOW_ALGEBRA?process.env.WINDOW_ALGEBRA:null;
   const dir=local??path.join(temp,`wa-${name.replace(/\W/g,'_')}`);
@@ -59,7 +59,7 @@ const prepareWindowAlgebra=async name=>{
   const version=JSON.parse(await readFile(path.join(dir,'package.json'),'utf8')).version;
   const {stdout}=await sh('npm',['pack','--json','--pack-destination',temp],{cwd:dir});
   const packed=JSON.parse(stdout)[0];
-  entry={label:`window-algebra ${version} (development ${name==='dev'?'main':name})`,spec:`file:${path.join(temp,packed.filename)}`,version,commit:await gitHead(dir),sha:await lock(path.join(temp,packed.filename))};
+  entry={build:'development',label:`window-algebra ${version} (development ${name==='dev'?'main':name})`,spec:`file:${path.join(temp,packed.filename)}`,version,commit:await gitHead(dir),sha:await lock(path.join(temp,packed.filename))};
  }
  builds.windowAlgebra.set(name,entry);return entry;
 };
@@ -71,12 +71,12 @@ const consume=async(constrainName,waName,{extra=[],label}={})=>{
  await mkdir(dir,{recursive:true});
  const deps={typescript:'5.9.3',semver:'7.7.2',...(c?{'@johnhenry/constrain':c.spec}:{}),...(w.spec?{'@johnhenry/window-algebra':w.spec}:{}),...Object.fromEntries(extra.map(e=>[e,'latest']))};
  await writeFile(path.join(dir,'package.json'),JSON.stringify({private:true,type:'module',dependencies:deps}));
- await cp(path.join(here,'types.mts'),path.join(dir,'types.mts'));await cp(path.join(here,'types-current.mts'),path.join(dir,'types-current.mts'));await cp(path.join(here,'consumer.mjs'),path.join(dir,'consumer.mjs'));
+ await cp(path.join(here,'types.mts'),path.join(dir,'types.mts'));await cp(path.join(here,'types-current.mts'),path.join(dir,'types-current.mts'));await cp(path.join(here,'consumer.mjs'),path.join(dir,'consumer.mjs'));await cp(path.join(here,'classify.mjs'),path.join(dir,'classify.mjs'));
  const row={combination:label??`${c?.label??'constrain not installed'} + ${w.label}`,constrain:c&&{version:c.version,commit:c.commit,sha:c.sha,integrity:c.integrity},windowAlgebra:w.spec&&{version:w.version,commit:w.commit,sha:w.sha,integrity:w.integrity},node:process.version,checks:[]};
  try{
   // --legacy-peer-deps: a peer range this Constrain does not satisfy is a finding (the consumer reports it), not an install failure
   await sh('npm',['install','--ignore-scripts','--legacy-peer-deps','--no-audit','--no-fund','--prefer-offline'],{cwd:dir});
-  const {stdout}=await sh(process.execPath,['consumer.mjs',JSON.stringify({constrain:Boolean(c),windowAlgebra:Boolean(w.spec),ecmanim:extra.includes('ecmanim')})],{cwd:dir});
+  const {stdout}=await sh(process.execPath,['consumer.mjs',JSON.stringify({constrain:Boolean(c),windowAlgebra:Boolean(w.spec),ecmanim:extra.includes('ecmanim'),builds:{constrain:c?.build,windowAlgebra:w.build}})],{cwd:dir});
   row.checks=JSON.parse(stdout.trim().split('\n').at(-1)).checks;
  }catch(error){row.checks=[{name:'install and run',status:'fail',detail:String(error.stderr??error.message).split('\n').slice(0,6).join(' | ')}];}
  row.dir=dir;

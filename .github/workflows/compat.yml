@@ -32,8 +32,11 @@ jobs:
         with:
           node-version: 26
       - run: npm ci --ignore-scripts
+      # Inputs reach the shell as environment variables, never spliced into the script text.
       - name: Matrix
-        run: node tooling/compat-matrix.mjs --constrain dev,0.1.0 --window-algebra "${{ github.event.inputs.window-algebra || 'published,main,none' }}" --json compat-report.json
+        env:
+          WINDOW_ALGEBRA_BUILDS: ${{ github.event.inputs.window-algebra || 'published,main,none' }}
+        run: node tooling/compat-matrix.mjs --constrain dev,0.1.0 --window-algebra "$WINDOW_ALGEBRA_BUILDS" --json compat-report.json
       - name: Composition matrix
         if: github.event.inputs.composition == 'true'
         run: node tooling/compat-matrix.mjs --composition --json compat-composition.json

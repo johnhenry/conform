@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WA,near,place,desk} from './window-algebra-helpers.mjs';
-import {createGroups,checkPredicate,evaluatePredicate,readLinks} from '../extensions/window-algebra.mjs';
+import {createGroups,checkPredicate,evaluatePredicate,readLinks,describeLinks} from '../extensions/window-algebra.mjs';
 
 const R=(x,y,width=200,height=120)=>({x,y,width,height});
 const term=(id,x,extra={})=>({placement:R(x,40),title:`Terminal ${id}`,...extra});
@@ -138,7 +138,8 @@ test('overlapping groups: the higher priority claims a window; shared windows st
  assert.deepEqual(owned(wm,'high')[0].members,['t2','t3']);
  assert.equal(owned(wm,'low').length,0,'t1 alone is a singleton once t2 and t3 are claimed');
  groups.exclude('t3',{group:'high'});
- assert.equal(owned(wm,'high').length,0);assert.deepEqual(owned(wm,'low')[0].members,['t1','t3'].filter(x=>x!=='t2').length?['t1','t3']:[]);
+ assert.equal(owned(wm,'high').length,0,'t2 alone is a singleton: it claims nothing');
+ assert.deepEqual(owned(wm,'low')[0].members,['t1','t2','t3'],'so the group below has all three');
  groups.include('t3',{group:'high'});groups.exclude('t1');
  assert.deepEqual(owned(wm,'high')[0].members,['t2','t3']);assert.equal(owned(wm,'low').length,0);
 });
@@ -246,13 +247,20 @@ test('the transition is one atomic edit; geometry is retained on release by defa
  keep.wm.dispatch({type:'window/set-title',id:'editor',title:'x'});
  keep.groups.setInputs({k:1});
  // release through an input condition
- const a=pair(),after=[];
+ const a=pair();
+ /** Every notification of the manager is a whole transition: no state in which an active link is violated. */
+ const seen=(d)=>{const states=[];const stop=d.wm.subscribe(st=>{const scene=describeLinks(d.wm,d.connection);states.push({links:readLinks(st).links.map(l=>l.id),violated:scene.links.filter(l=>l.status.state==='active'&&l.distances.some(x=>!x.holds)).map(l=>l.id)});});return {states,stop};};
  a.groups.define({id:'g',members:['editor','preview'],link:{gap:20,size:'width'},release:'keep',when:{input:'on',op:'equals',value:true}});
  a.groups.setInputs({on:false});a.sync();assert.equal(owned(a.wm,'g').length,0);
- a.groups.setInputs({on:true});a.sync();
+ const on=seen(a);
+ a.groups.setInputs({on:true});a.sync();on.stop();
  const linked=place(a.wm,'preview');assert.notDeepEqual(linked,R(400,40,300,200));
- a.groups.setInputs({on:false});a.sync();
+ assert.equal(on.states.length,1,'activation is one transition: the links and the placement arrive together');
+ assert.deepEqual(on.states[0].violated,[]);assert.equal(on.states[0].links.length,1);
+ const off=seen(a);
+ a.groups.setInputs({on:false});a.sync();off.stop();
  assert.equal(owned(a.wm,'g').length,0);assert.deepEqual(place(a.wm,'preview'),linked,'retained');
+ assert.equal(off.states.length,1,'release is one transition');assert.deepEqual(off.states[0].links,[]);
  const b=pair();
  b.groups.define({id:'g',members:['editor','preview'],link:{gap:20,size:'width'},release:'restore',when:{input:'on',op:'equals',value:true}});
  b.groups.setInputs({on:true});b.sync();
@@ -260,7 +268,6 @@ test('the transition is one atomic edit; geometry is retained on release by defa
  const out=(()=>{b.groups.setInputs({on:false});return b.sync();})();
  assert.deepEqual(place(b.wm,'preview'),R(400,40,300,200),'restored to where it was before the group acted');
  assert.ok(out.changes.some(c=>c.change==='released'&&c.geometry==='restored'));
- assert.ok(after.length===0);
 });
 
 test('a condition on the group\'s own output moves at most once per outside change and never loops',()=>{
@@ -285,7 +292,8 @@ test('a missing dependency, manual suspension and a failed activation are each e
  assert.equal(s.state,'failed','activation failed: two 400 px windows do not fit 700');
  assert.ok(s.blockedBy.length>0);assert.equal(owned(wm,'g').length,0,'nothing was half applied');
  groups.suspend('g');assert.equal(groups.status('g').state,'suspended');
- assert.equal(groups.resume('g').ok,true);
+ const again=groups.resume('g');
+ assert.equal(again.ok,false,'it is still impossible, and resume says so');assert.equal(again.reason,'infeasible');assert.equal(again.category,'conflict');
  groups.setInputs({on:undefined});sync();
  assert.deepEqual(groups.status('g').condition.missing,['input:on']);
 });
@@ -301,7 +309,7 @@ test('floating and tiled: a link follows its window only while it floats',()=>{
 });
 
 test('a breakpoint composed with automatic membership, with cancellation, disposal, undo and replay',()=>{
- const {wm,groups,open,sync,connection}=board({t1:term(1,20),t2:term(2,320)});
+ const {wm,groups,open,sync,connection,floating}=board({t1:term(1,20),t2:term(2,320)});
  groups.define({...TERMINALS,otherwise:{axis:'y',gap:8,size:'width'},when:{input:'stageWidth',op:'gte',value:900}});
  groups.setInputs({stageWidth:1200});sync();
  assert.equal(owned(wm)[0].axis,'x');
@@ -312,10 +320,17 @@ test('a breakpoint composed with automatic membership, with cancellation, dispos
  const hold=connection.bypass.hold();groups.setInputs({stageWidth:1300});
  assert.equal(sync().outcome,'deferred');assert.equal(owned(wm)[0].axis,'y');hold.dispose();sync();assert.equal(owned(wm)[0].axis,'x');
  // undo and redo ride the step before
- wm.undo();sync();wm.redo();sync();
- // replay lands on the same state
- const again=WA.replay(wm.origin,wm.log,wm.extensions,{extensionData:undefined});
- assert.ok(again);
+ const live=wm.getState(),liveLinks=readLinks(live).links.map(l=>({id:l.id,members:l.members,axis:l.axis}));
+ assert.equal(wm.canUndo,true);wm.undo();sync();
+ assert.notDeepEqual(wm.getState(),live,'undo changed something');
+ const stepBack=wm.getState();
+ assert.equal(wm.canRedo,true);wm.redo();sync();
+ assert.deepEqual(wm.getState(),live,'redo returns to the state the undo left');
+ assert.deepEqual(readLinks(wm.getState()).links.map(l=>({id:l.id,members:l.members,axis:l.axis})),liveLinks);
+ assert.notDeepEqual(stepBack,live);
+ // replay lands on the same state, links and all
+ const again=WA.replay(wm.origin,wm.log,wm.extensions,{extensionData:floating.extensionData});
+ assert.deepEqual(again,wm.getState(),'replay deep-equals the live state');
  // disposal: no more reconciling, links stay
  groups.dispose();groups.dispose();
  open('t4',term(4,900));assert.equal(groups.reconcile().reason,'disposed');

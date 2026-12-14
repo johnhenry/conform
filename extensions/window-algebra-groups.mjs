@@ -4,7 +4,8 @@
 // (by workspace, by parent), in which order, and which link they get. A condition (`when`) says when the group acts, with an
 // optional second layout for when it does not. The controller reconciles the links it owns (ids `group:<group>:<bucket>`) against
 // the manager's accepted state: one atomic edit per group, never touching a link it does not own, and never looping on its own output.
-import {failure,readLinks,involved,MAX_COMPONENT,validLinkId} from './window-algebra-links.mjs';
+import {failure,readLinks,MAX_COMPONENT,validLinkId,checkLink} from './window-algebra-links.mjs';
+import {linksDocument} from './window-algebra-connection.mjs';
 const OPS=['equals','notEquals','in','startsWith','endsWith','includes','gt','gte','lt','lte','exists'];
 const DOC_KIND='constrain/window-algebra/groups',DOC_VERSION=1;
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -76,12 +77,6 @@ export const evaluatePredicate=(p,scope={},path='$')=>{
  const checked=checkPredicate(p);
  if(!checked.ok)throw Object.assign(new TypeError(checked.message),{reason:checked.reason,category:checked.category,detail:checked.detail});
  const s={...scope,missing:new Set()};
- const go=(q,where)=>{
-  if('all' in q)return q.all.every((x,i)=>go(x,`${where}.all[${i}]`));
-  if('any' in q)return q.any.some((x,i)=>go(x,`${where}.any[${i}]`));
-  if('not' in q)return !go(q.not,`${where}.not`);
-  return leaf(q,s,where);
- };
  // Every branch is evaluated (so memory and `missing` do not depend on short-circuiting).
  const full=(q,where)=>{
   if('all' in q){const r=q.all.map((x,i)=>full(x,`${where}.all[${i}]`));return r.every(Boolean);}
@@ -89,8 +84,15 @@ export const evaluatePredicate=(p,scope={},path='$')=>{
   if('not' in q)return !full(q.not,`${where}.not`);
   return leaf(q,s,where);
  };
- void go;
  return {value:full(p,path),missing:[...s.missing].sort()};
+};
+/** The window tests of a predicate that read what a group's links decide: a window's placement. `[{ window, field }]`, in order. */
+export const placementReads=(p,out=[])=>{
+ if(!isObject(p))return out;
+ for(const key of ['all','any'])if(Array.isArray(p[key]))for(const item of p[key])placementReads(item,out);
+ if('not' in p)placementReads(p.not,out);
+ if(typeof p.window==='string'&&typeof p.field==='string'&&(p.field==='placement'||p.field.startsWith('placement.')))out.push({window:p.window,field:p.field});
+ return out;
 };
 const LINK_KEYS=['axis','order','gap','size','align','span'];
 const specOf=link=>link&&Object.fromEntries(LINK_KEYS.filter(k=>link[k]!==undefined).map(k=>[k,link[k]]));
@@ -133,18 +135,13 @@ const normalize=def=>{
  const link=specOf(def.link??{});
  if(link.span!==undefined||def.otherwise?.span!==undefined)return bad('A group link does not take span',{option:'link'});
  const probe=(spec,option)=>{
-  const r=spec===null?{ok:true}:(()=>{const c=failureFree(spec);return c;})();
+  const r=spec===null?{ok:true}:checkLink({id:'probe',members:['a','b'],...spec});
   return r.ok?null:{...r,detail:{...r.detail,option}};
  };
  const problem=probe(link,'link')??(def.otherwise!==undefined?probe(def.otherwise,'otherwise'):null);
  if(problem)return problem;
  const clean={id:def.id,...(def.match!==undefined?{match:def.match}:{members:[...def.members]}),groupBy,order,link,...(def.otherwise!==undefined?{otherwise:def.otherwise===null?null:specOf(def.otherwise)}:{}),...(def.when!==undefined?{when:def.when}:{}),release,minMembers,overflow,priority,exclude:[...exclude],missing};
  return {ok:true,group:clean,portable,nonportable};
-};
-import {checkLink} from './window-algebra-links.mjs';
-const failureFree=spec=>{
- const c=checkLink({id:'probe',members:['a','b'],...spec});
- return c.ok?c:c;
 };
 /** Create the group controller for a manager and its link connection.
  *  Options: `schedule(task)` says when a coalesced reconcile runs (default: a microtask); `inputs` are the starting external inputs. */
@@ -158,6 +155,16 @@ export const createGroups=(wm,connection,options={})=>{
  let inputs={...(options.inputs??{})};
  const listeners=new Set();
  const state=()=>wm.getState();
+ // Which window is which: ids can be reused, so the controller numbers each window it sees come into existence (in creation order). A restore and `order: 'created'` go by that number.
+ const seqs=new Map();
+ let seqCounter=0,deferred=false;
+ const track=st=>{
+  for(const id of Object.keys(st.windows))if(!seqs.has(id))seqs.set(id,++seqCounter);
+  for(const id of [...seqs.keys()])if(!Object.hasOwn(st.windows,id))seqs.delete(id);
+ };
+ track(state());
+ // The gestures that are open (id to the window they move): a reconcile that would change links waits for them to end.
+ const open=new Map();
  const exclusionKey=(window,group)=>`${group??'*'}|${window}`;
  const owned=(links,gid)=>links.filter(l=>l.id.startsWith(`group:${gid}:`));
  const value=(win,groupBy)=>groupBy==='workspace'?win.workspace:groupBy==='parent'?win.parent:groupBy==='none'?'all':win[groupBy.field];
@@ -168,6 +175,15 @@ export const createGroups=(wm,connection,options={})=>{
   return evaluatePredicate(def.match,{window:win,state:st}).value;
  };
  const eligibleWindow=(st,id)=>{const w=st.windows[id];return w&&w.role==='window'&&w.status!=='minimized';};
+ /** A condition that reads what its own group places would chase its own output: refused. `null`, or the refusal naming the fields. A function condition cannot be inspected. */
+ const selfReference=g=>{
+  if(g.when===undefined||typeof g.when==='function')return null;
+  const st=state(),own=g.members?new Set(g.members):null;
+  const hits=placementReads(g.when).filter(r=>own?own.has(r.window):Object.hasOwn(st.windows,r.window)&&matches(g,st,r.window));
+  if(!hits.length)return null;
+  const fields=[...new Map(hits.map(r=>[`${r.window}|${r.field}`,r])).values()];
+  return failure('self-referential-condition',`The condition of group ${JSON.stringify(g.id)} reads ${fields.map(f=>`${f.window}.${f.field}`).join(', ')}, which the group's own links place: it would follow its own output. Use another window's field or an external input.`,{option:'when',group:g.id,fields});
+ };
  /** The decision for one group: is it active, who belongs, in which buckets. */
  const plan=(def,st,claimed)=>{
   const gid=def.id;
@@ -180,38 +196,43 @@ export const createGroups=(wm,connection,options={})=>{
    if(condition.missing.length&&def.missing==='hold'&&active.has(gid))on=active.get(gid);
   }
   const ordered=Object.keys(st.windows).filter(id=>!exclusions.has(exclusionKey(id,gid))&&!exclusions.has(exclusionKey(id))&&!def.exclude.includes(id)&&!claimed.has(id)&&matches(def,st,id)&&eligibleWindow(st,id));
+  const wanted=on?def.link:def.otherwise;
   const buckets=new Map();
   for(const id of ordered){
    const win=st.windows[id],raw=value(win,def.groupBy),key=raw===null||raw===undefined?'none':String(raw);
    if(!buckets.has(key))buckets.set(key,[]);
    buckets.get(key).push(id);
   }
-  const created=id=>{const list=st.workspaces?.[st.windows[id].workspace]?.windows??[];const i=list.indexOf(id);return i<0?Infinity:i;};
+  const created=id=>seqs.get(id)??Infinity;
   const compare=def.order==='title'?(a,b)=>text(st.windows[a].title??'',st.windows[b].title??'')||text(a,b):def.order==='created'?(a,b)=>created(a)-created(b)||text(a,b):text;
   const out=[];
   for(const [key,ids] of [...buckets].sort((a,b)=>text(a[0],b[0]))){
    ids.sort(compare);
-   const info={key,id:bucketId(gid,key),all:ids,members:ids,left:[]};
+   const info={key,id:bucketId(gid,key),all:ids,members:ids,left:[],acts:false};
    if(ids.length>MAX_COMPONENT){
     if(def.overflow==='skip'){info.members=[];info.left=ids.map(id=>({id,reason:'limit-exceeded'}));info.state='limited';}
     else{info.members=ids.slice(0,MAX_COMPONENT);info.left=ids.slice(MAX_COMPONENT).map(id=>({id,reason:'limit-exceeded'}));info.state='limited';}
    }
+   // Only a bucket that will really hold a link claims its windows: an inactive group without an `otherwise`, a singleton or a dismissed bucket leave them to the groups below.
+   info.acts=wanted!==null&&wanted!==undefined&&!dismissed.has(`${gid}|${key}`)&&info.members.length>=def.minMembers;
    out.push(info);
   }
   return {on,condition,buckets:out};
  };
  const announce=()=>{const s=api.status();for(const l of [...listeners])l(s);};
  /** One group, atomically: the owned links are replaced by what the group wants now; links the group does not own are carried over untouched. */
- const apply=(def,st,decision,dry=false)=>{
+ const apply=(def,st,decision,dry=false,restoring)=>{
   const gid=def.id;
   const links=readLinks(st).links;
   const mine=owned(links,gid),others=links.filter(l=>!mine.includes(l));
   const desired=new Map();
   const wanted=decision.on?def.link:def.otherwise===undefined?null:def.otherwise;
   for(const b of decision.buckets){
-   if(dismissed.has(`${gid}|${b.key}`))continue;
-   if(b.members.length<def.minMembers){if(b.state!=='limited')b.state=b.all.length?'singleton':'empty';continue;}
-   if(wanted===null||wanted===undefined)continue;
+   if(!b.acts){
+    if(b.members.length<def.minMembers){if(b.state!=='limited')b.state=b.all.length?'singleton':'empty';}
+    else b.state=dismissed.has(`${gid}|${b.key}`)?'dismissed':'idle';
+    continue;
+   }
    desired.set(b.id,{bucket:b,spec:wanted});
   }
   const next=[];
@@ -238,19 +259,23 @@ export const createGroups=(wm,connection,options={})=>{
    next.push({id,members:want.bucket.members,...fullSpec(want.spec),enabled:true});
    changes.push({group:gid,link:id,change:'added',members:[...want.bucket.members]});
   }
-  if(!changes.length)return {ok:true,outcome:'unchanged',changes,next};
+  if(!changes.length&&!restoring)return {ok:true,outcome:'unchanged',changes,next};
   const full=[...others,...next];
-  const doc={kind:'constrain/window-algebra/links',version:2,links:full.map(l=>({id:l.id,members:[...l.members],axis:l.axis,order:l.order,gap:l.gap,size:l.size,align:l.align,enabled:l.enabled,...(l.span?.length?{span:[...l.span]}:{})}))};
+  const doc=linksDocument(full);
   const placeIds=changes.filter(c=>c.change!=='removed').map(c=>c.link);
-  const out=connection.import(doc,{mode:'replace',only:placeIds,history:false,name:'Update groups',dryRun:dry});
+  const out=connection.import(doc,{mode:'replace',only:placeIds,history:false,name:'Update groups',dryRun:dry,...(restoring?{restoring}:{})});
   return {...out,changes,next};
  };
- const reconcile=()=>{
+ /** Decide and apply every group. `scope` (group ids) says whose failure makes the result `ok: false`; every failure is listed under `failures`, and whatever the other groups changed stands. */
+ const reconcile=(scope)=>{
   if(closed)return failure('disposed','This group controller was disposed');
   if(connection.closed)return failure('disposed','The connection was disposed');
   if(connection.bypass.active)return {ok:true,outcome:'deferred',changes:[],groups:api.status()};
+  // Links are not rewritten under a drag in progress (the edit would race the gesture); the end of the gesture runs it.
+  if(open.size){deferred=true;return {ok:true,outcome:'deferred',changes:[],groups:api.status()};}
+  deferred=false;
   reconciling=true;
-  const changes=[];
+  const changes=[],failures=[];
   try{
    const st0=state(),claimed=new Set();
    const order=[...defs.values()].sort((a,b)=>b.priority-a.priority);
@@ -259,13 +284,13 @@ export const createGroups=(wm,connection,options={})=>{
    for(const def of order){
     if(suspended.has(def.id))continue;
     const decision=plan(def,st0,claimed);
-    for(const b of decision.buckets)for(const id of b.members)claimed.add(id);
+    for(const b of decision.buckets)if(b.acts)for(const id of b.members)claimed.add(id);
     decisions.set(def.id,decision);
    }
    const grows=def=>{
     const decision=decisions.get(def.id);if(!decision)return false;
     const had=new Set(owned(links0,def.id).flatMap(l=>l.members));
-    return decision.on&&decision.buckets.some(b=>b.members.length>=def.minMembers&&b.members.some(id=>!had.has(id)));
+    return decision.buckets.some(b=>b.acts&&b.members.some(id=>!had.has(id)));
    };
    const sequence=[...order.filter(d=>!grows(d)),...order.filter(grows)];
    for(const def of sequence){
@@ -279,47 +304,59 @@ export const createGroups=(wm,connection,options={})=>{
     let out;
     if(failedKey.get(gid)===key)out={ok:false,...(statuses.get(gid)?.failure??{}),replayed:true};
     else{
-     // The window placements a release restores are the ones from just before this group first acted.
-     const before=Object.fromEntries(decision.buckets.flatMap(b=>b.members).map(id=>[id,{...st.windows[id].placement}]));
-     out=apply(def,st,decision);
+     // The window placements a release restores are the ones from just before this group first acted, each kept with which window it was.
+     const before=Object.fromEntries(decision.buckets.flatMap(b=>b.members).map(id=>[id,{seq:seqs.get(id),rect:{...st.windows[id].placement}}]));
+     // A restore and the layout that replaces it are one transition: the windows go back and the links change in the same step.
+     const wasRestorable=!decision.on&&was===true&&def.release==='restore'&&restore.has(gid);
+     const restoring=wasRestorable?Object.fromEntries(Object.entries(restore.get(gid)).filter(([id,x])=>Object.hasOwn(st.windows,id)&&seqs.get(id)===x.seq).map(([id,x])=>[id,x.rect])):undefined;
+     out=apply(def,st,decision,false,restoring);
      if(out.ok){
       failedKey.delete(gid);
       if(decision.on&&was!==true&&out.changes.some(c=>c.change!=='removed'))restore.set(gid,before);
-      let restored=[],restoreFailed=[];
-      if(!decision.on&&was===true&&def.release==='restore'&&restore.has(gid)){
-       for(const [id,rect] of Object.entries(restore.get(gid))){
-        if(!st.windows[id]||wm.getState().windows[id]===undefined)continue;
-        const r=wm.dispatch({type:'window/resize',id,...rect,bypass:['constrain/links'],history:false});
-        (r.ok?restored:restoreFailed).push(id);
-       }
-       restore.delete(gid);
-      }
-      if(decision.on!==was)changes.push({group:gid,change:decision.on?'activated':'released',geometry:decision.on?'placed':def.release==='restore'?'restored':'retained',...(restored.length?{restored}:{}),...(restoreFailed.length?{restoreFailed}:{})});
+      const restored=wasRestorable?(out.restored??[]):[];
+      if(wasRestorable)restore.delete(gid);
+      if(decision.on!==was)changes.push({group:gid,change:decision.on?'activated':'released',geometry:decision.on?'placed':def.release==='restore'?'restored':'retained',...(restored.length?{restored}:{})});
       active.set(gid,decision.on);
       const mode=decision.on?'active':'inactive';
       for(const c of out.changes)if(c.change!=='removed')lastMode.set(c.link,mode);
       for(const l of out.next??[])lastMode.set(l.id,mode);
       changes.push(...out.changes);
-      statuses.set(gid,{state:decision.on?'active':'inactive',active:decision.on,condition:decision.condition,buckets:decision.buckets.map(b=>({key:b.key,link:b.id,members:b.members,left:b.left,state:b.members.length>=def.minMembers?(b.state==='limited'?'limited':'linked'):b.state??'empty'})),...(statuses.get(gid)?.state==='unstable'?{}:{})});
+      statuses.set(gid,{state:decision.on?'active':'inactive',active:decision.on,condition:decision.condition,buckets:decision.buckets.map(b=>({key:b.key,link:b.id,members:b.members,left:b.left,state:b.acts?(b.state==='limited'?'limited':'linked'):b.state??'idle'}))});
       continue;
      }
      failedKey.set(gid,key);
     }
     // A refusal keeps the group exactly as it was and says what prevented the change.
     const failureInfo={reason:out.reason,category:out.category,message:out.message,detail:out.detail};
+    failures.push({group:gid,...failureInfo});
     statuses.set(gid,{state:'failed',active:was===true,condition:decision.condition,failure:failureInfo,blockedBy:out.detail?.blockedBy??[],buckets:decision.buckets.map(b=>({key:b.key,link:b.id,members:cur.find(l=>l.id===b.id)?.members??[],left:b.members.map(id=>({id,reason:out.reason})),state:'blocked'}))});
    }
    // Groups that were unregistered are no longer asked; nothing else changes.
   }finally{reconciling=false;}
   announce();
-  return {ok:true,outcome:changes.length?'applied':'unchanged',changes,groups:api.status()};
+  const base={changes,groups:api.status(),failures};
+  const bad=(scope?failures.filter(f=>scope.includes(f.group)):failures)[0];
+  if(bad){const {group,reason,category,message,detail}=bad;return {ok:false,outcome:'rejected',reason,category,message,...(detail===undefined?{}:{detail}),group,...base};}
+  return {ok:true,outcome:changes.length?'applied':'unchanged',...base};
  };
  const queue=()=>{
   if(scheduled||closed)return;
   scheduled=true;
   schedule(()=>{scheduled=false;if(!closed)reconcile();});
  };
- const unsubscribe=wm.subscribe(()=>{if(!reconciling)queue();});
+ const unsubscribe=wm.subscribe((st,events,command)=>{
+  track(st);
+  if(command===null)open.clear();
+  for(const [gid,target] of open)if(!Object.hasOwn(st.windows,target))open.delete(gid);
+  if(!reconciling)queue();
+ });
+ // A gesture ends with a commit, a cancel or a restore: a reconcile that waited for it runs then.
+ const unwatch=typeof wm.subscribeGestures==='function'?wm.subscribeGestures(({intent,command})=>{
+  const gid=intent?.id??command?.gesture;
+  if(gid===undefined)return;
+  if(intent.phase==='start'||intent.phase==='update'){if(typeof command?.id==='string')open.set(gid,command.id);}
+  else if(['commit','cancel','restore'].includes(intent.phase)){open.delete(gid);if(!open.size&&deferred)queue();}
+ }):null;
  const unbypass=connection.bypass.subscribe(active=>{if(!active)queue();});
  const api={
   get closed(){return closed;},
@@ -329,10 +366,12 @@ export const createGroups=(wm,connection,options={})=>{
    const norm=normalize(definition);
    if(!norm.ok)return norm;
    const g=norm.group;
+   const self=selfReference(g);
+   if(self)return self;
    defs.set(g.id,{...g,portable:norm.portable,nonportable:norm.nonportable});
    failedKey.delete(g.id);memory.delete(g.id);
-   const out=reconcile();
-   return {...out,ok:out.ok,group:g.id,portable:norm.portable,nonportable:norm.nonportable};
+   const out=reconcile([g.id]);
+   return {...out,group:g.id,portable:norm.portable,nonportable:norm.nonportable};
   },
   /** Remove a group's definition. Its links are removed too (`links: 'remove'`, default) or left as ordinary links (`'keep'`, their ids no longer start with `group:`: they are renamed to `kept:<id>`). One undo-free step like every reconcile. */
   undefine(id,{links:what='remove'}={}){
@@ -343,7 +382,7 @@ export const createGroups=(wm,connection,options={})=>{
    if(!mine.length){announce();return {ok:true,outcome:'unchanged',removed:[]};}
    const all=readLinks(st).links;
    const rest=what==='keep'?all.map(l=>mine.includes(l)?{...l,id:`kept:${l.id.slice(6)}`.slice(0,96)}:l):all.filter(l=>!mine.includes(l));
-   const doc={kind:'constrain/window-algebra/links',version:2,links:rest.map(l=>({id:l.id,members:[...l.members],axis:l.axis,order:l.order,gap:l.gap,size:l.size,align:l.align,enabled:l.enabled,...(l.span?.length?{span:[...l.span]}:{})}))};
+   const doc=linksDocument(rest);
    reconciling=true;
    let out;try{out=connection.import(doc,{mode:'replace',place:false,history:false,name:'Remove group'});}finally{reconciling=false;}
    announce();
@@ -353,11 +392,13 @@ export const createGroups=(wm,connection,options={})=>{
   suspend(id){
    if(!defs.has(id))return failure('unknown-group',`No group named ${JSON.stringify(id)}`,{id});
    suspended.add(id);
+   let out={ok:true};
    const st=state(),all=readLinks(st).links,mine=owned(all,id).filter(l=>l.enabled);
    if(mine.length){
-    const doc={kind:'constrain/window-algebra/links',version:2,links:all.map(l=>({id:l.id,members:[...l.members],axis:l.axis,order:l.order,gap:l.gap,size:l.size,align:l.align,enabled:mine.includes(l)?false:l.enabled,...(l.span?.length?{span:[...l.span]}:{})}))};
-    reconciling=true;try{connection.import(doc,{mode:'replace',place:false,history:false,name:'Suspend group'});}finally{reconciling=false;}
+    const doc=linksDocument(all.map(l=>mine.includes(l)?{...l,enabled:false}:l));
+    reconciling=true;try{out=connection.import(doc,{mode:'replace',place:false,history:false,name:'Suspend group'});}finally{reconciling=false;}
    }
+   if(!out.ok){suspended.delete(id);return out;}
    statuses.set(id,{...(statuses.get(id)??{}),state:'suspended',active:false});announce();
    return {ok:true,outcome:'applied',suspended:id};
   },
@@ -367,16 +408,17 @@ export const createGroups=(wm,connection,options={})=>{
    // Re-enable the owned links first (they were disabled by the suspension), then reconcile.
    const st=state(),all=readLinks(st).links,mine=owned(all,id).filter(l=>!l.enabled);
    if(mine.length){
-    const doc={kind:'constrain/window-algebra/links',version:2,links:all.map(l=>({id:l.id,members:[...l.members],axis:l.axis,order:l.order,gap:l.gap,size:l.size,align:l.align,enabled:mine.includes(l)?true:l.enabled,...(l.span?.length?{span:[...l.span]}:{})}))};
-    reconciling=true;try{connection.import(doc,{mode:'replace',place:false,history:false,name:'Resume group'});}finally{reconciling=false;}
+    const doc=linksDocument(all.map(l=>mine.includes(l)?{...l,enabled:true}:l));
+    reconciling=true;let out;try{out=connection.import(doc,{mode:'replace',place:false,history:false,name:'Resume group'});}finally{reconciling=false;}
+    if(!out.ok){suspended.add(id);return out;}
    }
    failedKey.delete(id);
-   return reconcile();
+   return reconcile([id]);
   },
   /** Keep a window out of one group (or all groups). */
   exclude(window,{group}={}){
    if(typeof window!=='string'||!window)return bad('exclude takes a window id');
-   exclusions.add(exclusionKey(window,group));return reconcile();
+   exclusions.add(exclusionKey(window,group));return reconcile(group===undefined?undefined:[group]);
   },
   include(window,{group}={}){exclusions.delete(exclusionKey(window,group));return reconcile();},
   /** The owner removed an owned link on purpose: do not recreate it until its membership changes (or `undismiss`). Removes it now. */
@@ -424,18 +466,17 @@ export const createGroups=(wm,connection,options={})=>{
    if(doc.version<1)return failure('unsupported-version',`Groups document version ${doc.version} is not readable`,{version:doc.version});
    const checked=doc.groups.map(normalize),badOne=checked.find(c=>!c.ok);
    if(badOne)return badOne;
+   for(const c of checked){const self=selfReference(c.group);if(self)return self;}
    for(const c of checked)defs.set(c.group.id,{...c.group,portable:true,nonportable:[]});
    for(const key of doc.exclusions??[])if(typeof key==='string')exclusions.add(key);
    for(const key of doc.dismissed??[])if(typeof key==='string')dismissed.add(key);
    failedKey.clear();
-   return {...reconcile(),groups:api.status()};
+   return reconcile(checked.map(c=>c.group.id));
   },
   subscribe(listener){listeners.add(listener);return disposable(()=>listeners.delete(listener));},
   /** Stop reconciling. The links stay with the workspace (the controller's definitions were the only thing that owned them). */
-  dispose(){if(closed)return;closed=true;unsubscribe();unbypass();listeners.clear();defs.clear();},
+  dispose(){if(closed)return;closed=true;unsubscribe();unwatch?.();unbypass();open.clear();listeners.clear();defs.clear();},
   [Symbol.dispose](){api.dispose();},
  };
- for(const key of Object.keys(api))void key;
- void involved;
  return api;
 };

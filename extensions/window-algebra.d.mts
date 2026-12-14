@@ -129,7 +129,7 @@ export interface Connection extends Disposable {
  preview(commandOrCallback:object|((staged:never)=>unknown),options?:object):PreviewResult|LinkFailure;
  onRejected(listener:(rejection:LinkRejection)=>void):Release;
  export():LinksDocument;
- import(document:LinksDocument,options?:PlaceOptions&{mode?:'replace'|'merge';only?:readonly string[]}):LinkResult;
+ import(document:LinksDocument,options?:PlaceOptions&{mode?:'replace'|'merge';only?:readonly string[];restoring?:Readonly<Record<string,Rect>>}):LinkResult;
  /** Restore a workspace snapshot (or its JSON string) after checking its links. A refusal changes nothing. */
  restore(saved:object|string):LinkResult;
  dispose():void;
@@ -192,8 +192,8 @@ export interface LinksRegistration {readonly version:number;validate(value:Plain
 export type PlainJson=null|boolean|number|string|PlainJson[]|{[key:string]:PlainJson};
 /** The links of a manager state and what could not be read. `legacy` is true for a state saved by Window Algebra 0.2.0, whose links are carrier rules (the connection converts them). */
 export interface LinksRead {readonly links:readonly LinkRecord[];readonly problems:readonly LinkProblem[];readonly legacy:boolean}
-/** The current version of the link data (the slot's schema version, and a links document's). Newer data is refused as `future-version`. */
-export const LINK_VERSION:2;
+/** The current version of the link data (the slot's schema version: 3 added `span`; a links document is written as version 2 when no link spans, so the previous release can read it). Newer data is refused as `future-version`. */
+export const LINK_VERSION:3;
 /** The extension-data namespace the links are kept under in `state.extensions`. */
 export const NAMESPACE:'@johnhenry/constrain/window-algebra';
 /** The most windows one group (links joined by shared members) may hold: a link that would make a bigger one is refused with `limit-exceeded`. */
@@ -231,14 +231,24 @@ export interface SnapCandidates {readonly candidates:readonly SnapCandidate[];re
 /** The live preview of a persistent snap: the chosen candidate, whether the windows can take it and where each would go (or why not). */
 export interface SnapPreview {readonly candidate:SnapCandidate;readonly spec:object;readonly ok:boolean;readonly moves:readonly MoveReport[];readonly failure?:LinkFailure}
 export interface SnapState {readonly phase:'idle'|'previewing';readonly window:string|undefined;readonly candidates:readonly SnapCandidate[];readonly skipped:readonly SnapSkipped[];readonly selected:number|null;readonly preview:SnapPreview|null;readonly active:boolean;readonly armed:boolean}
-export interface SnapOptions extends SnapCandidatesOptions {modifier?:string;name?:string}
+/** What a release that tried to make a link came to: the connection's result (or its refusal), with the window, the candidate and the link spec. A refused link leaves the drop as it was and no link. */
+export type SnapResult=(LinkResult|LinkFailure)&{readonly window:string;readonly candidate:SnapCandidate;readonly spec:object};
+/** A release whose link was refused. */
+export type SnapRefusal=LinkFailure&{readonly window:string;readonly candidate:SnapCandidate;readonly spec:object};
+export interface SnapOptions extends SnapCandidatesOptions {modifier?:string;name?:string;onResult?:(result:SnapResult)=>void;onRejected?:(result:SnapRefusal)=>void}
 /** The persistent-snap controller made by `createSnap`. */
 export interface SnapController extends Disposable {
  readonly closed:boolean;readonly active:boolean;readonly armed:boolean;readonly state:SnapState;readonly threshold:number;readonly modifier:string;
+ /** What the last release that tried to make a link came to, or `null`. */
+ readonly lastResult:SnapResult|null;
  arm():void;disarm():void;hold():Release;
  attach(target?:EventTarget,options?:{key?:string;window?:EventTarget}):Release;
  propose(id:string,options?:{rect?:Rect}):{ok:true;window:string;candidates:readonly SnapCandidate[];skipped:readonly SnapSkipped[]}|LinkFailure;
- select(delta:number):boolean;
+ /** A number steps through the candidates (wrapping); `{ index }` or `{ key }` picks one. `false` without a preview or such a candidate. */
+ select(choice:number|{index:number}|{key:string}):boolean;
+ /** `wm.beginEdit`, labelled with the snap's `name` while the snap is active, so a release that becomes a link shows it in the undo label. */
+ edit(id:string,options?:object):unknown;
+ onResult(listener:(result:SnapResult)=>void):Release;onRejected(listener:(result:SnapRefusal)=>void):Release;
  link(id:string,options?:{target?:string;key?:string;index?:number;place?:boolean;name?:string;dryRun?:boolean}):(LinkResult&{candidate?:SnapCandidate});
  unlink(id:string,options?:{target?:string}):LinkResult|{ok:true;outcome:string;removed:readonly string[]};
  subscribe(listener:(state:SnapState)=>void):Release;
@@ -252,8 +262,10 @@ export function createSnap(wm:WindowManagerLike&{readonly subscribeGestures:(...
 // ---- seeing and explaining links (constrain#9) ----
 /** One rule a link stands for: what it relates, which fields of which windows it can set, and a sentence for it. */
 export interface LinkRule {readonly id:string;readonly kind:'link-gap'|'link-size'|'link-align'|'link-span';readonly link:string;readonly windows:readonly string[];readonly fields:Readonly<Record<string,readonly string[]>>;readonly text:string}
-/** One field of an edit: what was asked, what was accepted, whether it was `requested`, `adjusted` (not what was asked) or `indirect` (another window a rule moved), and the rules and native limits behind it. */
-export interface FieldExplanation {readonly window:string;readonly field:'x'|'y'|'width'|'height';readonly requested:unknown;readonly accepted:unknown;readonly status:'requested'|'adjusted'|'indirect';readonly because:readonly LinkRule[];readonly limits:readonly {kind:'native-limit';window:string;limit:string;value:unknown}[]}
+/** One field of an edit: what was asked, what was accepted, whether it was `requested`, `adjusted` (not what was asked) or `indirect` (another window a rule moved). `because` is the rules that changed it in this command; `couldSet` the others that can set that field but did not; `limits` the native limits at work (the value sits on the limit, or was rounded to an increment); `otherLimits` the window's other limits for that dimension. */
+export interface FieldExplanation {readonly window:string;readonly field:'x'|'y'|'width'|'height';readonly requested:unknown;readonly accepted:unknown;readonly status:'requested'|'adjusted'|'indirect';readonly because:readonly LinkRule[];readonly couldSet:readonly LinkRule[];readonly limits:readonly NativeLimit[];readonly otherLimits:readonly NativeLimit[]}
+/** A native size limit of a window. */
+export interface NativeLimit {readonly kind:'native-limit';readonly window:string;readonly limit:string;readonly value:unknown}
 export interface EditExplanation {readonly ok:boolean;readonly window:string|undefined;readonly fields:readonly FieldExplanation[];readonly requested:readonly string[];readonly adjusted:readonly string[];readonly indirect:readonly string[];readonly rules:readonly LinkRule[]}
 /** A way out of a refusal. `action` is what `applyRecovery` does. */
 export interface RecoveryAction {readonly id:string;readonly action:'cancel'|'undo'|'bypass-next'|'set-gap'|'disable-link'|'remove-link';readonly label:string;readonly link?:string;readonly patch?:{readonly gap:number}}
@@ -279,7 +291,7 @@ export function traceField(source:object|readonly LinkRecord[],window:string,fie
 /** Every window a rule involves. */
 export function affectedBy(rule:LinkRule):readonly string[];
 /** What an edit did, field by field. */
-export function explainEdit(input:{command?:object;result:object;state?:object}):EditExplanation;
+export function explainEdit(input:{command?:object;result:object;state?:object;settled?:Readonly<Record<string,{changedBy?:readonly string[];askedBy?:readonly string[]}>>}):EditExplanation;
 /** The ways out of a refusal the links caused. */
 export function recoveryFor(refusal:object):readonly RecoveryAction[];
 /** Run one recovery action. */
@@ -303,11 +315,12 @@ export type Predicate=
 export interface GroupLink {axis?:'x'|'y';order?:'logical'|'physical';gap?:number;size?:'width'|'height'|'both'|'none';align?:'start'|'center'|'end'}
 /** A group: who belongs (`match` or `members`), how they are bucketed and ordered, the link they get, and when it acts (`when`, with the layout `otherwise`). A function for `match` or `when` works but is not portable: it is never saved silently. */
 export interface GroupDefinition {id:string;match?:Predicate|((window:object,state:object)=>boolean);members?:readonly string[];groupBy?:'none'|'workspace'|'parent'|{field:string};order?:'id'|'title'|'created';link?:GroupLink;otherwise?:GroupLink|null;when?:Predicate|((scope:{inputs:object;state:object})=>boolean);release?:'keep'|'restore';minMembers?:number;overflow?:'truncate'|'skip';priority?:number;exclude?:readonly string[];missing?:'inactive'|'hold'}
-export interface GroupBucketStatus {readonly key:string;readonly link:string;readonly members:readonly string[];readonly left:readonly {id:string;reason:string}[];readonly state:'linked'|'singleton'|'empty'|'limited'|'blocked'}
+export interface GroupBucketStatus {readonly key:string;readonly link:string;readonly members:readonly string[];readonly left:readonly {id:string;reason:string}[];readonly state:'linked'|'singleton'|'empty'|'limited'|'blocked'|'idle'|'dismissed'}
 /** Where a group stands. After a refusal: `failure` and `blockedBy` say what prevented the change; the group is as it was. */
 export interface GroupStatus {readonly state:'new'|'active'|'inactive'|'suspended'|'failed';readonly active?:boolean;readonly condition?:{value:boolean;missing:readonly string[]};readonly buckets?:readonly GroupBucketStatus[];readonly failure?:{reason?:string;category?:string;message?:string;detail?:unknown};readonly blockedBy?:readonly Blocker[]}
 export interface GroupChange {group:string;change:'added'|'updated'|'removed'|'activated'|'released';link?:string;members?:readonly string[];joined?:readonly string[];left?:readonly string[];geometry?:'placed'|'retained'|'restored'}
-export interface ReconcileResult {ok:boolean;outcome:'applied'|'unchanged'|'deferred';changes:readonly GroupChange[];groups:Readonly<Record<string,GroupStatus>>}
+/** What a reconcile did. `ok: false` (outcome `rejected`, with `reason`, `category`, `message`, `detail` and the `group`) when a group it was asked about could not be applied; `failures` lists every group that failed in this pass, and what the other groups changed stands. */
+export interface ReconcileResult {ok:boolean;outcome:'applied'|'unchanged'|'deferred'|'rejected';changes:readonly GroupChange[];groups:Readonly<Record<string,GroupStatus>>;failures:readonly {group:string;reason?:string;category?:string;message?:string;detail?:unknown}[];reason?:string;category?:string;message?:string;detail?:unknown;group?:string}
 export interface GroupsDocument {kind:'constrain/window-algebra/groups';version:number;groups:readonly GroupDefinition[];exclusions:readonly string[];dismissed:readonly string[];nonportable:readonly {id:string;options:readonly string[]}[]}
 export interface GroupsController extends Disposable {
  readonly closed:boolean;readonly inputs:Readonly<Record<string,unknown>>;readonly groups:readonly string[];
@@ -317,7 +330,7 @@ export interface GroupsController extends Disposable {
  exclude(window:string,options?:{group?:string}):ReconcileResult|LinkFailure;include(window:string,options?:{group?:string}):ReconcileResult|LinkFailure;
  dismiss(group:string,bucket:string):ReconcileResult|LinkFailure;undismiss(group:string,bucket:string):ReconcileResult|LinkFailure;
  setInputs(patch:Record<string,unknown>):boolean;
- reconcile():ReconcileResult|LinkFailure;flush():ReconcileResult|LinkFailure;retry(id?:string):ReconcileResult|LinkFailure;
+ reconcile(scope?:readonly string[]):ReconcileResult|LinkFailure;flush():ReconcileResult|LinkFailure;retry(id?:string):ReconcileResult|LinkFailure;
  get(id:string):Readonly<GroupDefinition>|undefined;
  status():Readonly<Record<string,GroupStatus>>;status(id:string):GroupStatus|undefined;
  export(options?:{strict?:boolean}):GroupsDocument|LinkFailure;import(document:GroupsDocument):(ReconcileResult&{groups:Readonly<Record<string,GroupStatus>>})|LinkFailure;

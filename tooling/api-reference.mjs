@@ -1315,10 +1315,10 @@ export const referenceGroups = [
       },
       {
         "name": "createSnap",
-        "signature": "createSnap(wm, connection, { threshold?, modifier?, gap?, size?, axes?, name? })",
-        "description": "Turn a deliberate, modified release into a persistent link. While the modifier is held (or armed, or held by a call) each drag update previews the link the drop would make, and the release commits the drop and the link as one undo step. Ordinary snapping is untouched without the modifier; a cancelled gesture, or one started with the links bypassed, leaves no link.",
-        "arguments": "wm is a Window Algebra manager and connection the one from floatingWindows(...).connect(wm). modifier (default Shift) is the key attach() listens for. attach(target) tracks it; arm() is the touch alternative (the next release only); link(id, { target, key, index, dryRun }) and unlink(id, { target }) are the keyboard alternatives. select(delta) chooses another candidate while previewing.",
-        "returns": "Returns a controller: { active, armed, state, arm, disarm, hold, attach, propose, select, link, unlink, subscribe, cancel, dispose }. state.preview says whether the windows can take the candidate, where each would go, or why not. unlink, disabling a link, bypass.next and removal are different operations, and each is undoable.",
+        "signature": "createSnap(wm, connection, { threshold?, modifier?, gap?, size?, axes?, name?, onResult?, onRejected? })",
+        "description": "Turn a deliberate, modified release into a persistent link. While the modifier is held (or armed, or held by a call) each drag update previews the link the drop would make, and the release commits the drop and the link as one undo step. Ordinary snapping is untouched without the modifier; a cancelled gesture, or one started with the links bypassed, leaves no link. The link is checked against the state the drop left (a dry run) and made as one step with it, or not at all: when a host requirement refuses the placement, or the group would not hold, the drop stands as it was, no link is made and the refusal is reported.",
+        "arguments": "wm is a Window Algebra manager and connection the one from floatingWindows(...).connect(wm). modifier (default Shift) is the key attach() listens for. attach(target) tracks it; arm() is the touch alternative (the next release only); link(id, { target, key, index, dryRun }) and unlink(id, { target }) are the keyboard alternatives. select(1), select({ index }) or select({ key }) chooses another candidate while previewing. edit(id, options) is wm.beginEdit labelled with the snap's name while the snap is active. onResult and onRejected (options or subscriptions, each returning a release) and lastResult say what a release came to.",
+        "returns": "Returns a controller: { active, armed, state, lastResult, arm, disarm, hold, attach, propose, select, edit, link, unlink, subscribe, onResult, onRejected, cancel, dispose }. state.preview says whether the windows can take the candidate, where each would go, or why not. unlink, disabling a link, bypass.next and removal are different operations, and each is undoable.",
         "example": "const snap = createSnap(wm, connection);\nsnap.attach(document);          // hold Shift while releasing\nsnap.link('mars', { target: 'earth' }); // or from the keyboard: one undo step"
       },
       {
@@ -1347,10 +1347,10 @@ export const referenceGroups = [
       },
       {
         "name": "explainEdit",
-        "signature": "explainEdit({ command, result, state? })",
-        "description": "Say which fields an edit requested, adjusted or moved indirectly, with the rules and native limits behind each. Uses the result's own edits, so it works for a committed result and for a preview.",
-        "arguments": "command is the command that was dispatched and result the manager's result for it (or a preview). state defaults to result.state and supplies the links and limits.",
-        "returns": "Returns { ok, window, fields, requested, adjusted, indirect, rules }. A field is requested (accepted as asked), adjusted (not what was asked, or a field that was not named) or indirect (another window a rule moved). Throws TypeError without a result.",
+        "signature": "explainEdit({ command, result, state?, settled? })",
+        "description": "Say which fields an edit requested, adjusted or moved indirectly, and what stands behind each: the rules that changed it in this command (not every rule that merely can set it), the other rules that could set it, the native limits at work (the value sits on the limit or was rounded to an increment) and the window's other limits. Uses the result's own edits, so it works for a committed result and for a preview.",
+        "arguments": "command is the command that was dispatched and result the manager's result for it (or a preview). state defaults to result.state and supplies the links and limits. result.policies (Window Algebra 0.3) says whether the links ran and which windows they moved; settled (the policy context's ctx.settled) names who moved a value away from what was asked.",
+        "returns": "Returns { ok, window, fields, requested, adjusted, indirect, rules }. A field (window, field, requested, accepted, status, because, couldSet, limits, otherLimits) is requested (accepted as asked), adjusted (not what was asked, or a field that was not named) or indirect (another window a rule moved). Throws TypeError without a result.",
         "example": "const result = wm.dispatch(command);\nconst why = explainEdit({ command, result });\nwhy.fields.filter(field => field.status === 'indirect');"
       },
       {
@@ -1413,16 +1413,16 @@ export const referenceGroups = [
         "name": "createGroups",
         "signature": "createGroups(wm, connection, { schedule?, inputs? })",
         "description": "Keep the links of automatic groups in step with the windows, and switch them with external conditions. A group says who belongs (a serializable predicate or a list), how they are bucketed (workspace, parent), ordered and linked; when says when it acts and otherwise gives the layout for when it does not (a breakpoint: beside at 900 px and wider, below otherwise). It reconciles only the links it owns, one atomic edit per group, riding with the step that caused it, and never loops on its own output.",
-        "arguments": "define(definition), undefine(id, { links }), suspend, resume, exclude, include, dismiss, setInputs(patch), reconcile, flush, retry, status, export, import, subscribe, dispose. More than six windows in a bucket keep the first six (overflow truncate) or none (skip) and name who was left out. A refused change leaves the group as it was; status says which member and rule blocked it. release is keep (the windows stay where the link put them) or restore (they go back to where they were before it acted). A function for match or when works but is not portable: export lists it under nonportable.",
-        "returns": "Returns a controller. Status: active, inactive, suspended or failed, the condition with its missing inputs, and each bucket's members, left-out windows and state.",
+        "arguments": "define(definition), undefine(id, { links }), suspend, resume, exclude, include, dismiss, setInputs(patch), reconcile, flush, retry, status, export, import, subscribe, dispose. define, import, resume, exclude and reconcile return the real result: ok: false with reason, category, group and failures when a group could not be applied. Only a group that will really hold a link claims its windows (an inactive group without otherwise, a singleton bucket and a dismissed one claim nothing). A condition that reads a window's placement the group itself places is refused at define and import (self-referential-condition). A reconcile waits for an open gesture to end. More than six windows in a bucket keep the first six (overflow truncate) or none (skip) and name who was left out. A refused change leaves the group as it was; status says which member and rule blocked it. release is keep (the windows stay where the link put them) or restore (they go back to where they were before it acted). A function for match or when works but is not portable: export lists it under nonportable.",
+        "returns": "Returns a controller. Status: active, inactive, suspended or failed, the condition with its missing inputs, and each bucket's members, left-out windows and state (linked, singleton, empty, limited, blocked, idle or dismissed).",
         "example": "const groups = createGroups(wm, connection);\ngroups.define({ id: 'terminals', match: { field: 'title', op: 'startsWith', value: 'Terminal' },\n  link: { axis: 'x', gap: 8, size: 'width' }, otherwise: { axis: 'y', gap: 8, size: 'width' },\n  when: { input: 'stageWidth', op: 'gte', value: 900, hysteresis: 40 } });\ngroups.setInputs({ stageWidth: window.innerWidth });"
       },
       {
         "name": "LINK_VERSION",
         "signature": "LINK_VERSION",
-        "description": "The version of the link data this release writes: the slot's schema version, and a links document's.",
+        "description": "The version of the link data this release writes: the slot's schema version (3 added span). A links document is written as version 2 when no link spans, so the previous release can read it.",
         "arguments": "A constant. Data from a newer version is refused as future-version; older data is migrated by the registration.",
-        "returns": "Returns the number 2.",
+        "returns": "Returns the number 3.",
         "example": "if (document.version > LINK_VERSION) console.warn('saved by a newer release');"
       },
       {
