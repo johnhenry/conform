@@ -16,6 +16,9 @@ For typed projects, follow the [TypeScript guide](typescript.md) for inference, 
 
 - [Recipes](recipes.md) for alignment, spacing, containment, aspect ratio, spanning and reusable rules.
 - [Pure core](core.md) for reducers, workers and reproducible edits over plain-data states and commands.
+- [Record and replay](recording.md) for portable edit logs, replay to a step, bug-report fixtures and redaction.
+- [Command descriptions and presets](commands.md) for generated controls, disabled reasons and named, parameterized presets.
+- [Sync](sync.md) for one authoritative editor and read-only inspectors over a MessageChannel, BroadcastChannel or your own transport.
 - [Colors](colors.md) for OKLCH channels, complementary hues and gamut handling.
 - [Workspace](editor.md) for an editor with persistent relationships and conflict recovery.
 - [Measured 2D compositions](ecmanim.md) for the optional ecmanim adapter: scene conversion, anchors, collision-free placement and crowded labels.
@@ -25,6 +28,6 @@ For typed projects, follow the [TypeScript guide](typescript.md) for inference, 
 
 ## Reference and maintenance
 
-[Decision 0001: shared geometry utilities](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0001-shared-geometry-utilities.md) · [Method reference](https://johnhenry.github.io/constrain/api.html) · [TypeScript declarations](../model/index.d.mts) · [Benchmarks](benchmarks.md) · [Demo site](site.md) · [Migrating to 0.2.0](migration/0.2.0.md)
+[Decision 0001: shared geometry utilities](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0001-shared-geometry-utilities.md) · [Decision 0002: shared history](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0002-shared-history.md) · [Method reference](https://johnhenry.github.io/constrain/api.html) · [TypeScript declarations](../model/index.d.mts) · [Benchmarks](benchmarks.md) · [Demo site](site.md) · [Migrating to 0.2.0](migration/0.2.0.md)
 
 After building the geometry assets and installing Playwright Chromium, run `npm run test:guides` to execute the JavaScript examples from the four solver guides.

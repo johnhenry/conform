@@ -262,6 +262,10 @@ model.dirty;                  // false: back at the save point
 
 `dirty` compares the accepted values and rules with the save point (within the 1e-9 solver tolerance), so it is independent of how many steps were taken: undoing back to the save point, or editing a value back to it, is clean. It needs no history and works with `history: false`. `reset()` is dirty unless the save point is the construction state. `clearHistory()` and `simulate` leave it alone. It is not part of a snapshot; `restoreSnapshot` and `clone()` start a new save point at the restored state.
 
+### Recording and replaying a session
+
+A history step says what moved; a [recording](recording.md) says which edits did it. `recordEdits(model)` (in `@johnhenry/constrain/recording`) is opt-in and keeps accepted commands in the [core's command format](core.md#commands), a transaction as one batch, a gesture as one entry, and undo and redo as entries, so a replay on the core reproduces the state, the steps and the branch invalidation (an edit after an undo clears redo). It is how a bug report carries "what I did", and [sync](sync.md) uses the same entries.
+
 ## Save and restore
 
 ```js

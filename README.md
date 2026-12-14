@@ -157,6 +157,9 @@ The experimental scalar solver also supports `x.times(y)`, `x.dividedBy(y)`, `x.
 - `model.subscribe(celsius, render, { schedule: createFrameScheduler() })` paints once per frame with the latest value; without `schedule` listeners run synchronously as before. See [Deliver once per frame](docs/lifecycle.md#deliver-once-per-frame).
 - `model.undo({ where: { path: 'celsius' } })` goes back through the nearest step that touched a path, label, rule or category and takes the steps after it with it; `canUndoWhere`, `history`, `dirty`, `markSaved()` and `history: false` or `{ limit }` complete it. See [Travel through history](docs/lifecycle.md#travel-through-history).
 - `@johnhenry/constrain/core` holds the same model as plain data for reducers, workers and reproducible edits: `reduce(state, { type: 'edit', target: 'celsius', value: 20 })`. See the [pure core](docs/core.md).
+- `recordEdits(model)` from `@johnhenry/constrain/recording` keeps a session as a portable log (assigned rule IDs, transactions, gestures, undo and redo) that replays on the core, becomes a bug-report fixture and can be redacted. See [record and replay](docs/recording.md).
+- `describeCommands(state)` and `definePreset` from `@johnhenry/constrain/commands` describe the edits a state supports, with choices and disabled reasons, and apply named, parameterized presets as ordinary commands. See [commands](docs/commands.md).
+- `hostSync` and `joinSync` from `@johnhenry/constrain/sync` keep a read-only inspector in step with one authoritative editor over a MessageChannel, BroadcastChannel or your own transport. See [sync](docs/sync.md).
 
 [Lifecycle, persistence and vanilla JS, React, Vue and Svelte integration](docs/lifecycle.md) · [Measured edit costs, bundle size and tradeoffs versus direct Kiwi](docs/benchmarks.md)
 
