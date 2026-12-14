@@ -34,12 +34,14 @@ const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const finite=v=>typeof v==='number'&&Number.isFinite(v);
 const validId=id=>typeof id==='string'&&id.length>0&&id.length<=MAX_ID_LENGTH&&!(id in Object.prototype)&&![...id].some(ch=>ch.charCodeAt(0)<32);
 export const validLinkId=validId;
-const freeze=link=>Object.freeze({...link,members:Object.freeze([...link.members])});
+const freeze=link=>Object.freeze({...link,members:Object.freeze([...link.members]),...(link.span?{span:Object.freeze([...link.span])}:{})});
+/** Every window a link involves: its members, then the windows its last member spans (they act in the same solve). */
+export const involved=link=>link.span?.length?[...link.members,...link.span.filter(id=>!link.members.includes(id))]:link.members;
 /** Validate plain link data (window IDs, not references). Unknown keys are rejected, never dropped. */
 export const checkLink=(raw,{enabled=true}={})=>{
  const bad=(message,detail)=>failure('invalid-input',message,detail);
  if(!isObject(raw))return bad('A link is an object');
- for(const key of Object.keys(raw))if(!['id','members','axis','order','gap','size','align','enabled'].includes(key))return bad(`Unknown link option ${JSON.stringify(key)}`,{option:key});
+ for(const key of Object.keys(raw))if(!['id','members','axis','order','gap','size','align','enabled','span'].includes(key))return bad(`Unknown link option ${JSON.stringify(key)}`,{option:key});
  if(!validId(raw.id))return bad(`A link needs a string id of 1 to ${MAX_ID_LENGTH} characters`,{option:'id'});
  const {members}=raw;
  if(!Array.isArray(members)||members.length<MIN_MEMBERS||members.length>MAX_MEMBERS)return bad(`A link joins ${MIN_MEMBERS} to ${MAX_MEMBERS} windows`,{option:'members'});
@@ -51,9 +53,17 @@ export const checkLink=(raw,{enabled=true}={})=>{
  if(!finite(gap)||gap<0)return bad('gap is a finite number of at least 0 (never a CSS length)',{option:'gap'});
  if(!SIZES.includes(size))return bad('size is "width", "height", "both" or "none"',{option:'size'});
  if(!ALIGNS.includes(align))return bad('align is "start", "center" or "end"',{option:'align'});
+ let span;
+ if(raw.span!==undefined){
+  if(!Array.isArray(raw.span)||raw.span.length<1||raw.span.length>MAX_MEMBERS||!raw.span.every(validId))return bad('span is a list of window IDs',{option:'span'});
+  if(new Set(raw.span).size!==raw.span.length)return bad('span names a window once',{option:'span'});
+  if(raw.span.includes(members.at(-1)))return bad('The last member cannot span itself',{option:'span'});
+  if(new Set([...members,...raw.span]).size>MAX_MEMBERS)return bad(`A link involves at most ${MAX_MEMBERS} windows`,{option:'span'});
+  span=raw.span;
+ }
  const flag=raw.enabled===undefined?enabled:raw.enabled;
  if(typeof flag!=='boolean')return bad('enabled is a boolean',{option:'enabled'});
- return {ok:true,link:freeze({id:raw.id,members,axis,order,gap,size,align,enabled:flag})};
+ return {ok:true,link:freeze({id:raw.id,members,axis,order,gap,size,align,enabled:flag,...(span?{span}:{})})};
 };
 const payload=link=>JSON.stringify({v:CARRIER_VERSION,members:link.members,axis:link.axis,order:link.order,gap:link.gap,size:link.size,align:link.align});
 /** The rule that carries a link in `config.rules`. It acts on nothing: its `match` is no window's `app`, and it sets nothing. */
@@ -77,7 +87,7 @@ export const decode=rule=>{
 };
 const cache=new WeakMap();
 /** The link record kept in the slot (a plain object of JSON values). */
-export const plain=link=>({id:link.id,members:[...link.members],axis:link.axis,order:link.order,gap:link.gap,size:link.size,align:link.align,enabled:link.enabled});
+export const plain=link=>({id:link.id,members:[...link.members],axis:link.axis,order:link.order,gap:link.gap,size:link.size,align:link.align,enabled:link.enabled,...(link.span?.length?{span:[...link.span]}:{})});
 const SLOT_KEYS=['links'];
 /** Read the slot's payload: the links, and a problem for each entry that is not one. `null` when `value` is not a payload at all. */
 export const decodeValue=value=>{
@@ -168,10 +178,11 @@ export const ineligibleReason=(state,id)=>{
 /** The reasons a link is suspended: one per ineligible window, and one when the members are on different workspaces. Empty when it can act. */
 export const suspensions=(state,link)=>{
  const out=[];
- for(const id of link.members){const reason=ineligibleReason(state,id);if(reason)out.push({window:id,reason});}
+ const all=involved(link);
+ for(const id of all){const reason=ineligibleReason(state,id);if(reason)out.push({window:id,reason});}
  if(!out.length){
   const first=state.windows[link.members[0]].workspace;
-  for(const id of link.members)if(state.windows[id].workspace!==first)out.push({window:id,reason:'different-workspaces'});
+  for(const id of all)if(state.windows[id].workspace!==first)out.push({window:id,reason:'different-workspaces'});
  }
  return out;
 };
@@ -182,15 +193,15 @@ export const componentOf=(links,id)=>{
  const members=[id],chosen=new Set();
  for(let grew=true;grew;){
   grew=false;
-  for(const link of links)if(!chosen.has(link)&&link.members.some(m=>members.includes(m))){
+  for(const link of links)if(!chosen.has(link)&&involved(link).some(m=>members.includes(m))){
    chosen.add(link);grew=true;
-   for(const m of link.members)if(!members.includes(m))members.push(m);
+   for(const m of involved(link))if(!members.includes(m))members.push(m);
   }
  }
  if(!chosen.size)return null;
  const ordered=links.filter(link=>chosen.has(link));
  const seen=[];
- for(const link of ordered)for(const m of link.members)if(!seen.includes(m))seen.push(m);
+ for(const link of ordered)for(const m of involved(link))if(!seen.includes(m))seen.push(m);
  return {links:ordered,members:seen};
 };
 /** The link IDs a command's `bypass` skips: `'all'` when it names the preference (`constrain/links`), else the set named as `link:<id>`.

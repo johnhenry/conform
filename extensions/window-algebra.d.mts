@@ -36,9 +36,11 @@ export interface Suspension {window?:string;reason:SuspensionReason;detail?:Reco
 /** Whether a link acts: `active`, `disabled` by its owner, or `suspended` (with reasons) until its windows and stage allow it. */
 export interface LinkStatus {readonly state:'active'|'disabled'|'suspended'|'removed';readonly reasons:readonly Suspension[]}
 /** How the windows of a link relate. `axis` x puts them side by side in order, y stacks them. `order` says whether that order is inline (reading direction) or physical (left to right on screen). `size` keeps equal widths, heights or both. `align` aligns the other axis at its start (top for x), center or end. `gap` is a fixed distance in stage units. */
-export interface LinkOptions {id?:string;members:readonly WindowTarget[];axis?:'x'|'y';order?:'logical'|'physical';gap?:number;size?:'width'|'height'|'both'|'none';align?:'start'|'center'|'end';enabled?:boolean}
+export interface LinkOptions {id?:string;members:readonly WindowTarget[];axis?:'x'|'y';order?:'logical'|'physical';gap?:number;size?:'width'|'height'|'both'|'none';align?:'start'|'center'|'end';enabled?:boolean;
+ /** The last member stretches across these windows on the other axis: its start edge is the first one's, its end edge the last one's (in placement order). They join the link's group but not its chain, so a console can span an editor and a preview that are linked side by side. */
+ span?:readonly WindowTarget[]}
 /** A link as saved with the workspace: plain data, window ids only. */
-export interface LinkRecord {readonly id:string;readonly members:readonly string[];readonly axis:'x'|'y';readonly order:'logical'|'physical';readonly gap:number;readonly size:'width'|'height'|'both'|'none';readonly align:'start'|'center'|'end';readonly enabled:boolean}
+export interface LinkRecord {readonly id:string;readonly members:readonly string[];readonly axis:'x'|'y';readonly order:'logical'|'physical';readonly gap:number;readonly size:'width'|'height'|'both'|'none';readonly align:'start'|'center'|'end';readonly enabled:boolean;readonly span?:readonly string[]}
 /** A link as a connection reads it: the record with member references and its live status. */
 export interface LinkView extends Omit<LinkRecord,'members'> {readonly members:readonly WindowRefLike[];readonly status:LinkStatus}
 /** The stable handle for a link id. Like a window reference it is an identity: it survives edits, undo and restore, and goes stale (`exists` false) when the link is removed. */
@@ -46,17 +48,17 @@ export interface LinkHandle {
  readonly id:string;readonly exists:boolean;readonly link:LinkView|undefined;readonly members:readonly WindowRefLike[];readonly enabled:boolean;readonly status:LinkStatus;
  /** Turn the link on, placing its windows first (one step). */
  enable(options?:PlaceOptions):LinkResult;
- disable():LinkResult;
+ disable(options?:PlaceOptions):LinkResult;
  toggle(options?:PlaceOptions):LinkResult;
  /** Change members or options. The id never changes. */
  update(patch:Partial<Omit<LinkOptions,'id'>>,options?:PlaceOptions):LinkResult;
- remove():LinkResult;
+ remove(options?:PlaceOptions):LinkResult;
  /** Place the windows where the link wants them, in one step. */
  realign():LinkResult;
  toString():string;toJSON():string;
 }
-/** Whether an edit also places the windows. Default true; `false` only changes the link and the next edit of a member repairs the group. */
-export interface PlaceOptions {place?:boolean}
+/** How a link edit runs. `place` (default true): also place the windows; `false` only changes the link and the next edit of a member repairs the group. `dryRun`: compute the result (`moved`, a refusal) and change nothing. `history: false`: the edit rides with the step before it (what reconciling groups use). `name`: the undo step's label. `gesture`: join the open gesture's step, so a persistent snap and the drag that made it are one undo. */
+export interface PlaceOptions {place?:boolean;dryRun?:boolean;history?:false;name?:string;gesture?:string}
 /** A window moved by a link edit, a realignment or a preview. */
 export interface MoveReport {readonly id:string;readonly from:Rect;readonly to:Rect}
 /** What stands between a request and a placement: a link rule, a native size limit, the stage, or the placement that was asked for. */
@@ -64,6 +66,7 @@ export type Blocker=
  |{kind:'link-gap';link:string;between:readonly string[]}
  |{kind:'link-size';link:string;match:'width'|'height'|'both'}
  |{kind:'link-align';link:string;align:'start'|'center'|'end'}
+ |{kind:'link-span';link:string;window:string;across:readonly string[]}
  |{kind:'native-limit';window:string;limit:string;value?:unknown;expected?:Rect;proposed?:Rect}
  |{kind:'pinned';window:string;fields:readonly string[]}
  |{kind:'stage';width?:number;height?:number}
@@ -112,9 +115,9 @@ export interface Connection extends Disposable {
  link(id:string):LinkHandle|undefined;
  add(spec:LinkOptions,options?:PlaceOptions):LinkResult;
  update(id:string,patch:Partial<Omit<LinkOptions,'id'>>,options?:PlaceOptions):LinkResult;
- remove(id:string):LinkResult;
+ remove(id:string,options?:PlaceOptions):LinkResult;
  enable(id:string,options?:PlaceOptions):LinkResult;
- disable(id:string):LinkResult;
+ disable(id:string,options?:PlaceOptions):LinkResult;
  toggle(id:string,options?:PlaceOptions):LinkResult;
  realign(id?:string):LinkResult;
  prune():LinkResult;

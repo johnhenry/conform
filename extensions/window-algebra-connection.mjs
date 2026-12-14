@@ -4,7 +4,7 @@
 // manager transaction: one undo step for the link and the placements it caused, atomic, replayable, and saved with the workspace.
 // The connection itself holds only what is not state: listeners, the one-gesture bypass, the stage subscription and the
 // placements a reflow should return to. Disposing it releases those; the links stay with the workspace.
-import {LINK_VERSION,POLICY_NAME,INTEGRITY_NAME,NAMESPACE,plain,decodeValue,readCarriers,registration,checkLink,readLinks,suspensions,activeLinks,componentOf,failure,categoryOf,validLinkId,overCap} from './window-algebra-links.mjs';
+import {LINK_VERSION,POLICY_NAME,INTEGRITY_NAME,NAMESPACE,involved,plain,decodeValue,readCarriers,registration,checkLink,readLinks,suspensions,activeLinks,componentOf,failure,categoryOf,validLinkId,overCap} from './window-algebra-links.mjs';
 import {solve,sameRect,sentence,contradicts,EPSILON} from './window-algebra-solve.mjs';
 const FIELDS=['x','y','width','height'];
 const GEOMETRY=new Set(['window/move','window/resize']);
@@ -98,15 +98,22 @@ export const connect=(floating,wm,options={})=>{
  const place=(m,moves,{history,gesture}={})=>{
   for(const {id,to} of moves)m.dispatch({type:'window/resize',id,...to,bypass:[POLICY_NAME],...(history===false?{history:false}:{}),...(gesture===undefined?{}:{gesture})});
  };
- const run=(name,body,{result,history}={})=>{
-  const out=wm.transaction(body,{name});
+ const run=(name,body,{result,dryRun=false,gesture,label}={})=>{
+  // `gesture` joins the edit to the open gesture's undo step (a persistent snap on release): its commands go straight to the manager, one after another, instead of through a transaction (which would close the gesture).
+  const out=dryRun?wm.simulate(body):gesture!==undefined?joined(body):wm.transaction(body,{name:label??name});
   if(!out.ok)return fromManager(out,'rejected');
-  return {ok:true,outcome:out.outcome,edits:out.edits??[],steps:out.steps,wa:out,...(result?result(out):{})};
+  return {ok:true,outcome:out.outcome,edits:out.edits??[],steps:out.steps,...(dryRun?{dryRun:true,state:out.state}:{wa:out}),...(result?result(out):{})};
+ };
+ const joined=body=>{
+  let failed=null;
+  const note=r=>{if(!r.ok&&!failed)failed=r;return r;};
+  body({dispatch:(command,meta)=>note(wm.dispatch(command,meta)),setExtensionData:(ns,value,meta)=>note(wm.setExtensionData(ns,value,meta)),removeExtensionData:(ns,meta)=>note(wm.removeExtensionData(ns,meta))});
+  return failed??{ok:true,outcome:'applied'};
  };
 
  /** Write the whole link list into a staged manager (the slot), and drop the carrier rules a 0.2.0 state kept the links in. */
- const persist=(m,st,list,{quiet=false}={})=>{
-  const meta=quiet?{history:false}:undefined;
+ const persist=(m,st,list,{quiet=false,gesture}={})=>{
+  const meta=quiet?{history:false}:gesture!==undefined?{gesture}:undefined;
   const old=readLinks(st);
   if(old.legacy)for(const id of old.carriers)m.dispatch({type:'rule/remove',id,...(quiet?{history:false}:{})});
   if(list.length)m.setExtensionData(NAMESPACE,{links:list.map(plain)},meta);
@@ -140,7 +147,9 @@ export const connect=(floating,wm,options={})=>{
  const complete=(spec,id,existing)=>{
   const resolved=resolveMembers(spec.members??existing?.members);
   if(!resolved.ok)return resolved;
-  return checkLink({...(existing??{}),...spec,id,members:resolved.ids,enabled:spec.enabled??existing?.enabled??true});
+  const span=spec.span===undefined?undefined:resolveMembers(spec.span);
+  if(span&&!span.ok)return span;
+  return checkLink({...(existing??{}),...spec,id,members:resolved.ids,...(span?{span:span.ids}:{}),enabled:spec.enabled??existing?.enabled??true});
  };
  const ensureWindows=(st,ids)=>{
   const missing=ids.filter(id=>!Object.hasOwn(st.windows,id));
@@ -157,8 +166,8 @@ export const connect=(floating,wm,options={})=>{
    get members(){return this.link?.members??[];},
    get enabled(){return find(id)?.enabled??false;},
    get status(){const l=find(id);return l?statusOf(state(),l):{state:'removed',reasons:[]};},
-   enable:o=>connection.enable(id,o),disable:()=>connection.disable(id),toggle:o=>connection.toggle(id,o),
-   update:(patch,o)=>connection.update(id,patch,o),remove:()=>connection.remove(id),
+   enable:o=>connection.enable(id,o),disable:o=>connection.disable(id,o),toggle:o=>connection.toggle(id,o),
+   update:(patch,o)=>connection.update(id,patch,o),remove:o=>connection.remove(id,o),
    realign:()=>connection.realign(id),
    toString:()=>id,toJSON:()=>id,
   });
@@ -180,7 +189,7 @@ export const connect=(floating,wm,options={})=>{
   const active=list.filter(l=>l.enabled&&suspensions(st,l).length===0);
   return plan(st,active,{only:new Set(only),start});
  };
- const edit=(name,id,build,{placing=true}={})=>{
+ const edit=(name,id,build,{placing=true,history,gesture,dryRun=false,name:label}={})=>{
   const bad=guard();if(bad)return bad;
   const st=state();
   const built=build(st);
@@ -196,8 +205,7 @@ export const connect=(floating,wm,options={})=>{
    // Not placing: the links must still be able to hold together, whatever the windows are.
    const bad=contradicts(list);if(bad)return bad;
   }
-  const out=run(name,m=>{place(m,moves);persist(m,st,list);},{result:()=>({link:handleFor(id),moved:Object.freeze(moves.map(x=>Object.freeze(x)))})});
-  return out;
+  return run(name,m=>{place(m,moves,{history,gesture});persist(m,st,list,{quiet:history===false,gesture});},{dryRun,gesture,label,result:()=>({...(dryRun?{}:{link:handleFor(id)}),moved:Object.freeze(moves.map(x=>Object.freeze(x)))})});
  };
  const connection={
   get closed(){return closed;},
@@ -205,7 +213,8 @@ export const connect=(floating,wm,options={})=>{
   get problems(){return readLinks(state()).problems;},
   link:id=>{const l=find(id);return l?handleFor(id):undefined;},
   /** Link windows: one history step for the link and every placement it caused. */
-  add(spec,{place:placing=true}={}){
+  add(spec,opts={}){
+   const {place:placing=true}=opts;
    const bad=guard();if(bad)return bad;
    if(!isObject(spec))return failure('invalid-input','A link is an object');
    const st=state();
@@ -214,13 +223,14 @@ export const connect=(floating,wm,options={})=>{
    if(find(id))return failure('duplicate-link',`A link named ${JSON.stringify(id)} exists`,{id});
    const checked=complete(spec,id);
    if(!checked.ok)return checked;
-   const missing=ensureWindows(st,checked.link.members);
+   const missing=ensureWindows(st,involved(checked.link));
    if(missing)return missing;
    const link=checked.link;
-   return edit('Link windows',id,s=>({ok:true,list:[...readLinks(s).links,link],around:link.members[0],}),{placing});
+   return edit('Link windows',id,s=>({ok:true,list:[...readLinks(s).links,link],around:link.members[0],}),{...opts,placing});
   },
   /** Change a link's members or options. The id never changes. */
-  update(id,patch,{place:placing=true}={}){
+  update(id,patch,opts={}){
+   const {place:placing=true}=opts;
    const bad=guard();if(bad)return bad;
    const existing=find(id);
    if(!existing)return failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});
@@ -228,29 +238,30 @@ export const connect=(floating,wm,options={})=>{
    if('id' in patch&&patch.id!==id)return failure('invalid-input','A link keeps its id; remove it and add another to rename',{option:'id'});
    const checked=complete(patch,id,existing);
    if(!checked.ok)return checked;
-   const st=state(),missing=ensureWindows(st,checked.link.members);
+   const st=state(),missing=ensureWindows(st,involved(checked.link));
    if(missing)return missing;
    const link=checked.link;
-   return edit('Change link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?link:l),around:link.members[0]}),{placing});
+   return edit('Change link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?link:l),around:link.members[0]}),{...opts,placing});
   },
-  remove(id){
+  remove(id,opts={}){
    const bad=guard();if(bad)return bad;
    if(!find(id))return failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});
-   return edit('Unlink windows',id,s=>({ok:true,list:readLinks(s).links.filter(l=>l.id!==id)}),{placing:false});
+   return edit('Unlink windows',id,s=>({ok:true,list:readLinks(s).links.filter(l=>l.id!==id)}),{...opts,placing:false});
   },
   /** Turn a link on. By default the windows are placed to satisfy it first (one step); `{ place: false }` only flips the flag, and the next edit of a member repairs the group. */
-  enable(id,{place:placing=true}={}){
+  enable(id,opts={}){
+   const {place:placing=true}=opts;
    const bad=guard();if(bad)return bad;
    const existing=find(id);
    if(!existing)return failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});
-   return edit('Enable link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?{...l,enabled:true}:l),around:existing.members[0]}),{placing});
+   return edit('Enable link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?{...l,enabled:true}:l),around:existing.members[0]}),{...opts,placing});
   },
-  disable(id){
+  disable(id,opts={}){
    const bad=guard();if(bad)return bad;
    if(!find(id))return failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});
-   return edit('Disable link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?{...l,enabled:false}:l)}),{placing:false});
+   return edit('Disable link',id,s=>({ok:true,list:readLinks(s).links.map(l=>l.id===id?{...l,enabled:false}:l)}),{...opts,placing:false});
   },
-  toggle(id,o){const l=find(id);return l?(l.enabled?connection.disable(id):connection.enable(id,o)):failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});},
+  toggle(id,o){const l=find(id);return l?(l.enabled?connection.disable(id,o):connection.enable(id,o)):failure('unknown-link',`No link named ${JSON.stringify(id)}`,{id});},
   /** Place the members of a link (or of every enabled link) where the links want them: one step, nothing moves unless it must. */
   realign(id){
    const bad=guard();if(bad)return bad;
@@ -329,7 +340,7 @@ export const connect=(floating,wm,options={})=>{
  const intended=new Map();
  const remember=st=>{
   if(reflowing)return;
-  for(const link of readLinks(st).links)for(const id of link.members){
+  for(const link of readLinks(st).links)for(const id of involved(link)){
    const w=Object.hasOwn(st.windows,id)?st.windows[id]:undefined;
    if(w&&[w.placement.x,w.placement.y,w.placement.width,w.placement.height].every(finite))intended.set(id,rectOf(w.placement));
   }
@@ -464,7 +475,7 @@ export const connect=(floating,wm,options={})=>{
    const read=checkLinkDocument(doc);
    if(!read.ok)return read;
    const st=state(),existing=readLinks(st).links;
-   const missing=ensureWindows(st,[...new Set(read.links.flatMap(l=>l.members))]);
+   const missing=ensureWindows(st,[...new Set(read.links.flatMap(l=>involved(l)))]);
    if(missing)return missing;
    const incoming=new Set(read.links.map(l=>l.id)),keep=mode==='merge'?existing.filter(l=>!incoming.has(l.id)):[];
    if(mode!=='merge'&&mode!=='replace')return failure('invalid-input','mode is "replace" or "merge"',{option:'mode'});
@@ -505,7 +516,7 @@ export const connect=(floating,wm,options={})=>{
  function decorateDry(command){return decorate(command,{dry:true}).command;}
 };
 /** The links as a versioned plain-data document. */
-export const exportLinks=st=>({kind:'constrain/window-algebra/links',version:LINK_VERSION,links:readLinks(st).links.map(l=>({id:l.id,members:[...l.members],axis:l.axis,order:l.order,gap:l.gap,size:l.size,align:l.align,enabled:l.enabled}))});
+export const exportLinks=st=>({kind:'constrain/window-algebra/links',version:LINK_VERSION,links:readLinks(st).links.map(l=>({id:l.id,members:[...l.members],axis:l.axis,order:l.order,gap:l.gap,size:l.size,align:l.align,enabled:l.enabled,...(l.span?.length?{span:[...l.span]}:{})}))});
 /** Validate a links document without touching anything. `{ ok: true, links }` or a rejection: `malformed`, `unsupported-version`, `future-version`. */
 export const checkLinkDocument=doc=>{
  if(!isObject(doc)||doc.kind!=='constrain/window-algebra/links'||!Array.isArray(doc.links))return failure('malformed','Not a links document');
