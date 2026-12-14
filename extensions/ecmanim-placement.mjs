@@ -96,7 +96,7 @@ const run=problem=>{
  const base=s=>{
   const out=[];
   for(const [id,at] of Object.entries(pins))out.push(...s.pinRules(id,at));
-  if(typeof rules==='function')out.push(rules(s));
+  if(typeof rules==='function'){const more=rules(s);if(more)out.push(...[more].flat(Infinity));}
   for(const p of prefer){
    const ref=s.ref(p.id),c=s.toContainer({x:p.near.x-s.measured[p.id].width/2,y:p.near.y-s.measured[p.id].height/2,width:s.measured[p.id].width,height:s.measured[p.id].height});
    out.push(equal(ref.centerX,c.x+c.width/2,{strength:'weak',weight:p.weight??1}),equal(ref.centerY,c.y+c.height/2,{strength:'weak',weight:p.weight??1}));

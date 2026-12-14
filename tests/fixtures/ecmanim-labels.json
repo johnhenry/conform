@@ -1,0 +1,209 @@
+{
+ "name": "three crowded line-chart labels (constrain#34, ecmanim#209)",
+ "provenance": {
+  "kind": "synthetic",
+  "note": "Pinned synthetic measurements in ecmanim's camera space (centered, Y-up, scene units, rectangle x/y is the minimum corner). No render was taken: the numbers stand in for measureBounds and measureText output so the case is reproducible without ecmanim.",
+  "dataset": {
+   "series": [
+    "Europe",
+    "Asia",
+    "Americas"
+   ],
+   "lastYear": 2025,
+   "share": [
+    0.412,
+    0.406,
+    0.399
+   ]
+  },
+  "font": "synthetic, 0.4 scene units line height",
+  "renderer": "none",
+  "resolution": "1920x1080 mapped to the default 14.222 x 8 scene frame",
+  "seed": 209,
+  "regenerate": "UPDATE_FIXTURE=1 node --test tests/ecmanim-labels.test.mjs"
+ },
+ "frame": {
+  "x": -7.111,
+  "y": -4,
+  "width": 14.222,
+  "height": 8
+ },
+ "safe": {
+  "x": -6.611,
+  "y": -3.5,
+  "width": 13.222,
+  "height": 7
+ },
+ "options": {
+  "gap": 0.12,
+  "offset": 0.15,
+  "sides": [
+   "right"
+  ],
+  "order": "anchor"
+ },
+ "labels": [
+  {
+   "id": "Text#21",
+   "text": "Europe 41.2%",
+   "rect": {
+    "x": 3.15,
+    "y": 0.4,
+    "width": 1.9,
+    "height": 0.4
+   },
+   "anchor": {
+    "x": 3,
+    "y": 0.6
+   }
+  },
+  {
+   "id": "Text#22",
+   "text": "Asia 40.6%",
+   "rect": {
+    "x": 3.15,
+    "y": 0.25,
+    "width": 1.7,
+    "height": 0.4
+   },
+   "anchor": {
+    "x": 3,
+    "y": 0.45
+   }
+  },
+  {
+   "id": "Text#23",
+   "text": "Americas 39.9%",
+   "rect": {
+    "x": 3.15,
+    "y": 0.1,
+    "width": 2.1,
+    "height": 0.4
+   },
+   "anchor": {
+    "x": 3,
+    "y": 0.3
+   }
+  }
+ ],
+ "steps": [
+  {
+   "name": "ordered"
+  },
+  {
+   "name": "pin-middle",
+   "pin": {
+    "id": "Text#22",
+    "at": {
+     "x": 3.15,
+     "y": 0.35
+    }
+   }
+  },
+  {
+   "name": "contradictory-pin",
+   "pin": {
+    "id": "Text#23",
+    "at": {
+     "x": 3.15,
+     "y": 0.9
+    }
+   }
+  }
+ ],
+ "expected": {
+  "ordered": {
+   "ok": true,
+   "retained": false,
+   "overlapsBefore": [
+    [
+     "Text#21",
+     "Text#22"
+    ],
+    [
+     "Text#21",
+     "Text#23"
+    ],
+    [
+     "Text#22",
+     "Text#23"
+    ]
+   ],
+   "overlapsAfter": [],
+   "totalDisplacement": 0.74,
+   "rects": {
+    "Text#21": [
+     3.15,
+     0.77
+    ],
+    "Text#22": [
+     3.15,
+     0.25
+    ],
+    "Text#23": [
+     3.15,
+     -0.27
+    ]
+   }
+  },
+  "pin-middle": {
+   "ok": true,
+   "retained": false,
+   "overlapsBefore": [
+    [
+     "Text#21",
+     "Text#22"
+    ],
+    [
+     "Text#21",
+     "Text#23"
+    ],
+    [
+     "Text#22",
+     "Text#23"
+    ]
+   ],
+   "overlapsAfter": [],
+   "totalDisplacement": 0.84,
+   "rects": {
+    "Text#21": [
+     3.15,
+     0.87
+    ],
+    "Text#22": [
+     3.15,
+     0.35
+    ],
+    "Text#23": [
+     3.15,
+     -0.17
+    ]
+   }
+  },
+  "contradictory-pin": {
+   "ok": false,
+   "reason": "infeasible",
+   "category": "conflict",
+   "conflictRules": [
+    "order:Text#22 before Text#23",
+    "pin:Text#22",
+    "pin:Text#23"
+   ],
+   "retained": true,
+   "rects": {
+    "Text#21": [
+     3.15,
+     0.87
+    ],
+    "Text#22": [
+     3.15,
+     0.35
+    ],
+    "Text#23": [
+     3.15,
+     -0.17
+    ]
+   }
+  }
+ }
+}
