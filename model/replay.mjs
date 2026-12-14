@@ -7,6 +7,7 @@ import {categoryOf,sameState} from './outcome.mjs';
 
 export const RECORDING='constrain-recording',RECORDING_VERSION=1,REPORT='constrain-bug-report',REPORT_VERSION=1;
 export const MAX_ENTRIES=100000;
+const PRESET_NAME=/^preset:[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9-]{0,31}$/;
 const MAX_ATTEMPTS=1000,MAX_CHECKPOINTS=256,MAX_TEXT=128;
 export const REDACTION_WARNING='A recording holds the values, object and path names, rule names, transaction names, sources and error messages of the session it came from. Review it, and use redactRecording to drop free text, before you share it. Numbers and object names stay: they are what the replay needs.';
 
@@ -73,7 +74,7 @@ export const checkRecording=(input,options)=>{
  const {version}=data;
  if(!Number.isInteger(version)||version<1)return fail('malformed','Expected a positive integer recording version',{path:'recording.version'});
  if(version>RECORDING_VERSION)return fail('future-version',`This recording is version ${version}; this library reads recording version ${RECORDING_VERSION}. It is never downgraded.`,{path:'recording.version',version});
- const unknown=only(data,['format','version','origin','entries','attempts','checkpoints','truncation','notes','redacted'],'recording');
+ const unknown=only(data,['format','version','origin','entries','attempts','checkpoints','truncation','notes','redacted','diverged','history'],'recording');
  if(unknown)return unknown;
  const origin=originOf(data.origin,solver);
  if(!origin.ok)return origin;
@@ -90,6 +91,8 @@ export const checkRecording=(input,options)=>{
   last=a.after;
   if(!plain(a.command)||typeof a.reason!=='string'||typeof a.message!=='string'||a.message.length>1024)return fail('malformed','Expected { after, command, reason, category, message }',{path:at});
  }
+ if(data.history!==undefined&&(!plain(data.history)||only(data.history,['limit'],'recording.history')||count(data.history.limit,'recording.history.limit',1,1000)))return fail('malformed','Expected { limit } from 1 to 1000',{path:'recording.history'});
+ if(data.diverged!==undefined&&(!plain(data.diverged)||typeof data.diverged.reason!=='string'||typeof data.diverged.message!=='string'||data.diverged.message.length>1024||count(data.diverged.index,'recording.diverged.index',0,MAX_ENTRIES)))return fail('malformed','Expected { reason, message, index, skipped? }',{path:'recording.diverged'});
  const marks=data.checkpoints??[];
  if(!Array.isArray(marks)||marks.length>MAX_CHECKPOINTS)return fail('malformed',`Expected at most ${MAX_CHECKPOINTS} checkpoints`,{path:'recording.checkpoints'});
  for(let i=0;i<marks.length;i++){
@@ -101,7 +104,7 @@ export const checkRecording=(input,options)=>{
 };
 
 /** The history a replay (or a follower) keeps: states, with undo and redo over them. Not exported from the package. */
-export const createCursor=(state,{solver}={})=>{
+export const createCursor=(state,{solver,limit}={})=>{
  const past=[],future=[];
  let current=state;
  const apply=entry=>{
@@ -115,7 +118,7 @@ export const createCursor=(state,{solver}={})=>{
   if(!result.ok)return result;
   // A step is recorded only when the accepted state changed, within solver noise, as for the live model.
   const stepped=!sameState(current.snapshot,result.state.snapshot);
-  if(stepped){past.push(current);future.length=0;}
+  if(stepped){past.push(current);future.length=0;if(limit!==undefined&&past.length>limit)past.shift();}
   current=result.state;
   return {...result,stepped};
  };
@@ -145,7 +148,7 @@ export const replay=(recording,options={})=>{
   }else if(Number.isInteger(to)&&to>=0&&to<=data.entries.length)stop=to;
   else return fail('invalid-input',`to must be a checkpoint label or an integer from 0 to ${data.entries.length}`,{path:'to'});
  }
- const cursor=createCursor(checked.state,{solver});
+ const cursor=createCursor(checked.state,{solver,limit:data.history?.limit});
  const steps=[],pending=[...(data.attempts??[])],findings=[];
  const settle=(upTo)=>{
   if(!attempts)return;
@@ -215,6 +218,7 @@ export const verifyBugReport=(report,options={})=>{
  const final=diffSnapshots(data.expected.snapshot,played.state.snapshot,{tolerance});
  if(!final.ok)return fail(final.reason,`The expected snapshot cannot be compared: ${final.message}`,{path:'report.expected.snapshot'});
  if(!final.diff.empty)differences.push({kind:'final',diff:final.diff});
+ if(data.expected.sequence!==undefined&&data.expected.sequence!==played.state.sequence)differences.push({kind:'sequence',expected:data.expected.sequence,actual:played.state.sequence});
  if(data.expected.steps.length!==played.entries.length)differences.push({kind:'length',expected:data.expected.steps.length,actual:played.entries.length});
  for(const step of played.entries){
   const want=data.expected.steps[step.index];
@@ -227,21 +231,25 @@ export const verifyBugReport=(report,options={})=>{
 
 /** Return a copy of a recording without free text: rule names, transaction names, entry sources, checkpoint labels and attempt messages.
  * Numbers, object and path names and rule shapes stay, because the replay needs them: rename those yourself if they are sensitive. */
-export const redactRecording=recording=>{
- const checked=checkRecording(recording);
+export const redactRecording=(recording,options={})=>{
+ if(!plain(options)||Object.keys(options).some(key=>key!=='solver'))throw new TypeError('Expected options with only solver');
+ const checked=checkRecording(recording,{solver:options.solver});
  if(!checked.ok)return checked;
+ // A preset instance's rule name (`preset:<id>:<instance>`) is an identifier the library made, not free text: it stays, so a redacted recording still says which preset it came from.
+ const scrubName=({name,...rule})=>PRESET_NAME.test(name??'')?{...rule,name}:rule;
  const scrub=command=>{
   const next={...command};
   if(next.type==='batch'){delete next.name;next.commands=next.commands.map(scrub);}
-  if(Array.isArray(next.rules))next.rules=next.rules.map(({name,...rule})=>{void name;return rule;});
+  if(Array.isArray(next.rules))next.rules=next.rules.map(scrubName);
   return next;
  };
  const data=structuredClone(checked.recording);
  data.entries=data.entries.map(({source,...entry})=>{void source;return entry.command?{...entry,command:scrub(entry.command)}:entry;});
  data.attempts=(data.attempts??[]).map(({source,message,...attempt})=>{void source;void message;return {...attempt,command:scrub(attempt.command),message:'redacted'};});
  data.checkpoints=(data.checkpoints??[]).map((mark,i)=>({...mark,label:`checkpoint ${i+1}`}));
- data.origin.snapshot.rules=data.origin.snapshot.rules.map(({name,...rule})=>{void name;return rule;});
+ data.origin.snapshot.rules=data.origin.snapshot.rules.map(scrubName);
  delete data.notes;
+ if(data.diverged){const {detail,...rest}=data.diverged;void detail;data.diverged={...rest,message:'redacted'};}
  data.redacted=true;
  return {ok:true,recording:data};
 };

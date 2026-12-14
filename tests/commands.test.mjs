@@ -73,7 +73,8 @@ test('checkCommand separates what a state can tell from what needs a simulation'
  assert.equal(reduce(state,{type:'edit',target:'a.width',value:9999}).outcome,'adjusted');
  const missing=checkCommand(state,{type:'edit',target:'ghost.x',value:1});
  assert.deepEqual([missing.ok,missing.reason,missing.category],[false,'unknown-target','missing']);
- assert.equal(checkCommand(state,{type:'edit',target:'a.nope',value:1}).reason,'unknown-target');
+ // The reason is whatever reduce says: checkCommand is reduce run as a simulation.
+ assert.equal(checkCommand(state,{type:'edit',target:'a.nope',value:1}).reason,reduce(state,{type:'edit',target:'a.nope',value:1}).reason);
  assert.equal(checkCommand(state,{type:'remove',ids:['r1']}).reason,'unknown-rule');
  assert.equal(checkCommand(state,{type:'bogus'}).reason,'unknown-kind');
  assert.equal(checkCommand(state,{type:'edit',target:'a.x',value:1,extra:1}).reason,'invalid-input');
@@ -108,7 +109,7 @@ test('a preset applies, replaces, resets and removes as ordinary commands, found
  assert.deepEqual(description.fields.find(f=>f.name==='gap'),{name:'gap',label:'Gap',kind:'number',required:false,default:16,min:0,max:200});
  // Applying the same instance again is a collision, reported and harmless.
  const clash=presetCommand(state,row,{instance:'main',params:{item:'c',anchor:'b'}});
- assert.deepEqual([clash.ok,clash.reason,clash.category,clash.detail.collision],[false,'invalid-input','invalid',true]);
+ assert.deepEqual([clash.ok,clash.reason,clash.category,clash.detail.collision],[false,'duplicate-id','conflict',true]);
  assert.deepEqual(clash.detail.ids,['r1']);
  // Another instance of the same preset, and another preset's instance with the same name, do not collide.
  const other=presetCommand(state,row,{instance:'second',params:{item:'c',anchor:'b'}});

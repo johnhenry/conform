@@ -2,6 +2,8 @@ import {createScalarModel} from './scalars.mjs';
 import {finite} from './expressions.mjs';
 import {problem} from './outcome.mjs';
 const channels=['lightness','chroma','hue','alpha'];
+/** The range the model enforces for each channel. Hue is absent on purpose: it wraps, so every number is a hue. Command descriptions read these, so they cannot drift from the model. */
+export const PALETTE_RANGES=Object.freeze({lightness:Object.freeze({min:0,max:1}),chroma:Object.freeze({min:0}),alpha:Object.freeze({min:0,max:1})});
 const multiply=(matrix,vector)=>matrix.map(row=>row.reduce((sum,n,i)=>sum+n*vector[i],0));
 // D65 OKLab → XYZ → linear sRGB matrices from CSS Color 4, section 19.
 const linearRGB=({lightness,chroma,hue})=>{
@@ -23,8 +25,8 @@ const makePalette=({colors,gamut='srgb',history},saved,sequence)=>{
  for(const [name,color]of originals){
   if(!color||Object.keys(color).some(key=>!channels.includes(key)))throw new TypeError('Use lightness, chroma, hue, and optional alpha');
   values[name]={lightness:finite(color.lightness),chroma:finite(color.chroma),hue:finite(color.hue),alpha:finite(color.alpha??1)};
-  if(color.lightness<0||color.lightness>1||color.chroma<0||(color.alpha??1)<0||(color.alpha??1)>1)throw new TypeError('Invalid OKLCH channels');
-  bounds[`${name}.lightness`]={min:0,max:1};bounds[`${name}.chroma`]={min:0};bounds[`${name}.alpha`]={min:0,max:1};
+  if(Object.entries(PALETTE_RANGES).some(([channel,{min,max=Infinity}])=>{const n=channel==='alpha'?color.alpha??1:color[channel];return n<min||n>max;}))throw new TypeError('Invalid OKLCH channels');
+  for(const [channel,range] of Object.entries(PALETTE_RANGES))bounds[`${name}.${channel}`]={...range};
  }
  const model=createScalarModel({values,bounds,history},candidate=>{
   if(gamut==='srgb')for(const [name,color]of Object.entries(candidate))if(linearRGB(color).some(n=>n< -1e-7||n>1+1e-7))throw Object.assign(new Error(`${name} is outside sRGB. The previous palette is retained; reduce chroma or change the relationship.`),{code:'domain'});

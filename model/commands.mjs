@@ -2,6 +2,7 @@
 // nothing here knows about a DOM, a framework or a form. A host generates its controls from these descriptions.
 import {createState,portableRules} from './core.mjs';
 import {categoryOf} from './outcome.mjs';
+import {PALETTE_RANGES} from './colors.mjs';
 
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;
 const failure=(reason,message,detail)=>({ok:false,outcome:'rejected',reason,category:categoryOf(reason),message,...(detail?{detail}:{})});
@@ -24,8 +25,7 @@ const targetsOf=snapshot=>{
   })));
  }
  if(snapshot.kind==='palette'){
-  const range={lightness:{min:0,max:1},chroma:{min:0},alpha:{min:0,max:1}};
-  return Object.entries(snapshot.values).flatMap(([name,color])=>Object.entries(color).map(([channel,current])=>({value:`${name}.${channel}`,label:`${name} ${channel}`,current,...(range[channel]??{})})));
+  return Object.entries(snapshot.values).flatMap(([name,color])=>Object.entries(color).map(([channel,current])=>({value:`${name}.${channel}`,label:`${name} ${channel}`,current,...PALETTE_RANGES[channel]})));
  }
  return flat(snapshot.values).map(([path,current])=>({value:path,label:words(path),current,...snapshot.bounds?.[path]}));
 };
@@ -177,7 +177,7 @@ export const presetCommand=(state,preset,options={})=>{
  if(!plain(state)||state.format!=='constrain-state'||!made.ok)return failure('malformed','Expected a state created by createState',{path:'state'});
  const {snapshot}=state;
  const existing=instancesOf(snapshot,preset.id).find(item=>item.instance===instance);
- if(mode==='apply'&&existing)return failure('invalid-input',`Instance ${JSON.stringify(instance)} of ${preset.id} is already applied; replace it, reset it or pick another instance name`,{collision:true,instance,ids:existing.ruleIds});
+ if(mode==='apply'&&existing)return failure('duplicate-id',`Instance ${JSON.stringify(instance)} of ${preset.id} is already applied; replace it, reset it or pick another instance name`,{collision:true,instance,ids:existing.ruleIds});
  if(mode!=='apply'&&!existing)return failure('unknown-target',`There is no instance ${JSON.stringify(instance)} of ${preset.id}`,{instance});
  if(mode==='remove')return {ok:true,command:{type:'remove',ids:[...existing.ruleIds]},instance,preset:preset.id,replaces:[...existing.ruleIds]};
  const normalized=normalize(preset,mode==='reset'?{}:params,snapshot);
@@ -192,6 +192,11 @@ export const presetCommand=(state,preset,options={})=>{
   command:existing?{type:'replace',ids:[...existing.ruleIds],rules}:{type:'add',rules}};
 };
 
+const freeInstance=(preset,instances)=>{
+ const taken=new Set(instances.map(item=>item.instance));
+ if(!taken.has(preset.id))return preset.id;
+ for(let n=2;;n++){const name=`${preset.id.slice(0,32-String(n).length-1)}-${n}`;if(!taken.has(name))return name;}
+};
 const describePreset=(snapshot,preset)=>{
  const names=objectNames(snapshot);
  const fields=preset.parameters.map(p=>({
@@ -204,7 +209,8 @@ const describePreset=(snapshot,preset)=>{
  return {
   id:preset.id,title:preset.title,...(preset.description?{description:preset.description}:{}),fields,instances:instances.map(({instance,ruleIds,paused})=>({instance,ruleIds,paused})),
   actions:{
-   apply:on,
+   // The default instance is named after the preset. When it is taken, `instance` is the next free name to apply under.
+   apply:{...on,instance:freeInstance(preset,instances),...(instances.some(item=>item.instance===preset.id)?{collision:true}:{})},
    replace:none?off('Nothing is applied yet.'):on,
    reset:none?off('Nothing is applied yet.'):on,
    remove:none?off('Nothing is applied yet.'):on

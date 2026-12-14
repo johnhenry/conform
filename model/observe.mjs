@@ -29,7 +29,7 @@ const stripChecks=rules=>rules.map(({checks,...rest})=>{void checks;return rest;
 
 /** The portable command for one successful model call, or null when no command can express it (resize, objects, reset, an unreadable reference).
  * `rules` come from `prepare`; `cleared` are the IDs `clear` removed. */
-export const commandOf=(api,{key,args,rules,cleared},answer)=>{
+export const commandOf=(api,{key,args,rules,cleared,disable},answer)=>{
  switch(key){
   case 'edit':{
    const target=nameOf(api,args[0]);
@@ -44,10 +44,10 @@ export const commandOf=(api,{key,args,rules,cleared},answer)=>{
   case 'remove':{const ids=idsOf(args[0]);return ids?{type:'remove',ids:[...ids]}:null;}
   case 'enable':case 'disable':{const ids=idsOf(args[0]);return ids?{type:key,ids:[...ids]}:null;}
   case 'toggle':{
+   // The direction was decided when the call ran (`disable`), before anything later in a transaction could flip the rule again.
    const ids=idsOf(args[0]);
-   if(!ids)return null;
-   const off=api.rules.find(rule=>rule.id===ids[0])?.disabled;
-   return {type:off?'disable':'enable',ids:[...ids]};
+   if(!ids||disable===undefined)return null;
+   return {type:disable?'disable':'enable',ids:[...ids]};
   }
   case 'clear':return cleared?.length?{type:'remove',ids:[...cleared]}:null;
   default:return null;

@@ -13,6 +13,8 @@ import {categoryOf,codeOf} from './outcome.mjs';
 const FORMAT='constrain-state',VERSION=1;
 const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;
 const idNumber=id=>Number(id.slice(1));
+// The highest rule ID this library issues: IDs are at most fifteen digits, so the one after it would not be a valid ID.
+const MAX_ID=999999999999999;
 // The solver can return -0. It is the same number, but it does not survive JSON and breaks deep equality, so states and results never contain it.
 const unsigned=value=>{
  if(typeof value==='number')return value===0?0:value;
@@ -138,6 +140,8 @@ const leaf=(command,path,snapshot,out,depth)=>{
     const {assign}=command;
     if(!Array.isArray(assign)||assign.length!==command.rules.length||!assign.every(id=>typeof id==='string'&&/^r[1-9]\d{0,14}$/.test(id)))return bad('assign must list one rule ID per rule',`${path}.assign`);
     if(!assign.every((id,i)=>i===0||idNumber(id)===idNumber(assign[i-1])+1))return bad('assign must list consecutive rule IDs in order',`${path}.assign`);
+    // Beyond this the ID after the last one assigned would not be a valid rule ID, so the state could not be saved or reopened.
+    if(idNumber(assign.at(-1))>=MAX_ID)return bad(`assign must stay below r${MAX_ID}, so the next rule ID is still valid`,`${path}.assign`);
    }
    break;
   }
@@ -161,7 +165,11 @@ const enforce=(model,rules)=>{
 const problemError=(code,message)=>Object.assign(new TypeError(message),{problem:code});
 // Raise the model's ID counter so the rules this command adds get exactly the IDs the live model assigned.
 const assignIds=(model,command,floor)=>{
- if(command.assign===undefined)return;
+ const count=command.rules.length;
+ if(command.assign===undefined){
+  if(floor+count>MAX_ID)throw problemError('limit-exceeded',`This state has issued ${floor} rule IDs; the library issues at most ${MAX_ID}`);
+  return;
+ }
  const first=idNumber(command.assign[0]);
  if(first<=floor)throw problemError('invalid-input',`assign starts at ${command.assign[0]}, which is not above the highest rule ID ever issued (r${floor})`);
  model[RAISE](first-1);
@@ -242,40 +250,19 @@ export const readValues=state=>{
  return valuesOf(snapshot);
 };
 
-const LAYOUT_FIELDS=['x','y','width','height','left','top','right','bottom','centerX','centerY'];
-const flatKeys=(value,prefix='',out=[])=>{for(const [key,item] of Object.entries(value))typeof item==='number'?out.push(prefix+key):flatKeys(item,prefix+key+'.',out);return out;};
-const targetKnown=(snapshot,target,patch)=>{
- if(snapshot.kind==='layout'||Array.isArray(snapshot.nodes)){
-  const names=snapshot.nodes.map(node=>node.id);
-  const [id,field,...rest]=target.split('.');
-  return !rest.length&&names.includes(id)&&(field===undefined?patch:LAYOUT_FIELDS.includes(field));
- }
- if(snapshot.kind==='palette'){
-  const [name,channel,...rest]=target.split('.');
-  return !rest.length&&Object.hasOwn(snapshot.values,name)&&(channel===undefined?patch:Object.hasOwn(snapshot.values[name],channel));
- }
- return !patch&&flatKeys(snapshot.values).includes(target);
-};
 const COMMAND_CAN_BREAK=new Set(['edit','add','replace','enable']);
+const typesOf=command=>command?.type==='batch'&&Array.isArray(command.commands)?command.commands.flatMap(typesOf):[command?.type];
 
-/** Check a command against a state without applying it: its shape, rule shapes, rule IDs that exist and edit targets that exist.
- * It runs no solver. `needsSimulation` says whether the command can still be refused by the model (a value that conflicts with a rule); reduce is that simulation.
+/** Check a command against a state without applying it. It is `reduce` run as a simulation, so the two can never disagree about a shape, a rule ID,
+ * a target or a value: whatever `reduce` rejects as invalid input, a missing target or rule or a bad version, this rejects with the same reason, category and detail.
+ * A refusal that is the model's own answer to a well-formed command (a conflict with its rules) is not a failure of the command: it comes back `ok` with `needsSimulation: true`,
+ * because only running it on this state in this order says what the model does. Nothing is kept, and the state is not changed.
  * @example const check=checkCommand(state,{type:'remove',ids:['r9']});
  */
 export const checkCommand=(state,command,options)=>{
  const {solver}=settingsOf(options,['solver']);
- const opened=open(state,solver);
- if(!opened.ok)return opened;
- const {snapshot}=opened.model;
- const copied=copyData(command,'command');
- if(!copied.ok)return reject('invalid-input',copied.message,{detail:{path:copied.path}});
- const commands=[],problem=leaf(copied.value,'command',snapshot,commands,0);
- if(problem)return reject(problem.reason??'invalid-input',problem.message,{detail:{path:problem.path}});
- const adds=commands.some(c=>c.type==='add'||c.type==='replace');
- for(let i=0;i<commands.length;i++){
-  const c=commands[i],at=copied.value.type==='batch'?{index:i}:{};
-  if(c.type==='edit'&&!targetKnown(snapshot,c.target,typeof c.value==='object'))return reject('unknown-target',`Unknown edit target ${JSON.stringify(c.target)}`,{detail:{...at,path:'command.target'}});
-  if(c.ids&&!adds)for(const id of c.ids)if(!snapshot.rules.some(rule=>rule.id===id))return reject('unknown-rule',`Unknown rule ${JSON.stringify(id)}`,{detail:{...at,path:'command.ids'}});
- }
- return {ok:true,needsSimulation:commands.some(c=>COMMAND_CAN_BREAK.has(c.type))};
+ const answer=reduce(state,command,{solver});
+ if(answer.ok||answer.category==='conflict')return {ok:true,needsSimulation:answer.ok?typesOf(command).some(type=>COMMAND_CAN_BREAK.has(type)):true};
+ const {state:kept,values,draft,conflict,...failure}=answer;void kept;void values;void draft;void conflict;
+ return failure;
 };

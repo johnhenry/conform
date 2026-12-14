@@ -3,7 +3,7 @@ import {fixed,read} from './expressions.mjs';
 import {sameState,TOLERANCE,problem} from './outcome.mjs';
 import {diffValid} from './diff.mjs';
 import {movedPaths,categoryFor,makeStep,stepFilter} from './history.mjs';
-import {OBSERVE} from './internal.mjs';
+import {OBSERVE,OPEN,HISTORY} from './internal.mjs';
 import {prepare,commandOf,attemptOf,targetName} from './observe.mjs';
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -60,11 +60,20 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    redo:future.map(entry=>stepOf(entry)??UNKNOWN).reverse()
   })}
  });
- let batch,notifying=false,filtering=false;
+ let batch,notifying=false,filtering=false,gestures=0;
  // Observers of committed mutations (recording and sync). Nothing is computed for them while the set is empty.
  const observers=new Set();
  Object.defineProperty(api,OBSERVE,{value:fn=>{observers.add(fn);return ()=>{observers.delete(fn);};}});
- const emit=event=>{for(const fn of [...observers]){try{fn(event);}catch(error){report(error);}}};
+ Object.defineProperty(api,OPEN,{get:()=>gestures});
+ Object.defineProperty(api,HISTORY,{value:Object.freeze({on:history.on,limit:history.limit})});
+ // Observers run inside the notifying guard: one that tries to edit the model is refused instead of re-entering a commit.
+ const emit=event=>{
+  const was=notifying;notifying=true;
+  try{for(const fn of [...observers]){try{fn(event);}catch(error){report(error);}}}
+  finally{notifying=was;}
+ };
+ // A gesture changes the live values before it commits, so a recorder or host that starts mid-gesture waits for this.
+ const gestureEnded=()=>{gestures--;if(observers.size)emit({type:'idle'});};
  const settle=(item,answer)=>({...item,command:commandOf(api,item,answer)});
  const guard=()=>{if(notifying||filtering)throw new Error('Cannot mutate during '+(filtering?'a where predicate':'notification'));idle();};
  const report=error=>{if(globalThis.reportError)globalThis.reportError(error);else console.error(error);};
@@ -316,6 +325,11 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
    if(key==='undo'||key==='redo')return travel(key,mutate,args);
    const before=capture(),top=past.at(-1),startFlat=history.on&&!batch?flat():undefined,cleared=key==='clear'?api.rules.map(r=>r.id):[];
    const watching=observers.size>0&&(!batch||(batch.watched&&!batch.failure)),rules=watching?prepare(api,key,args)?.rules:undefined,item={key,args,rules,cleared};
+   if(watching&&key==='toggle'){
+    // Decided now: by the time the transaction commits a later call may have flipped the rule again.
+    const ids=idsOf(args[0]);
+    if(Array.isArray(ids)&&ids.length)item.disable=ids.every(id=>!api.rules.find(r=>r.id===id)?.disabled);
+   }
    const answer=mutate(...args);
    if(!answer.ok){
     if(batch&&!batch.failure){batch.failure=answer;batch.conflict=trace.conflict;if(watching)batch.ops.push({...item,answer,failed:true});}
@@ -344,9 +358,9 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
  api.beginEdit=(target,options)=>{
   guard();if(batch)throw new Error('Gestures require a separate commit');
   const last=trace.last,lastConflict=trace.conflict,g=begin(target,options);
-  let open=true;
+  let open=true;gestures++;
   const start=capture(),startFlat=history.on?flat():undefined,requested=new Set(),watched=observers.size>0,startSnapshot=watched?api.snapshot:undefined,accepted=[];
-  const cancel=()=>{const answer=g.cancel();open=false;trace.last=last;trace.conflict=lastConflict;return {...answer,outcome:'unchanged',edits:[]};};
+  const cancel=()=>{const answer=g.cancel(),wasOpen=open;open=false;trace.last=last;trace.conflict=lastConflict;if(wasOpen)gestureEnded();return {...answer,outcome:'unchanged',edits:[]};};
   const update=(...args)=>{
    const before=capture(),answer=g.update(...args),done=conclude(answer,before,{edit:true});
    for(const edit of done.edits??[])if(edit.path)requested.add(edit.path);
@@ -354,11 +368,11 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
    return done;
   };
   const commit=()=>{
-   const top=past.at(-1),answer=g.commit();open=false;
+   const top=past.at(-1),wasOpen=open,answer=g.commit();open=false;
    if(history.on&&past.at(-1)!==top)steps.set(past.at(-1),makeStep({kind:'gesture',paths:[...movedPaths(startFlat,flat()),...requested],categories:['edit']}));
    const unchanged=sameState(entryState(start),entryState(capture()));
    if(watched&&observers.size&&answer.ok&&!unchanged)emit({type:'gesture',target:targetName(api,target),options:options===undefined?undefined:structuredClone(options),updates:accepted,start:startSnapshot,stepped:history.on&&past.at(-1)!==top,historyOn:history.on});
-   notify();
+   notify();if(wasOpen)gestureEnded();
    return {...answer,outcome:unchanged?'unchanged':'applied',edits:[]};
   };
   return {update,cancel,commit,[Symbol.dispose]:()=>{if(open)cancel();}};

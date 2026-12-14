@@ -8,7 +8,7 @@ export const problem=(code,message)=>Object.assign(new TypeError(message),{probl
 export const CATEGORY=Object.freeze({
  'invalid-input':'invalid','malformed':'invalid','unknown-kind':'invalid','unsupported-version':'invalid','future-version':'invalid','solver-mismatch':'invalid','incompatible-kind':'invalid',
  'unknown-target':'missing','foreign-reference':'missing','unknown-rule':'missing','missing-solver':'missing',
- 'infeasible':'conflict','limit-exceeded':'conflict','domain':'conflict',
+ 'infeasible':'conflict','limit-exceeded':'conflict','domain':'conflict','duplicate-id':'conflict',
  'unresolved':'failed','restore-failed':'failed'
 });
 export const categoryOf=reason=>CATEGORY[reason]??'invalid';

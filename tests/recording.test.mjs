@@ -192,7 +192,7 @@ test('clear starts a new origin and checkpoints let a replay stop partway',()=>{
  assert.equal(replay(rec.export()).values.duration,13);
 });
 
-test('a bounded log keeps an independently replayable origin, through undo and redo',()=>{
+test('a bounded log keeps an independently replayable origin, through undo and redo',async()=>{
  const m=scalars();
  const rec=recordEdits(m,{limit:8});
  for(let i=1;i<=30;i++){
@@ -200,6 +200,8 @@ test('a bounded log keeps an independently replayable origin, through undo and r
   if(i%5===0){m.undo();m.undo();m.redo();}
   if(i%7===0)m.transaction(t=>{t.edit('end',20+i);t.edit('cap',40+i);},{name:'T'+i});
  }
+ // Folding runs after the edits that crossed the limit, not during them.
+ await new Promise(resolve=>setTimeout(resolve,0));
  assert.ok(rec.size<=8,String(rec.size));
  assert.ok(rec.stats.folded>0);
  const {log,played}=agree(m,rec);
