@@ -6,8 +6,8 @@ import {copyData,checkNewRules} from './snapshots.mjs';
 import {createLayout} from './layout.mjs';
 import {createModel} from './scalars.mjs';
 import {createPalette} from './colors.mjs';
-import {descriptorFromRule} from './expressions.mjs';
-import {PORTABLE} from './internal.mjs';
+import {descriptorFromRule,failedCheck} from './expressions.mjs';
+import {PORTABLE,RAISE} from './internal.mjs';
 import {categoryOf,codeOf} from './outcome.mjs';
 
 const FORMAT='constrain-state',VERSION=1;
@@ -102,7 +102,7 @@ const open=(state,solver)=>{
 };
 
 const COMMANDS={
- edit:['target','value','options'],add:['rules'],replace:['ids','rules'],remove:['ids'],enable:['ids'],disable:['ids'],batch:['commands','name']
+ edit:['target','value','options'],add:['rules','assign'],replace:['ids','rules','assign'],remove:['ids'],enable:['ids'],disable:['ids'],batch:['commands','name']
 };
 const bad=(message,path)=>({ok:false,message,path});
 const leaf=(command,path,snapshot,out,depth)=>{
@@ -134,6 +134,11 @@ const leaf=(command,path,snapshot,out,depth)=>{
    if(!Array.isArray(command.rules)||!command.rules.length)return bad('Provide at least one rule',`${path}.rules`);
    const problem=checkNewRules(snapshot,command.rules,`${path}.rules`);
    if(problem)return bad(problem.message,problem.path);
+   if(command.assign!==undefined){
+    const {assign}=command;
+    if(!Array.isArray(assign)||assign.length!==command.rules.length||!assign.every(id=>typeof id==='string'&&/^r[1-9]\d{0,14}$/.test(id)))return bad('assign must list one rule ID per rule',`${path}.assign`);
+    if(!assign.every((id,i)=>i===0||idNumber(id)===idNumber(assign[i-1])+1))return bad('assign must list consecutive rule IDs in order',`${path}.assign`);
+   }
    break;
   }
   default:{const problem=idList(command.ids,path);if(problem)return problem;}
@@ -144,11 +149,28 @@ const leaf=(command,path,snapshot,out,depth)=>{
 };
 const idList=(ids,path)=>Array.isArray(ids)&&ids.length&&ids.length<=64&&ids.every(id=>typeof id==='string'&&id.length>0&&id.length<=32)?null:bad('ids must be a nonempty array of rule ID strings',`${path}.ids`);
 
-const apply=(model,command)=>{
+const valueOfKey=model=>key=>model.value(key.startsWith('$root.')?'container.'+key.slice(6):key);
+// Add-time checks run against the values at the moment the command applies, as the instance does. A rule's checks are data on the command.
+const enforce=(model,rules)=>{
+ for(const rule of rules){
+  if(!rule.checks||rule.strength!=='required')continue;
+  const message=failedCheck(rule.checks,valueOfKey(model));
+  if(message)throw problemError('infeasible',message);
+ }
+};
+const problemError=(code,message)=>Object.assign(new TypeError(message),{problem:code});
+// Raise the model's ID counter so the rules this command adds get exactly the IDs the live model assigned.
+const assignIds=(model,command,floor)=>{
+ if(command.assign===undefined)return;
+ const first=idNumber(command.assign[0]);
+ if(first<=floor)throw problemError('invalid-input',`assign starts at ${command.assign[0]}, which is not above the highest rule ID ever issued (r${floor})`);
+ model[RAISE](first-1);
+};
+const apply=(model,command,floor)=>{
  switch(command.type){
   case 'edit':return command.options?model.edit(command.target,command.value,command.options):model.edit(command.target,command.value);
-  case 'add':return model.add(...command.rules.map(rule=>descriptorFromRule(model,rule)));
-  case 'replace':return model.replace({ids:command.ids},...command.rules.map(rule=>descriptorFromRule(model,rule)));
+  case 'add':enforce(model,command.rules);assignIds(model,command,floor);return model.add(...command.rules.map(rule=>descriptorFromRule(model,rule)));
+  case 'replace':enforce(model,command.rules);assignIds(model,command,floor);return model.replace({ids:command.ids},...command.rules.map(rule=>descriptorFromRule(model,rule)));
   case 'remove':return model.remove({ids:command.ids});
   case 'enable':return model.enable({ids:command.ids});
   default:return model.disable({ids:command.ids});
@@ -178,14 +200,14 @@ export const reduce=(state,command,options)=>{
   answer=model.transaction(m=>{
    for(let i=0;i<commands.length;i++){
     at=i;
-    const step=apply(m,commands[i]);
+    const step=apply(m,commands[i],Math.max(sequence,...created.map(idNumber)));
     if(step.handle)created.push(...step.handle.ids);
     if(!step.ok)return;
    }
   },{context,diagnose,...(isBatch&&copied.value.name!==undefined?{name:copied.value.name}:{})});
  }catch(error){
   const reason=codeOf(error);
-  return {...reject(reason,String(error?.message??error),isBatch?{detail:{index:at}}:undefined),values:before,state};
+  return {...reject(reason,String(error?.message??error),isBatch?{detail:{index:at}}:undefined),...(diagnose&&reason==='infeasible'?{conflict:null}:{}),values:before,state};
  }
  if(!answer.ok){
   const {draft,...rest}=answer;

@@ -99,18 +99,34 @@ export const distribute=fixed((values,options)=>{
 });
 /** Attach add-time checks to a rule: each `{low, high, message}` asks that `low <= high` holds for the model's current values
  * when a required rule is added or replaced, and rejects it with a conflict (reason `infeasible`) when it does not.
- * The checks are not part of the stored rule. They let a recipe refuse what the solver would otherwise settle by moving or shrinking things.
+ * `message` is a string; `{low}` and `{high}` stand for the two values. A check is data, so a portable rule carries it
+ * and the pure core runs the same check. The stored rule (the snapshot) never holds it.
  */
 export const checked=(rule,checks)=>{const data=readDescriptor(rule);return descriptor({...data,checks:[...(data.checks??[]),...checks]});};
+const say=(message,low,high)=>message.replaceAll('{low}',String(low)).replaceAll('{high}',String(high));
 export const enforceChecks=(rules,valueOf)=>{
  for(const rule of rules){
   const {checks,strength}=readDescriptor(rule);
   if(!checks||strength!=='required')continue;
   for(const {low,high,message} of checks){
    const small=valueOf(low),large=valueOf(high);
-   if(small>large+1e-6)throw problem('infeasible',message(small,large));
+   if(small>large+1e-6)throw problem('infeasible',say(message,small,large));
   }
  }
+};
+/** The checks of one portable rule as data: `{low, high}` are affine `{constant, terms}`, `message` the template. `check` serializes an expression. */
+export const portableChecks=(rule,check)=>{
+ const {checks,strength}=readDescriptor(rule);
+ return checks&&strength==='required'?{checks:checks.map(({low,high,message})=>({low:check(low),high:check(high),message}))}:{};
+};
+/** Run the checks a portable rule carries against a value reader (`path -> number`). Returns the failure message or null. */
+export const failedCheck=(checks,valueOf)=>{
+ for(const {low,high,message} of checks){
+  const read=({constant,terms})=>Object.entries(terms).reduce((total,[key,n])=>total+n*valueOf(key),constant);
+  const small=read(low),large=read(high);
+  if(small>large+1e-6)return say(message,small,large);
+ }
+ return null;
 };
 export const readDescriptor=value=>descriptors.get(value)??(()=>{throw new TypeError('Expected a constraint, share, or distribute descriptor');})();
 

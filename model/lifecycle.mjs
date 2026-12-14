@@ -3,6 +3,8 @@ import {fixed,read} from './expressions.mjs';
 import {sameState,TOLERANCE,problem} from './outcome.mjs';
 import {diffValid} from './diff.mjs';
 import {movedPaths,categoryFor,makeStep,stepFilter} from './history.mjs';
+import {OBSERVE} from './internal.mjs';
+import {prepare,commandOf,attemptOf,targetName} from './observe.mjs';
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 // Accepted states within solver noise are the same state, for history and for notifications alike.
@@ -59,6 +61,11 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   })}
  });
  let batch,notifying=false,filtering=false;
+ // Observers of committed mutations (recording and sync). Nothing is computed for them while the set is empty.
+ const observers=new Set();
+ Object.defineProperty(api,OBSERVE,{value:fn=>{observers.add(fn);return ()=>{observers.delete(fn);};}});
+ const emit=event=>{for(const fn of [...observers]){try{fn(event);}catch(error){report(error);}}};
+ const settle=(item,answer)=>({...item,command:commandOf(api,item,answer)});
  const guard=()=>{if(notifying||filtering)throw new Error('Cannot mutate during '+(filtering?'a where predicate':'notification'));idle();};
  const report=error=>{if(globalThis.reportError)globalThis.reportError(error);else console.error(error);};
  const watchOptions=options=>{
@@ -178,7 +185,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
   if(batch||typeof fn!=='function'||fn.constructor?.name==='AsyncFunction')throw new TypeError('Use a synchronous, non-nested callback');
   const before=capture(),undo=past.slice(),redo=future.slice(),last=trace.last,lastConflict=trace.conflict,beforeSnapshot=context?api.snapshot:undefined;
   const startFlat=history.on?flat():undefined;
-  const staged=batch={original:api.values,edits:[],fields:new Set(),replacements:[],rules:new Set(),categories:new Set()};let commit=false,rejection;
+  const staged=batch={original:api.values,edits:[],fields:new Set(),replacements:[],rules:new Set(),categories:new Set(),ops:[],watched:observers.size>0};let commit=false,rejection;
   // The callback gets a view that stops working when this call ends, so a
   // deferred edit from an async callback cannot reach the live model.
   let open=true;
@@ -191,7 +198,7 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    if(returned?.then)throw new TypeError('Use a synchronous callback');
    if(batch.failure){
     const failed={...batch.failure,values:batch.original};
-    rejection=true;
+    rejection=true;staged.rejected=batch.failure;
     if(diagnose&&failed.reason==='infeasible')failed.conflict=impliedConflict(batch.conflict,batch.edits);
     return failed;
    }
@@ -204,10 +211,12 @@ export const lifecycle=(api,{capture,restore,past,future,remember,idle,attempt,r
    if(commit){
     remember(before);
     if(history.on&&past.at(-1)===before)steps.set(before,makeStep({kind:'transaction',label:name??null,paths:[...movedPaths(startFlat,flat()),...staged.edits.map(e=>e.path).filter(Boolean)],rules:[...staged.rules],categories:[...staged.categories]}));
+    if(staged.watched&&observers.size)emit({type:'transaction',name:name??null,ops:staged.ops.map(op=>settle(op,op.answer)),stepped:history.on&&past.at(-1)===before,historyOn:history.on});
     notify();
    }
    else{
     restore(before);trace.last=last;
+    if(rejection&&!simulating&&staged.watched&&observers.size)emit({type:'transaction',rejected:true,name:name??null,ops:staged.ops.map(op=>op.failed?{...op,command:attemptOf(api,op)}:settle(op,op.answer)),reason:staged.rejected.reason,category:staged.rejected.category,message:staged.rejected.message,index:staged.ops.findIndex(op=>op.failed)});
     // A rejected transaction supersedes the earlier rejection, so the stale one must not be reported: it explains nothing now (pass diagnose to the transaction to explain it). A simulation changes no diagnostics and a throw is not a rejection.
     trace.conflict=rejection&&!simulating?undefined:lastConflict;
    }
@@ -286,7 +295,7 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
   const stack=key==='undo'?past:future,other=key==='undo'?future:past;
   const count=where?stepMatching(stack,where):1;
   if(where&&!count)return {...result(),outcome:'unchanged',edits:[]};
-  const before=capture();
+  const before=capture(),available=stack.length>=count&&count>0;
   let answer;
   for(let n=0;n<count;n++){
    const moving=stepOf(stack.at(-1));
@@ -295,6 +304,7 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
   }
   trace.conflict=undefined;trace.last=undefined;
   const done=conclude(answer,before);
+  if(observers.size&&available)emit({type:'travel',key,steps:count,where:!!where});
   notify();
   return done;
  };
@@ -305,8 +315,13 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
    if(batch&&['undo','redo'].includes(key))throw new Error('History is unavailable in a transaction');
    if(key==='undo'||key==='redo')return travel(key,mutate,args);
    const before=capture(),top=past.at(-1),startFlat=history.on&&!batch?flat():undefined,cleared=key==='clear'?api.rules.map(r=>r.id):[];
+   const watching=observers.size>0&&(!batch||(batch.watched&&!batch.failure)),rules=watching?prepare(api,key,args)?.rules:undefined,item={key,args,rules,cleared};
    const answer=mutate(...args);
-   if(!answer.ok){if(batch&&!batch.failure){batch.failure=answer;batch.conflict=trace.conflict;}return answer;}
+   if(!answer.ok){
+    if(batch&&!batch.failure){batch.failure=answer;batch.conflict=trace.conflict;if(watching)batch.ops.push({...item,answer,failed:true});}
+    else if(!batch&&watching){const command=attemptOf(api,item);if(command)emit({type:'attempt',command,reason:answer.reason,category:answer.category,message:answer.message});}
+    return answer;
+   }
    trace.conflict=undefined;
    if(key!=='edit')trace.last=undefined;
    if(key==='replace'&&batch)batch.replacements.push({removed:idsOf(args[0]),added:answer.handle.ids});
@@ -314,8 +329,10 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
    if(batch){
     batch.categories.add(categoryFor(key));
     for(const id of ruleIdsOf(key,args,answer,cleared))batch.rules.add(id);
+    if(watching)batch.ops.push({...item,answer});
    }else{
     if(history.on&&past.at(-1)!==top)steps.set(past.at(-1),makeStep({kind:key,paths:[...movedPaths(startFlat,flat()),...done.edits.map(e=>e.path).filter(Boolean)],rules:ruleIdsOf(key,args,answer,cleared),categories:[categoryFor(key)]}));
+    if(watching&&observers.size)emit({type:'op',key,...settle(item,answer),outcome:done.outcome,stepped:history.on&&past.at(-1)!==top,historyOn:history.on});
     notify();
    }
    return done;
@@ -328,18 +345,21 @@ const ruleIdsOf=(key,args,answer,cleared)=>{
   guard();if(batch)throw new Error('Gestures require a separate commit');
   const last=trace.last,lastConflict=trace.conflict,g=begin(target,options);
   let open=true;
-  const start=capture(),startFlat=history.on?flat():undefined,requested=new Set();
+  const start=capture(),startFlat=history.on?flat():undefined,requested=new Set(),watched=observers.size>0,startSnapshot=watched?api.snapshot:undefined,accepted=[];
   const cancel=()=>{const answer=g.cancel();open=false;trace.last=last;trace.conflict=lastConflict;return {...answer,outcome:'unchanged',edits:[]};};
   const update=(...args)=>{
    const before=capture(),answer=g.update(...args),done=conclude(answer,before,{edit:true});
    for(const edit of done.edits??[])if(edit.path)requested.add(edit.path);
+   if(watched&&answer.ok)accepted.push(args.map(arg=>arg===undefined?arg:structuredClone(arg)));
    return done;
   };
   const commit=()=>{
    const top=past.at(-1),answer=g.commit();open=false;
    if(history.on&&past.at(-1)!==top)steps.set(past.at(-1),makeStep({kind:'gesture',paths:[...movedPaths(startFlat,flat()),...requested],categories:['edit']}));
+   const unchanged=sameState(entryState(start),entryState(capture()));
+   if(watched&&observers.size&&answer.ok&&!unchanged)emit({type:'gesture',target:targetName(api,target),options:options===undefined?undefined:structuredClone(options),updates:accepted,start:startSnapshot,stepped:history.on&&past.at(-1)!==top,historyOn:history.on});
    notify();
-   return {...answer,outcome:sameState(entryState(start),entryState(capture()))?'unchanged':'applied',edits:[]};
+   return {...answer,outcome:unchanged?'unchanged':'applied',edits:[]};
   };
   return {update,cancel,commit,[Symbol.dispose]:()=>{if(open)cancel();}};
  };

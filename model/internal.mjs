@@ -2,3 +2,8 @@
 
 /** Symbol key under which a model exposes "serialize these rule groups without installing them". */
 export const PORTABLE=Symbol('constrain.portableRules');
+
+/** Symbol key under which a model accepts "raise the rule-ID counter to at least this number". The core uses it so a replayed command gets the IDs the live model assigned. */
+export const RAISE=Symbol('constrain.raiseSequence');
+/** Symbol key under which a model accepts observers of its committed mutations (recording and sync build on it). */
+export const OBSERVE=Symbol('constrain.observe');

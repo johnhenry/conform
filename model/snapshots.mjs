@@ -290,7 +290,21 @@ export const checkNewRules=(snapshot,list,label='rules')=>{
  try{
   if(!Array.isArray(list))bad(label,'Expected an array of rules');
   list.forEach((rule,i)=>{if(plain(rule)&&own(rule,'id'))bad(`${label}[${i}].id`,'Rule IDs are assigned by the core; omit id');});
-  rules(list.map((rule,i)=>plain(rule)?{...rule,id:`r${i+1}`}:rule),label,paths,snapshot.solver);
+  // A command's rule may carry add-time checks. They are data for the core and are never stored in the snapshot.
+  list.forEach((rule,i)=>{
+   if(!plain(rule)||!own(rule,'checks'))return;
+   const at=`${label}[${i}].checks`;
+   if(!Array.isArray(rule.checks)||!rule.checks.length||rule.checks.length>8)bad(at,'Expected 1-8 checks');
+   rule.checks.forEach((item,j)=>{
+    only(item,['low','high','message'],`${at}[${j}]`);
+    if(typeof item.message!=='string'||!item.message||item.message.length>512)bad(`${at}[${j}].message`,'Expected a message of at most 512 characters');
+    for(const side of ['low','high']){
+     if(!plain(item[side])||own(item[side],'tree'))bad(`${at}[${j}].${side}`,'Expected an affine expression');
+     expression(item[side],`${at}[${j}].${side}`,paths,{});
+    }
+   });
+  });
+  rules(list.map((rule,i)=>{if(!plain(rule))return rule;const {checks,...rest}=rule;void checks;return {...rest,id:`r${i+1}`};}),label,paths,snapshot.solver);
   return null;
  }catch(error){
   if(error instanceof Bad)return {path:error.path,message:error.message};
