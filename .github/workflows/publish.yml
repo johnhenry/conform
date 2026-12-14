@@ -1,0 +1,56 @@
+name: Publish to npm
+
+# Publish model: main is the release branch. A push to main publishes only if
+# package.json's version isn't on npm yet (otherwise a clean no-op), then tags
+# v<version> and creates a GitHub Release. See johnhenry/workflows' README.
+#
+# The first run after the package is set up on npm fails with ENEEDAUTH/E404
+# until the owner creates the package and its trusted publisher (see
+# AGENTS.md, "First release checklist"). That failure is expected and harmless:
+# nothing is published and the next push retries.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    permissions:
+      contents: write # tag + GitHub Release by-product of npm-publish.yml
+      id-token: write # npm provenance
+    uses: johnhenry/workflows/.github/workflows/npm-publish.yml@v1
+    with:
+      node-version: "26"
+      # Why the gate lives here and not in a preceding job: the tarball must
+      # contain the WASM geometry build (dist/geometry/, gitignored, checked by
+      # `prepack`), and npm-publish.yml publishes from the same workspace its
+      # gate ran in. A separate job's build would not be in that workspace.
+      # The reusable workflow has no toolchain inputs, but ubuntu-latest ships
+      # rustup/cargo, so the gate installs the wasm target and a pinned
+      # wasm-bindgen itself (same version as ci.yml and pages.yml; keep the
+      # three in step with extensions/rust/Cargo.lock).
+      # It then runs the same checks as the Verify workflow, so a red browser
+      # or packed-consumer run blocks the publish. Publishing itself (`npm view`
+      # guard, --provenance --access public) is done by the reusable workflow.
+      gate-commands: |
+        rustup target add wasm32-unknown-unknown
+        name=wasm-bindgen-0.2.126-x86_64-unknown-linux-musl
+        curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.126/$name.tar.gz" | tar xz
+        install "$name/wasm-bindgen" "$HOME/.cargo/bin/"
+        npm run build:extensions
+        npm run build
+        npm run check:branding
+        npm run check
+        npx playwright install --with-deps chromium firefox webkit
+        npm run test:guides
+        npm run test:browser
+        npm run test:css
+        npm run test:affine:browser
+        npm run test:package
+        npm run test:package:extensions
+        npm pack --dry-run
+    secrets: inherit

@@ -12,7 +12,7 @@ Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Cons
 
 ## Get started
 
-The repository is public. The experimental npm package is marked private. To try the examples locally, clone the repository and install dependencies with Node.js 22.12+ and npm.
+The repository is public and the package is prepared for npm as `@johnhenry/constrain`, but nothing has been published yet. It requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Try the [live demo](https://johnhenry.github.io/constrain/), or clone the repository and install dependencies with Node.js 26+ and npm to run the examples locally.
 
 ```sh
 git clone https://github.com/johnhenry/constrain.git

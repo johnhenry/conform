@@ -1,0 +1,63 @@
+# Agent playbook
+
+`@johnhenry/constrain` is a JavaScript library of relationship models: owned property references, affine constraints solved with Kiwi, layout/scalar/palette models that share one lifecycle (`transaction`, `simulate`, history, snapshots), and optional specialized solvers (geometry in Rust/WASM, diagram with ELK, physics with Rapier) behind worker runners. One package, Node >= 26, `node:test`. The core (`model/`) is plain JavaScript with hand-written `.d.mts` declarations and one runtime dependency (`@lume/kiwi`). It must stay free of any dependency on `@johnhenry/window-algebra`; only the structural geometry types (`Point`, `Size`, `Rect`) are shared by convention. The demo and docs site lives in `site/` and is deployed to GitHub Pages by `pages.yml`.
+
+`CLAUDE.md` in this directory is a symlink to this file.
+
+## The verification loop (before every push)
+
+1. `npm ci`, then `npm run build:extensions`. It needs `cargo` and `wasm-bindgen` 0.2.126 (`cargo install wasm-bindgen-cli --version 0.2.126 --locked`, or the release tarball as in `pages.yml`). Without them, skip this and everything that reads `dist/geometry/`, and rely on CI.
+2. `npm run build` (the Vite demo), `npm run check:branding`.
+3. `npm run check`: `tsc --strict` over `tests/signatures.types.mts` (its `@ts-expect-error` lines must fail to compile), then every `tests/*.test.mjs` with `node --test`. Nothing in it skips.
+4. `npm run test:package` (packs a real tarball, installs it into an isolated consumer, runs the types and a production browser check) and `npm run test:package:extensions`. Then `npm pack --dry-run`: only `model/`, `extensions/*.mjs|*.d.mts`, `dist/geometry/constrain_geometry*` and `metrics.json`, `docs/*.md`, `LICENSE`, `README.md`, `THIRD_PARTY_NOTICES.md` and `tooling/package-check.mjs` should ship. `prepack` fails when the WASM build is missing.
+5. Browser suites (`npm run test:browser`, `test:guides`, `test:css`, `test:affine:browser`) run Chromium, Firefox and WebKit. On a shared machine run only the affected script, one at a time, for example `node tests/relationships-browser.mjs`. CI runs the full matrix, including a second pass with `CONSTRAIN_TEST_PRODUCTION=1`.
+6. Rust changes: `cargo fmt --manifest-path extensions/rust/Cargo.toml --check` and `cargo clippy --manifest-path extensions/rust/Cargo.toml --all-targets -- -D warnings`.
+7. Commit, push, open or update the PR, then poll `gh pr checks` until the checks exist and finish. An empty list right after a push is not success.
+
+CI is `.github/workflows/ci.yml` (workflow name **Verify**): the whole gate as one job, plus a `workflow-lint` job that calls johnhenry/workflows' `workflow-lint.yml@v1`. It is not split onto the family's `ci.yml@v1` because that has no inputs for a Rust toolchain, wasm-bindgen or browser installs. Keep the Node version in `ci.yml`, `pages.yml` and `publish.yml` equal to the `engines.node` major (26); `workflow-lint` fails the build when `publish.yml` drifts.
+
+## Repo-specific gotchas
+
+- **`preview` was renamed `simulate` before publication, with no alias.** `simulate(fn)` and `transaction(fn, { name })` share one implementation in `model/lifecycle.mjs`; a simulation restores state, history, diagnostics (`trace.last`) and the rule-ID counter (`counter` option) and never notifies. A new model kind must pass `counter: { read, write }` to `lifecycle(...)`, or IDs leak out of rolled-back callbacks. The ordinary word "preview" in the UI and Vite's `preview()` server are unrelated and stay.
+- **`Box` was replaced by `Rect`.** `Point`, `Size` and `Rect` default to `number`. Symbolic references are `Rect<Expression>` plus derived edges and centers. Numeric geometry rejects CSS lengths, numeric strings and non-finite values. Every exported type needs an entry in `tooling/type-guide.mjs`, and the names must be unique across entry points (`tests/api-reference.test.mjs`).
+- **Public type declarations carry `/// <reference lib="esnext.disposable" />`** so `[Symbol.dispose]` types resolve for consumers on an ES2022 target. This is why JSR cannot take the package yet (see Releases).
+- **`dist/` and `target/` are gitignored build output.** The packed tarball is built from them; nothing in `dist/` is committed.
+- **`THIRD_PARTY_NOTICES.md` is generated** by `npm run licenses` (needs `cargo fetch --locked`). CI fails if it drifts.
+- **The Verify test for legacy redirects must wait for the redirect target to finish loading.** Leaving `workspace.html` while its module script is still loading is reported as "Importing a module script failed" in WebKit. That was the red Verify run on 2026-12-13.
+
+## Definition of done
+
+A change is done when all of the following hold, not just when tests pass:
+
+- A failing test came first and now passes; a bug fix has a regression test.
+- Public changes are in the declarations (`model/index.d.mts`, `model/nonlinear.d.mts`, `model/recipes.d.mts`, `extensions/*.d.mts`), in `tooling/api-reference.mjs` (the method reference, generated into the API page), in `tooling/type-guide.mjs` for new types, and in the relevant guide under `docs/`. `tests/api-reference.test.mjs` fails when they drift.
+- Anything the feature does not do is stated in the README or the reference entry.
+- Demo changes are checked in a real browser with the affected suite.
+- `CHANGELOG.md` has an entry under `## Unreleased`.
+- Verify is green, and `workflow-lint` too.
+
+## Non-goals
+
+A dependency on `@johnhenry/window-algebra` from the core. CSS length parsing or measurement (callers resolve units and pass numbers). A global-variable or controller API.
+
+## Releases
+
+Main is the release branch. `.github/workflows/publish.yml` calls `johnhenry/workflows/.github/workflows/npm-publish.yml@v1` on every push to `main` (and `workflow_dispatch`). It runs the full gate (WASM build, strict types, units, the three-engine browser suites, packed-consumer tests), checks `npm view @johnhenry/constrain@<version>`, publishes with `--provenance --access public` only when that version is not on npm, then creates the tag `v<version>` and a GitHub Release. Nobody tags or creates releases by hand. To release: bump `version` in `package.json` (and the lockfile root), move `## Unreleased` entries under a dated heading in `CHANGELOG.md`, and merge to `main`.
+
+The gate runs inside the reusable workflow, not in a preceding job, because the tarball needs the `dist/geometry/` build produced in the same workspace. It installs the wasm target and wasm-bindgen with shell lines in `gate-commands`; keep that version in step with `ci.yml`, `pages.yml` and `extensions/rust/Cargo.lock`.
+
+npm trusts one repository and one workflow filename per package. Never rename `publish.yml` without re-running `npm trust`.
+
+### JSR (not prepared)
+
+window-algebra ships a `jsr.json` with `@ts-self-types` headers. Constrain does not, on purpose: `npx jsr publish --dry-run` rejects `model/index.d.mts` (`banned-triple-slash-directives`) because of the `/// <reference lib="esnext.disposable" />` line above, and the extension entries depend on generated WASM and optional peer dependencies that JSR cannot see from a clean checkout. To revisit: replace the directive with documented `lib` guidance for consumers, then add a `jsr.json` for the four core entries (`.`, `./model`, `./nonlinear`, `./recipes`) with `"imports": { "@lume/kiwi": "npm:@lume/kiwi@0.4.4" }` and a `@ts-self-types` header in each of those `.mjs` files.
+
+### First release checklist (nothing is published yet; the first release is `0.0.0`)
+
+The first push to `main` after this setup runs the publish workflow with `0.0.0`, which is not on npm, so it will try to publish and fail with `ENEEDAUTH` or `E404` until steps 1 and 2 are done. That is expected and harmless: nothing is published, and a later push or `workflow_dispatch` retries.
+
+1. **Create the package name once.** Trusted publishing cannot create a new package. Publish a placeholder from a machine logged in to the `johnhenry` npm scope with 2FA: `npm publish --access public` from a checkout that has run `npm run build:extensions` (it must pass `prepack`). Alternatively add a granular `NPM_TOKEN` repo secret that may create packages; `secrets: inherit` passes it. Note this publishes `0.0.0` by hand, so the workflow's next run sees it as already published (a clean no-op) and the next release is the first one it publishes. To have the workflow publish `0.0.0` itself, use the token route and run `workflow_dispatch`.
+2. **Trust the workflow:** `npm trust github @johnhenry/constrain --repo johnhenry/constrain --file publish.yml --allow-publish`.
+3. `repository.url` must stay `git+https://github.com/johnhenry/constrain.git` (provenance compares it to the publishing repo). `homepage` is `https://opensource.johnhenry.me/constrain/`, which must be live on the opensource site before announcing. The GitHub Pages demo at `https://johnhenry.github.io/constrain/` stays as the live demo.
+4. Run the whole loop above, then `npm pack --dry-run` and `npm publish --dry-run`.
+5. Afterwards: check the provenance badge on npmjs.com, and install the tarball into a scratch project to import each `exports` entry and its types.

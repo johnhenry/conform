@@ -1,11 +1,14 @@
 {
   "name": "@johnhenry/constrain",
-  "version": "0.1.0",
-  "private": true,
-  "homepage": "https://johnhenry.github.io/constrain/",
+  "version": "0.0.0",
+  "homepage": "https://opensource.johnhenry.me/constrain/",
   "repository": {"type": "git", "url": "git+https://github.com/johnhenry/constrain.git"},
+  "bugs": {"url": "https://github.com/johnhenry/constrain/issues"},
+  "publishConfig": {"access": "public"},
   "type": "module",
   "description": "JavaScript relationship models, affine constraints, and optional specialized solvers",
+  "keywords": ["constraints", "constraint-solver", "affine", "layout", "relationships", "two-way-binding", "kiwi", "cassowary", "oklch", "wasm"],
+  "author": "John Henry",
   "license": "MIT",
   "exports": {
     ".": {
@@ -77,7 +80,7 @@
     "vite": "^7.3.0"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=26.0.0"
   },
   "files": [
     "model/",

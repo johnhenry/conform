@@ -1,6 +1,13 @@
 name: Verify
 on: [push, pull_request]
+# Kept as one local job instead of johnhenry/workflows' ci.yml@v1: the gate
+# needs a Rust toolchain, wasm-bindgen and three Playwright engines, which the
+# reusable workflow has no inputs for, and its Node 26 step is a strict subset
+# of what runs here. The publish-workflow lint below is the part the family
+# workflow provides, so it is called directly.
 jobs:
+  workflow-lint:
+    uses: johnhenry/workflows/.github/workflows/workflow-lint.yml@v1
   test:
     runs-on: ubuntu-latest
     steps:
@@ -11,7 +18,7 @@ jobs:
           components: rustfmt, clippy
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - uses: Swatinem/rust-cache@v2
         with:
