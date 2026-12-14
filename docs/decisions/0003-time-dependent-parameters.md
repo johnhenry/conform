@@ -1,4 +1,4 @@
-# 0002. Time-dependent parameters: public API or not?
+# 0003. Time-dependent parameters: public API or not?
 
 Status: accepted as a prototype. Recommendation: ship `createTrack` and `createTimeline` inside `@johnhenry/constrain/ecmanim` marked as a prototype, do not add a separate subpath, and revisit before 0.3.
 Resolves the decision in [johnhenry/constrain#37](https://github.com/johnhenry/constrain/issues/37). Coordination: [johnhenry/ecmanim#200](https://github.com/johnhenry/ecmanim/issues/200).
