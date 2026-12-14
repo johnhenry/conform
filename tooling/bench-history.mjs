@@ -1,7 +1,7 @@
 // node tooling/bench-history.mjs   (set WINDOW_ALGEBRA to a window-algebra checkout to include it)
 // Compares the cost of history in Constrain and Window Algebra: bundle size of the history code and of each package's entry, and time per recorded step, undo and redo.
 import {gzipSync} from 'node:zlib';
-import {build} from 'esbuild';
+import {build} from 'esbuild';   // ships with vite, a devDependency
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createModel} from '../model/index.mjs';

@@ -67,6 +67,7 @@
   "scripts": {
     "bench:model": "node tooling/bench-model.mjs",
     "bench:core": "node tooling/bench-core.mjs",
+    "bench:history": "node tooling/bench-history.mjs",
     "pack:solvers": "node tooling/pack-solvers.mjs",
     "build": "npm run build:example",
     "dev": "vite --config tooling/site.config.mjs",
