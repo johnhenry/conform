@@ -174,6 +174,75 @@ if (trial.ok) {
 
 A no-op gives an empty diff and outcome `unchanged`, but the context is not empty: `requested` still names what the callback asked for and `rules` lists the enabled rules that touch it, because the context describes the calls, not the result. `affected` and `adjusted` are empty. A rejected call has no `change`. For undo, redo and committed gestures, take a snapshot before and after and call `diffSnapshots`: the diff of an undo is the inverse of the diff of the change it undoes. Plain `edit` results carry `edits` but no `change`; wrap the edit in `simulate` or `transaction` when you want the summary.
 
+## Travel through history
+
+Every committed change is one history step: a single `edit`, `add`, `remove`, `replace`, `enable`, `disable`, `toggle`, `clear`, `resize`, `addObject`, `deleteObject` or `reset`, one committed `transaction`, or one committed gesture. A step is never partly undone: a transaction or gesture is one step however many calls it contained, and a cancelled gesture, a rejected transaction, a simulation and an unchanged request record nothing. `undo` and `redo` are not steps themselves.
+
+Each step carries immutable metadata, recorded when it commits, so you can ask about history without recording commands:
+
+```js
+const { undo, redo } = model.history;   // next-to-undo first, next-to-redo first
+console.log(undo[0]);
+// { kind: 'transaction', label: 'Resize both', paths: ['a.width', 'b.width'], rules: [], categories: ['edit'] }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | The mutation name, `transaction` or `gesture`. |
+| `label` | The transaction's `name`, otherwise `null`. It is what `undoLabel` and `redoLabel` read. |
+| `paths` | Sorted, unique: the edit targets plus every value path that moved, including values that moved because a rule propagated the change, and the paths of a deleted or added layout object. |
+| `rules` | Sorted rule IDs the step added, removed, replaced (old and new), enabled, disabled or cleared. |
+| `categories` | Any of `edit` (a value edit), `rule` (the rule set), `object` (layout objects or the canvas) and `reset`. A transaction has the union of its calls. |
+
+The steps are frozen. Reading `history`, `canUndoWhere` and `canRedoWhere` never changes values, rules, history, labels, diagnostics or notifications. Metadata is computed at commit time from the values before and after (one extra read of the values per recorded step), not from stored commands, and it is not part of a snapshot.
+
+### Filtered undo and redo
+
+```js
+if (model.canUndoWhere({ path: 'duration' })) model.undo({ where: { path: 'duration' } });
+model.redo({ where: step => step.label === 'Resize both' });
+```
+
+`where` is a predicate over a step, or a matcher with any of `label`, `kind` (exact), `path`, `category` and `rule` (the step must contain it). Every key given must match. A `where` that is neither (or an options object with another key) throws `TypeError`.
+
+These semantics are the same as `undo({ where })` and `redo({ where })` in [Window Algebra](https://github.com/johnhenry/window-algebra/blob/main/docs/api/manager.md#undoing-only-some-steps), applied to step metadata instead of a step's commands (a step matches when any of its recorded paths, rules or categories does):
+
+- **Undo** looks from the newest step backwards and goes back through the **nearest** matching step. **Every step on the way moves too**, in order, because history holds whole states: it cannot take back one step and keep a later one that does not match. It skips back over non-matching steps; it does not reorder them.
+- **Redo** looks from the next redo step forwards and goes through the **next** matching step, redoing every step before it.
+- The moved steps keep their metadata, so `redoLabel`, `history.redo` and a later filtered `redo` see them.
+- It is one notification, however many steps moved, and one result with the outcome `applied` (or `adjusted` or `unchanged`, as for plain `undo`) and the same `edits` shape.
+- **No match** (including an empty stack) is a successful no-op: `{ ok: true, outcome: 'unchanged', edits: [], values }`, no notification, nothing moved, and the redo stack is kept.
+
+```js
+// steps, newest first: [edit total, edit c, edit b, edit a]
+model.undo({ where: { path: 'b' } });   // takes back total, c and b; a stays
+model.history.redo.map(step => step.paths[0]); // ['b', 'c', 'total']  (next redo first)
+model.redo({ where: { path: 'c' } });   // redoes b and c; total stays undone
+```
+
+Gestures and transactions are indivisible: a `where` that matches one path a gesture touched takes the whole gesture, never one of its updates.
+
+### Exclusion is not skipping
+
+Two different ideas are easy to confuse:
+
+- **Skipping** is what filtered travel does. The steps stay in history; `undo({ where })` jumps back over those that do not match, taking them with it, and `redo` brings them back.
+- **Exclusion** keeps something out of history in the first place, so plain `undo` never stops at it. Window Algebra does this per command (`history.ignore`, `history: false`). Constrain does it per **model**: create it with `history: false` and nothing is recorded (`canUndo` and `canRedo` are false, `history` is empty, `undo` and `redo` are `unchanged` no-ops) or `history: { limit: 20 }` to bound it (the oldest step is dropped first, 1 to 1000; the default is 100). Constrain has no per-mutation exclusion. To keep a change out of undo, make it on a model that does not record, or use `simulate` for a change that should never be recorded. `clearHistory()` forgets the steps and keeps the state, and `reset()` is itself a step that can be undone.
+
+`clone()`, `createLayout.from`, `createModel.from`, `createPalette.from` and `restoreSnapshot` keep or take the setting: pass `{ history }` to the `from` functions and to `restoreSnapshot`; `clone()` copies the model's own setting.
+
+### Save points and dirty state
+
+```js
+model.markSaved();            // the current accepted state is the save point (a new model starts with its construction state)
+model.edit('duration', 12);
+model.dirty;                  // true
+model.undo();
+model.dirty;                  // false: back at the save point
+```
+
+`dirty` compares the accepted values and rules with the save point (within the 1e-9 solver tolerance), so it is independent of how many steps were taken: undoing back to the save point, or editing a value back to it, is clean. It needs no history and works with `history: false`. `reset()` is dirty unless the save point is the construction state. `clearHistory()` and `simulate` leave it alone. It is not part of a snapshot; `restoreSnapshot` and `clone()` start a new save point at the restored state.
+
 ## Save and restore
 
 ```js
@@ -248,6 +317,42 @@ Ordering is fixed: paths and settings by UTF-16 code-unit order (no locale), rul
 ## Connect a view
 
 Subscriptions run synchronously after committed value changes. Render once on mount. Selected expressions receive `undefined` if their object disappears. Undo can restore it. Avoid mutating the model in a listener. Whole-model listeners get detached values. For a lexical lifetime use `using subscription = model.observe(render)`. For UI lifetimes use the unsubscribe function.
+
+### Deliver once per frame
+
+By default a listener runs synchronously inside the commit that changed its value, and nothing about that changes. To paint once per frame while solving and reading stay synchronous, pass a scheduler as the last argument of `subscribe` or `observe`, for the whole model or for one target:
+
+```js
+import { createFrameScheduler } from '@johnhenry/constrain';
+
+const frame = createFrameScheduler();                         // requestAnimationFrame, or a 16 ms timer outside a browser
+const stop = model.subscribe(model.refs.width, (width, previous) => draw(width), { schedule: frame });
+using watch = model.observe(values => render(values), { schedule: frame });
+```
+
+`schedule` is any function that takes a task: `task => requestAnimationFrame(task)`, `queueMicrotask`, `setTimeout`-based, or a hand-driven queue for tests. The model calls it when a watched value has changed and no delivery is pending; the task reads the latest accepted value **when it runs**.
+
+- **Coalescing, first and last.** A burst is one delivery with the last value. The second argument is the previously delivered value, so the first value of the burst is the one you already had. A burst that returns to the delivered value delivers nothing.
+- **No work for an unchanged selection.** An edit that does not change the selected value schedules nothing and calls no scheduler.
+- **`flush()`** delivers a pending change now (and makes the scheduled task a no-op); with nothing pending it does nothing. It throws inside `simulate`, `transaction` and a notification, where the model holds uncommitted state.
+- **`cancel()`** drops a pending change. The watcher counts the dropped value as seen: the next delivery is relative to it.
+- **Disposal.** Calling the unsubscribe function, `dispose()` or leaving a `using` block removes the watcher and drops any pending delivery: a disposed watcher never receives a callback, even one a scheduler already holds. Both are idempotent. `pending` and `closed` report the state.
+- **Reentrant edits.** A scheduled listener runs outside the commit, so it may edit the model. That edit schedules a **later** task; it is never delivered recursively. With a scheduler that runs the task synchronously (`task => task()`) the listener runs inside the commit and editing throws like any listener.
+- **Rollback, simulation, undo and deletion.** A rejected edit, a rolled-back transaction and `simulate` change nothing and schedule nothing. A committed transaction, `undo`, `redo` and `reset` are one delivery each. A target that disappears (a deleted layout object) is delivered as `undefined`; undoing the deletion delivers the value back.
+- **Errors.** A scheduled listener that throws is reported (`reportError`, else `console.error`) and does not stop later deliveries.
+- **Shared schedulers.** `createFrameScheduler` runs every **distinct** queued task once per frame, so several watchers can share one. A scheduler that keeps only the newest task it was given (like Window Algebra's `createFrameScheduler`, which is built for one renderer) drops the other watchers' deliveries when shared: give each watcher its own, or use ours. Whatever the scheduler is, it must run the latest task it received, or the watcher never delivers again. The model never calls a scheduler's own `cancel`, since it may serve other watchers; use the scheduler's `cancel()` and `flush()` for those.
+
+```js
+// Browser: one paint per frame, however many pointer events moved the value.
+const paint = model.subscribe(values => canvas.draw(values), { schedule: createFrameScheduler() });
+addEventListener('pagehide', () => paint());
+
+// Tests and servers, no DOM: drive the queue by hand.
+const queue = [];
+const watch = model.observe('width', width => seen.push(width), { schedule: task => queue.push(task) });
+model.edit('width', 10); model.edit('width', 20);
+queue.splice(0).forEach(task => task());   // seen is [20]
+```
 
 ### Vanilla JavaScript
 

@@ -8,13 +8,14 @@ Start with the [two-way temperature converter](../README.md#let-either-field-lea
 2. [Choose a solver](solvers.md). Decide whether you need synchronous edits or an asynchronous result.
 3. [Write expressions](expressions.md). Combine refs, constants and collections, then add rules.
 4. [Model properties](model.md). Understand ownership, dimensions, allocation, limits and migration.
-5. [Manage state](lifecycle.md). Subscribe, group gestures, undo, read result outcomes and conflict explanations, validate, migrate, compare and restore snapshots. Includes vanilla JavaScript, React, Vue and Svelte.
+5. [Manage state](lifecycle.md). Subscribe (optionally once per frame), group gestures, undo and redo (including filtered travel and save points), read result outcomes and conflict explanations, validate, migrate, compare and restore snapshots. Includes vanilla JavaScript, React, Vue and Svelte.
 
 For typed projects, follow the [TypeScript guide](typescript.md) for inference, path checking, solver capabilities and result handling.
 
 ## Apply it
 
-- [Recipes](recipes.md) for alignment, spacing and reusable rules.
+- [Recipes](recipes.md) for alignment, spacing, containment, aspect ratio, spanning and reusable rules.
+- [Pure core](core.md) for reducers, workers and reproducible edits over plain-data states and commands.
 - [Colors](colors.md) for OKLCH channels, complementary hues and gamut handling.
 - [Workspace](editor.md) for an editor with persistent relationships and conflict recovery.
 - [Runners](runners.md) for workers, cancellation, deadlines, cleanup and custom adapters.

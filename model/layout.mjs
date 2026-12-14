@@ -1,4 +1,6 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
+import {historySettings,flatPaths} from './history.mjs';
+import {PORTABLE,ruleSequenceFloor} from './internal.mjs';
 import {codeOf,categoryOf,problem,edgeTerms,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
@@ -41,8 +43,8 @@ const solve=(state,edit,lock=false)=>{
  * @example const layout=createLayout({bounds:{width:600,height:400},objects:{photo:{x:16,y:16,width:100,height:80}}});
  */
 export const createLayout=options=>makeLayout(options);
-const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
- const trace={},owner={},rootToken={},refs=new WeakMap(),past=[],future=[];let sequence=0,gesture;
+const makeLayout=({bounds,objects,inset=16,minSize=48,history:historyOption},saved,exact=false)=>{
+ const history=historySettings(historyOption),trace={},owner={},rootToken={},refs=new WeakMap(),past=[],future=[];let sequence=0,gesture;
  requireValue(objects&&typeof objects==='object'&&!Array.isArray(objects),'Provide named objects');
  let bindings=new Map(Object.entries(objects)),tokens=new Map(Object.keys(objects).map(id=>[id,{}]));
  requireValue(new Set(bindings.values()).size===bindings.size,'Register each original object only once');
@@ -51,7 +53,7 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
  const result=extra=>({ok:true,values:values(),...extra});
  const capture=()=>({state:clone(state),bindings:new Map(bindings),tokens:new Map(tokens)});
  const restore=entry=>{state=entry.state;bindings=new Map(entry.bindings);tokens=new Map(entry.tokens);};
- const remember=before=>{if(!sameState(before.state,state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
+ const remember=before=>{if(history.on&&!sameState(before.state,state)){past.push(before);if(past.length>history.limit)past.shift();future.length=0;}};
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
  const resolve=target=>{
   const info=facadeInfo(target);if(info){requireValue(info.owner===owner&&tokens.get(info.id)===info.token,'Stale or foreign object reference','foreign-reference');return info.id;}
@@ -134,9 +136,10 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
   redo:()=>{idle();if(future.length){past.push(capture());restore(future.pop());}return result();},
   beginEdit:(target,options)=>{idle();intentOf(options);if(typeof target==='string'&&target.includes('.'))target=api.variable(target);const info=facadeInfo(target);let resolved=target;try{check(read(target));}catch{resolved=object(info?target:resolve(target));}const before=capture(),token={},base=before.state;gesture=token;const active=()=>requireValue(gesture===token,'Gesture is closed');return {update:(patch,override)=>{active();return modify(resolved,patch,false,override===undefined?options:override,base);},commit:()=>{active();gesture=undefined;remember(before);return result();},cancel:()=>{active();gesture=undefined;restore(before);return result();}};},
  };
+ Object.defineProperty(api,PORTABLE,{value:groups=>flattenRules(groups).map(serialize)});
  if(saved){
   const rules=importRules(api,saved.rules,serialize,descriptorFromRule);
-  sequence=Math.max(0,...rules.map(r=>Number(r.id.slice(1))));
+  sequence=Math.max(ruleSequenceFloor(),...rules.map(r=>Number(r.id.slice(1))));
   state=solve({...state,rules,...(exact?{nodes:clone(saved.nodes)}:{})},null,exact);
  }
  const relax=(draft,key)=>({...draft,...(key==='container'?{width:10000,height:10000}:key==='inset'?{inset:0}:{minSize:1e-6})});
@@ -163,15 +166,15 @@ const makeLayout=({bounds,objects,inset=16,minSize=48},saved,exact=false)=>{
   {key:'minSize',info:{kind:'minSize',value:draft.minSize}}
  ];
  const feasible=(draft,skip)=>{try{solve(skip?relax(draft,skip):draft);return true;}catch(error){return error.code!=='conflict';}};
- return lifecycle(api,{capture,restore,past,future,remember,idle,attempt,result,trace,replay,label,builtins,feasible,evaluate:e=>api.value(expression({...e,refs:[]})),from:createLayout.from});
+ return lifecycle(api,{capture,restore,past,future,remember,idle,attempt,result,trace,replay,label,builtins,feasible,evaluate:e=>api.value(expression({...e,refs:[]})),from:snapshot=>createLayout.from(snapshot,{history:historyOption}),history,flat:()=>({...flatPaths(values()),'container.width':state.width,'container.height':state.height})});
 };
 /** Restore the wire format used by the workspace worker; public code uses createLayout.
  * @example const layout=fromSnapshot(snapshot);
  */
-export const fromSnapshot=(snapshot,exact=false)=>{
+export const fromSnapshot=(snapshot,exact=false,{history}={})=>{
  requireValue(snapshot?.version===2&&Array.isArray(snapshot.nodes)&&Array.isArray(snapshot.rules),'Invalid model snapshot');
  const objects={};for(const {id,...box}of snapshot.nodes){requireValue(validName(id)&&!Object.hasOwn(objects,id),'Invalid object ID');objects[id]=box;}
- return makeLayout({bounds:{width:snapshot.width,height:snapshot.height},objects,inset:snapshot.inset,minSize:snapshot.minSize},snapshot,exact);
+ return makeLayout({bounds:{width:snapshot.width,height:snapshot.height},objects,inset:snapshot.inset,minSize:snapshot.minSize,history},snapshot,exact);
 };
-createLayout.from=snapshot=>fromSnapshot(snapshot,true);
+createLayout.from=(snapshot,options)=>fromSnapshot(snapshot,true,options);
 export {descriptorFromRule};

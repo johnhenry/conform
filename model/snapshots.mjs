@@ -275,3 +275,25 @@ export const checkSnapshot=(input,options)=>tools.check(input,options);
  * @example const answer=migrateSnapshot(JSON.parse(text));
  */
 export const migrateSnapshot=input=>tools.migrate(input);
+
+/** Copy untrusted data into plain JSON-compatible values. Never throws: a hostile or non-data input is reported. */
+export const copyData=(input,label='input')=>{
+ try{return {ok:true,value:detach(input,label)};}
+ catch(error){return {ok:false,message:error instanceof Bad?error.message:'The input could not be read as plain data',path:error instanceof Bad?error.path:label};}
+};
+
+/** Check rules that are about to be added to a model with this (already valid) snapshot, as the snapshot would check stored rules. Returns null or `{path,message}`. */
+export const checkNewRules=(snapshot,list,label='rules')=>{
+ const paths=snapshot.kind==='layout'||own(snapshot,'nodes')
+  ?(key=>{const parts=key.split('.');return parts.length===2&&FIELDS.includes(parts[1])&&(parts[0]==='$root'||snapshot.nodes.some(node=>node.id===parts[0]));})
+  :(()=>{const known=new Set(snapshot.kind==='palette'||snapshot.kind==='scalars'?leaves(snapshot.values,'values'):[]);return key=>known.has(key);})();
+ try{
+  if(!Array.isArray(list))bad(label,'Expected an array of rules');
+  list.forEach((rule,i)=>{if(plain(rule)&&own(rule,'id'))bad(`${label}[${i}].id`,'Rule IDs are assigned by the core; omit id');});
+  rules(list.map((rule,i)=>plain(rule)?{...rule,id:`r${i+1}`}:rule),label,paths,snapshot.solver);
+  return null;
+ }catch(error){
+  if(error instanceof Bad)return {path:error.path,message:error.message};
+  throw error;
+ }
+};

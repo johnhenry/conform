@@ -17,3 +17,15 @@ At 60 Hz a frame lasts about 16.7 ms. The 64-variable p95 exceeded that before r
 Constrain builds a fresh Kiwi system for edits and preserves higher-priority optima while solving lower priorities. Direct Kiwi gives you more control over incremental updates. Constrain adds owned references, domain validation, transactions, history, subscriptions and portable snapshots. Use ordinary functions when one value always drives the others.
 
 The core runs without the DOM. Floating-point results can differ within tolerance. Multiple valid solutions can depend on rule order. Use explicit tie breakers and check meaningful invariants within tolerance. Avoid exact financial arithmetic. See [model limits](model.md).
+
+## Pure core against the live model
+
+Run `npm run bench:core`. The same chain as above, on a different machine and one that is slower than the table above: Intel N150, Linux x64, Node 26.12.1. Milliseconds per operation as p50 / p95, 25 warm-ups, 500 repeats (200 for a gesture or batch of ten, 100 for creation). The "reduce" rows run `reduce` from a state with the rules already added, so each includes validating and restoring the state, solving it once to lock it, applying the edit, solving it and reading the next state back.
+
+| Variables | live edit | live edit, `history: false` | live gesture, 10 updates | `reduce`, one edit | `reduce`, batch of 10 edits | `createState` + add rules |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 0.707 / 1.818 | 0.553 / 1.248 | 4.021 / 6.649 | 1.062 / 1.869 | 4.413 / 5.471 | 1.230 / 1.314 |
+| 16 | 3.568 / 5.240 | 4.266 / 5.807 | 39.092 / 54.275 | 8.998 / 13.339 | 50.098 / 63.321 | 10.112 / 12.949 |
+| 64 | 34.026 / 47.379 | 35.366 / 46.626 | 369.690 / 485.039 | 62.442 / 85.584 | 412.180 / 594.810 | 151.596 / 205.064 |
+
+A single `reduce` costs about 1.5 times a live `edit` at 2 variables, 2.5 times at 16 and 1.8 times at 64: the restore adds a validation and one extra solve, and its share shrinks as the edit solve itself grows. A batch of ten edits costs about what ten gesture updates do, because one restore is shared. History costs nothing measurable at these sizes (turning it off was within noise). Decision: the interactive implementation is not changed. The core is for code that holds a value as data, not for pointer-rate editing; at 64 variables the live edit already exceeds a 60 Hz frame at p95 on this machine. These are synthetic measurements on one slow machine and no claim about another.

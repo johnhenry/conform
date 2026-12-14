@@ -1,4 +1,6 @@
 import {lifecycle,importRules} from './lifecycle.mjs';
+import {historySettings} from './history.mjs';
+import {PORTABLE,ruleSequenceFloor} from './internal.mjs';
 import {codeOf,categoryOf,problem,sameState} from './outcome.mjs';
 import {descriptorFromRule} from './expressions.mjs';
 import {createBackend,normalizeRow} from './backend.mjs';
@@ -24,9 +26,9 @@ const number=n=>({constant:n,terms:{}});
  */
 export const createModel=options=>createScalarModel(options);
 // Domain validation runs before any mutation becomes visible, including gesture previews.
-export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolveObject,{saved,gamut,from=createModel.from}={})=>{
+export const createScalarModel=({values,bounds={},solver,history:historyOption},validate=()=>{},resolveObject,{saved,gamut,from=createModel.from}={})=>{
  if(solver!==undefined&&(solver?.kind!=='nonlinear'||typeof solver.solve!=='function'||typeof solver.value!=='function'))throw new TypeError('Invalid solver');
- const trace={},owner={solver},token={},refs=new Map(),past=[],future=[];
+ const history=historySettings(historyOption),trace={},owner={solver},token={},refs=new Map(),past=[],future=[];
  let state={values:flatten(values),rules:[]},sequence=0,gesture;
  const limits=clone(bounds);
  for(const [path,range]of Object.entries(limits)){
@@ -55,13 +57,15 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
   const backend=createBackend({tiers:['strong','medium','weak','value-stay','stay']});let solved;
   try{solved=backend.solve({names:Object.keys(draft.values),normalized:rows});}finally{backend.dispose();}
   Object.values(solved).forEach(finite);
+  // Solver noise can leave a value a hair outside its own bound (an alpha of 1.0000000000000284). Snap it back so the accepted state always passes its own snapshot validation.
+  for(const [path,range]of Object.entries(limits)){if(path===skipped)continue;const v=solved[path];if(range.min!==undefined&&v<range.min&&range.min-v<=1e-6)solved[path]=range.min;else if(range.max!==undefined&&v>range.max&&v-range.max<=1e-6)solved[path]=range.max;}
   for(const r of rows.filter(r=>r.strength==='required')){const residual=r.constant+r.terms.reduce((v,[k,n])=>v+n*solved[k],0);if((r.operator==='=='?Math.abs(residual):r.operator==='>='?-residual:residual)>1e-6)throw Object.assign(new Error('Required constraints exceeded numerical tolerance'),{code:'conflict'});}
   validate(expand(solved));return {...draft,values:solved};
  };
  const result=extra=>({ok:true,values:expand(state.values),...extra});
  const failure=e=>({ok:false,outcome:'rejected',reason:codeOf(e),category:categoryOf(codeOf(e)),message:e.message,values:expand(state.values)});
  const idle=()=>{if(gesture)throw new Error('Commit or cancel the active gesture first');};
- const remember=before=>{if(!sameState(before,state)){past.push(before);if(past.length>100)past.shift();future.length=0;}};
+ const remember=before=>{if(history.on&&!sameState(before,state)){past.push(before);if(past.length>history.limit)past.shift();future.length=0;}};
  const attempt=(change,edit,record=true)=>{const before=clone(state);trace.conflict=undefined;let draft;try{draft=clone(state);change(draft);state=solve(draft,edit);if(edit)trace.last={draft,edits:edit};if(record)remember(before);return result();}catch(e){state=before;if(e.code==='conflict'&&draft)trace.conflict={draft:clone(draft),edits:edit};return failure(e);}};
  const ids=handle=>{const selected=typeof handle==='string'?[handle]:handle?.ids;if(!Array.isArray(selected)||!selected.length||selected.some(id=>!state.rules.some(r=>r.id===id)))throw problem('unknown-rule','Unknown rule handle');return selected;};
  const resolveTarget=target=>{
@@ -97,9 +101,10 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
   undo:()=>{idle();if(past.length){future.push(clone(state));state=past.pop();}return result();},redo:()=>{idle();if(future.length){past.push(clone(state));state=future.pop();}return result();},
   beginEdit:(target,options)=>{idle();if(options!==undefined)throw new TypeError('Only layouts take edit options');const ref=resolveTarget(target);const before=clone(state),active={};gesture=active;const ensure=()=>{if(gesture!==active)throw new Error('Gesture is closed');};return {update:(value,override)=>{ensure();return override!==undefined?failure(new TypeError('Only layouts take edit options')):update(ref,value,false,true);},commit:()=>{ensure();gesture=undefined;remember(before);return result();},cancel:()=>{ensure();gesture=undefined;state=before;return result();}};},
  };
+ Object.defineProperty(api,PORTABLE,{value:groups=>flattenRules(groups).map(serialize)});
  if(saved){
   state.rules=importRules(api,saved.rules,serialize,descriptorFromRule);
-  sequence=Math.max(0,...state.rules.map(r=>Number(r.id.slice(1))));
+  sequence=Math.max(ruleSequenceFloor(),...state.rules.map(r=>Number(r.id.slice(1))));
  }
  state=solve(state,null,!!saved);
  const replay=(draft,edits,e,skip)=>{
@@ -112,12 +117,12 @@ export const createScalarModel=({values,bounds={},solver},validate=()=>{},resolv
  };
  const builtins=()=>Object.entries(limits).map(([path,range])=>({key:path,info:{kind:'bound',path,...range}}));
  const feasible=(draft,skip)=>{skipped=skip;try{linear(draft,null,false);return true;}catch(error){return error.code!=='conflict';}finally{skipped=undefined;}};
- return lifecycle(api,{builtins,feasible,capture:()=>clone(state),restore:s=>{state=clone(s);},past,future,remember,idle,attempt,result,trace,replay,evaluate:e=>e.tree?solver.value(e,state.values):api.value(expression(e)),from:snapshot=>from(snapshot,{solver})});
+ return lifecycle(api,{builtins,feasible,capture:()=>clone(state),restore:s=>{state=clone(s);},past,future,remember,idle,attempt,result,trace,replay,evaluate:e=>e.tree?solver.value(e,state.values):api.value(expression(e)),from:snapshot=>from(snapshot,{solver,history:historyOption}),history,flat:()=>({...state.values})});
 };
-createModel.from=(saved,{solver}={})=>{
+createModel.from=(saved,{solver,history}={})=>{
  if(saved?.version!==1||saved.kind!=='scalars'||!saved.bounds)throw new TypeError('Invalid scalar snapshot');
  if(saved.solver!==solver?.kind)throw new TypeError("Provide the matching solver to restore this snapshot");
- return createScalarModel({...saved,solver},undefined,undefined,{saved});
+ return createScalarModel({...saved,solver,history},undefined,undefined,{saved});
 };
 
 /** Create a numeric model directly from its initial values.
@@ -126,8 +131,8 @@ createModel.from=(saved,{solver}={})=>{
  */
 export const constrain=(values,options={})=>{
  if(!options||Object.getPrototypeOf(options)!==Object.prototype||
-    Object.keys(options).some(key=>key!=='bounds'&&key!=='solver')){
-  throw new TypeError('Expected optional bounds and solver settings');
+    Object.keys(options).some(key=>key!=='bounds'&&key!=='solver'&&key!=='history')){
+  throw new TypeError('Expected optional bounds, solver and history settings');
  }
  return createModel({...options,values});
 };

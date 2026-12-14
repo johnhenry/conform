@@ -23,14 +23,16 @@ CI is `.github/workflows/ci.yml` (workflow name **Verify**): the whole gate as o
 - **Public type declarations carry `/// <reference lib="esnext.disposable" />`** so `[Symbol.dispose]` types resolve for consumers on an ES2022 target. This is why JSR cannot take the package yet (see Releases).
 - **`dist/` and `target/` are gitignored build output.** The packed tarball is built from them; nothing in `dist/` is committed.
 - **`THIRD_PARTY_NOTICES.md` is generated** by `npm run licenses` (needs `cargo fetch --locked`). CI fails if it drifts.
-- **The Verify test for legacy redirects must wait for the redirect target to finish loading.** Leaving `workspace.html` while its module script is still loading is reported as "Importing a module script failed" in WebKit. That was the red Verify run on 2026-12-13.
+- **Browser tests must wait for a page's final readiness signal, not its first element.** `workspace.html` renders its cards and then awaits a worker round trip (top-level `await` in `site/editor/index.mjs`) before it assigns `globalThis.workflow`; Start and Solver lab assign `apiDemo` and `solverLabs` the same way. Navigating away before that signal aborts a module worker and module script, which WebKit reports as the page error "Importing a module script failed" (the red Verify run on 2026-12-13, and again after an earlier `#canvas [data-id]` wait proved too early). `tests/demo-shell-browser.mjs` has one `ready(page, label)` helper that waits for `load`, the signal and network idle; use it after every navigation, and give any new async page a global signal.
+- **Rule IDs are never reused, and the pure core keeps them that way.** The core state carries `sequence` (the highest ID ever issued) because a snapshot only holds the surviving rules; `withRuleSequence` in `model/internal.mjs` seeds a restored model with it. A rejected command burns no ID in the core, unlike the instance.
+- **The pure core builds on the live models.** `model/core.mjs` restores a model, runs a `transaction` and reads the snapshot back, so a model change shows up in the core automatically; `tests/core.test.mjs` runs one scenario on the instance, `simulate` and `reduce` and must stay green. Benchmark with `npm run bench:core` before moving any interactive path onto it.
 
 ## Definition of done
 
 A change is done when all of the following hold, not just when tests pass:
 
 - A failing test came first and now passes; a bug fix has a regression test.
-- Public changes are in the declarations (`model/index.d.mts`, `model/nonlinear.d.mts`, `model/recipes.d.mts`, `extensions/*.d.mts`), in `tooling/api-reference.mjs` (the method reference, generated into the API page), in `tooling/type-guide.mjs` for new types, and in the relevant guide under `docs/`. `tests/api-reference.test.mjs` fails when they drift.
+- Public changes are in the declarations (`model/index.d.mts`, `model/nonlinear.d.mts`, `model/recipes.d.mts`, `model/core.d.mts`, `extensions/*.d.mts`), in `tooling/api-reference.mjs` (the method reference, generated into the API page), in `tooling/type-guide.mjs` for new types, and in the relevant guide under `docs/`. `tests/api-reference.test.mjs` fails when they drift.
 - Anything the feature does not do is stated in the README or the reference entry.
 - Demo changes are checked in a real browser with the affected suite.
 - `CHANGELOG.md` has an entry under `## Unreleased`.
@@ -50,7 +52,7 @@ npm trusts one repository and one workflow filename per package. Never rename `p
 
 ### JSR (not prepared)
 
-window-algebra ships a `jsr.json` with `@ts-self-types` headers. Constrain does not, on purpose: `npx jsr publish --dry-run` rejects `model/index.d.mts` (`banned-triple-slash-directives`) because of the `/// <reference lib="esnext.disposable" />` line above, and the extension entries depend on generated WASM and optional peer dependencies that JSR cannot see from a clean checkout. To revisit: replace the directive with documented `lib` guidance for consumers, then add a `jsr.json` for the four core entries (`.`, `./model`, `./nonlinear`, `./recipes`) with `"imports": { "@lume/kiwi": "npm:@lume/kiwi@0.4.4" }` and a `@ts-self-types` header in each of those `.mjs` files.
+window-algebra ships a `jsr.json` with `@ts-self-types` headers. Constrain does not, on purpose: `npx jsr publish --dry-run` rejects `model/index.d.mts` (`banned-triple-slash-directives`) because of the `/// <reference lib="esnext.disposable" />` line above, and the extension entries depend on generated WASM and optional peer dependencies that JSR cannot see from a clean checkout. To revisit: replace the directive with documented `lib` guidance for consumers, then add a `jsr.json` for the five core entries (`.`, `./model`, `./nonlinear`, `./recipes`, `./core`) with `"imports": { "@lume/kiwi": "npm:@lume/kiwi@0.4.4" }` and a `@ts-self-types` header in each of those `.mjs` files.
 
 ### First release checklist (nothing is published yet; the first release is `0.1.0`)
 
