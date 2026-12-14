@@ -169,3 +169,20 @@ test('a custom solve (any ecmanim solver) plugs in and still gets caching and la
  b.evaluate(problem());b.evaluate(problem());assert.equal(calls,1);
  assert.equal(b.solver(problem()).ok,true);
 });
+
+test('canceled animation, object replacement and re-entrant evaluation',()=>{
+ const b=follow();
+ const first=b.evaluate(problem(R(-5,-1,2,1)));
+ // the animation is canceled and the object leaves the scene for a while: the binding places what is there and the others are untouched
+ const gone=b.evaluate({frame:FRAME,items:[{id:'Anchor',rect:R(-1,-1,2,1),movable:false}]});
+ assert.deepEqual(gone,{ok:true,placements:[]});
+ // the object comes back as a replacement with a new size: it is placed by the same rule, with no stale state
+ const back=b.evaluate(problem(R(-2,-3,3,2)));
+ assert.ok(Math.abs(back.placements[0].rect.x-1.5)<1e-6);assert.equal(back.placements[0].rect.width,3);
+ assert.deepEqual(b.evaluate(problem(R(-5,-1,2,1))),first,'the original object again gives the original answer');
+ // an observer that evaluates again during a frame gets the last result instead of recursing
+ const c=follow();let inner;
+ c.observe(()=>true,()=>{inner=c.evaluate(problem(R(1,1,2,1)));});
+ const outer=c.evaluate(problem(R(-5,-1,2,1)));
+ assert.equal(outer.ok,true);assert.equal(inner.ok,true);assert.equal(c.stats.solves,1,'no second solve inside the first');
+});

@@ -3,6 +3,7 @@
 //
 //   node tooling/ecmanim-capture.mjs <ecmanim-checkout> measure [out-dir]  # real measureBounds / measureText / measureAnchors  -> tests/fixtures/ecmanim-measured.json
 //   node tooling/ecmanim-capture.mjs <ecmanim-checkout> slot [out-dir]     # ecmanim's comparison example with constrain plugged in -> tests/fixtures/ecmanim-slot.json
+//   node tooling/ecmanim-capture.mjs <ecmanim-checkout> motion [out-dir]   # constrain's planned label motion replayed in ecmanim and judged by its own inspectMotion -> tests/fixtures/ecmanim-motion.json
 //   node tooling/ecmanim-capture.mjs <ecmanim-checkout> binding [out-dir]  # a constrain binding in ecmanim's placement hook over a recorded scene -> tests/fixtures/ecmanim-binding.json
 //
 // `measure` needs a checkout with the measurement API (main). `slot` needs one that has `examples/measure-compare` and
@@ -12,11 +13,11 @@ import {execFileSync} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createLabelPlacer,createTopLeftSolver,createBinding} from '../extensions/ecmanim.mjs';
+import {createLabelPlacer,createTopLeftSolver,createBinding,planLabelMotion,bakePlacements,createBakedTrack} from '../extensions/ecmanim.mjs';
 import {below} from '../model/recipes.mjs';
 
 const [,, checkoutArg,mode='measure',outDir]=process.argv;
-if(!checkoutArg||!['measure','slot','binding'].includes(mode)){console.error('usage: node tooling/ecmanim-capture.mjs <ecmanim-checkout> [measure|slot|binding] [out-dir]');process.exit(2);}
+if(!checkoutArg||!['measure','slot','binding','motion'].includes(mode)){console.error('usage: node tooling/ecmanim-capture.mjs <ecmanim-checkout> [measure|slot|binding|motion] [out-dir]');process.exit(2);}
 const root=resolve(checkoutArg);
 const load=rel=>import(pathToFileURL(join(root,rel)).href);
 const git=(...a)=>execFileSync('git',['-C',root,...a],{encoding:'utf8'}).trim();
@@ -59,6 +60,38 @@ if(mode==='measure'){
   line:{id:M.mobjectId(line),bounds:M.measureBounds(line,{camera}),anchors:M.measureAnchors(line,{samples:3})},
   empty:{id:M.mobjectId(new Mobject()),anchors:M.measureAnchors(new Mobject())},
   textAnchors:M.measureAnchors(labels[0]),problems});
+}else if(mode==='motion'){
+ const {Scene}=await load('src/scene/Scene.ts');
+ const fps=30,frames=30,frame={x:-7.111111,y:-4,width:14.222222,height:8};
+ const probe=new Text('Flipper',{fontSize:.5}),size=M.measureBounds(probe,{camera:new Camera()}).collision.rect;
+ const label={width:size.width,height:size.height};
+ // an anchor in the middle and a wall that blocks the right side on even frames and the left side on odd frames: every still is valid, a frame-by-frame choice flips sides
+ const samples=Array.from({length:frames},(_,i)=>({time:i/fps,labels:[{id:'Flipper',rect:{x:0,y:0,...label},anchor:{x:0,y:-.5}}],
+  obstacles:[i%2===0?{id:'wall',rect:{x:.15,y:-1.3,width:3.2,height:1.6}}:{id:'wall',rect:{x:-3.35,y:-1.3,width:3.2,height:1.6}}]}));
+ const strategies={naive:{strategy:'frame-local',weights:{sideSwitch:0,smooth:0}},planned:{strategy:'lookahead',window:6}};
+ const result={source,fps,frames,strategies:{}};
+ for(const [name,opts] of Object.entries(strategies)){
+  const plan=planLabelMotion({frame,samples,gap:.1,...opts});
+  if(!plan.ok)throw new Error(`${name}: ${plan.message}`);
+  const baked=bakePlacements({times:plan.samples.map(s=>s.time),solveAt:t=>({Flipper:plan.samples.find(s=>Math.abs(s.time-t)<1e-9).placements[0].rect}),source:{fingerprint:'motion'},solver:{fingerprint:name}});
+  const track=createBakedTrack(baked.bake);
+  const anchor=new Text('Anchor',{fontSize:.5}).shift([0,-.5,0]);
+  const flipper=new Text('Flipper',{fontSize:.5});
+  const factory=async()=>{
+   const s=new Scene({fps});
+   s.construct=async function(){
+    this.add(anchor,flipper);
+    let n=0;
+    flipper.addUpdater(m=>{const r=track.at(Math.min(n,frames-1)/fps).rects.Flipper;n++;m.moveTo([r.x+r.width/2,r.y+r.height/2,0]);});
+    await this.wait((frames-1)/fps);
+   };
+   return s;
+  };
+  const report=await M.inspectMotion(null,{sceneFactory:factory,exempt:[{checks:['text-overlap','cut','small-text','off-screen'],reason:'not under test'}]});
+  result.strategies[name]={sideSwitches:plan.metrics.sideSwitches,displacement:plan.metrics.displacement,objective:plan.metrics.objective,
+   problems:report.problems.map(p=>({check:p.check,occurrences:p.occurrences,samples:p.samples})),proof:report.proof,note:report.note};
+ }
+ write('ecmanim-motion.json',result);
 }else if(mode==='binding'){
  const {Scene}=await load('src/scene/Scene.ts');
  const seek=await load('src/scene/seek.ts');

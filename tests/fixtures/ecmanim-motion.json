@@ -1,0 +1,44 @@
+{
+ "source": {
+  "commit": "3a39f2793a87517d8ebd72eea15a8c9864b23b90",
+  "ref": "HEAD",
+  "note": "Numbers rounded to 9 decimals."
+ },
+ "fps": 30,
+ "frames": 30,
+ "strategies": {
+  "naive": {
+   "sideSwitches": 29,
+   "displacement": 69.339,
+   "objective": 0,
+   "problems": [
+    {
+     "check": "side-flip",
+     "occurrences": 1,
+     "samples": 27
+    },
+    {
+     "check": "jitter",
+     "occurrences": 1,
+     "samples": 25
+    }
+   ],
+   "proof": {
+    "everyFrame": true,
+    "clearanceProven": false,
+    "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+   }
+  },
+  "planned": {
+   "sideSwitches": 0,
+   "displacement": 0,
+   "objective": 24,
+   "problems": [],
+   "proof": {
+    "everyFrame": true,
+    "clearanceProven": true,
+    "note": "Every rendered frame in the range was checked; clearance between frames (continuous time) is not proven."
+   }
+  }
+ }
+}
