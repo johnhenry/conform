@@ -1254,6 +1254,84 @@ export const referenceGroups = [
     ]
   },
   {
+    "title": "Optional Window Algebra adapter",
+    "scope": "@johnhenry/constrain/window-algebra",
+    "items": [
+      {
+        "name": "floatingWindows",
+        "signature": "floatingWindows({ stage?, weight?, contain? })",
+        "description": "Create the geometry policies, the stage control and the connection factory that link floating Window Algebra windows. The policies plug into createWindowManager({ policies }); nothing overrides a command handler.",
+        "arguments": "stage is a size or rectangle in placement coordinates, a function returning one, or a control from createStage. weight (default 1) is the preference's weight. contain false lets linked windows leave the stage. An unknown option throws a TypeError. Window Algebra 0.2 and Node 26 or later are required; Constrain imports nothing from Window Algebra.",
+        "returns": "Returns { policies, stage, options, links(state), connect(wm, { schedule? }) }. policies is the tuple [constrain/links preference, constrain/links:integrity requirement]. connect returns a Connection and throws a TypeError when it is not given a Window Algebra manager.",
+        "example": "const floating = floatingWindows({ stage: { width: 1280, height: 720 } });\nconst wm = createWindowManager({ policies: floating.policies, history: true });\nconst connection = floating.connect(wm);\nconnection.add({ id: 'planets', members: ['earth', 'mars'], gap: 24 });"
+      },
+      {
+        "name": "createStage",
+        "signature": "createStage(source?)",
+        "description": "Create a stage control: the region linked windows may occupy, which Window Algebra's state does not hold. It can be set, read, subscribed to and made to follow an element.",
+        "arguments": "source is a { width, height } or { x, y, width, height } in placement coordinates, { rect, space, spaces } converted with Window Algebra's createCoordinateSpaces, { rect, coordinates: 'physical', stageWidth } for a physical rectangle under right-to-left, { hidden: true }, null, or a function returning one of those. A CSS length, a percentage or a non-finite number is never read as pixels.",
+        "returns": "Returns { read(direction?), status, set(input), subscribe(listener), observe(element, { ResizeObserver? }) }. read returns { ok: true, rect } or { ok: false, reason } with stage-hidden, stage-zero-size, stage-unresolved or stage-unavailable. set returns whether the reading changed; observe returns a release.",
+        "example": "const stage = createStage({ width: 800, height: 600 });\nconst stop = stage.observe(document.querySelector('#desktop'));\nstage.read(); // { ok: true, rect: { x: 0, y: 0, width: 800, height: 600 } }"
+      },
+      {
+        "name": "readLinks",
+        "signature": "readLinks(state)",
+        "description": "Read the links a Window Algebra state holds and the carrier rules that could not be read. Pure: it needs no manager.",
+        "arguments": "state is a manager state or snapshot. A state without rules has no links.",
+        "returns": "Returns { links, problems }. links are frozen records. problems list a carrier that is malformed, from an older version (unsupported-version) or a newer one (future-version).",
+        "example": "const { links, problems } = readLinks(wm.getState());"
+      },
+      {
+        "name": "exportLinks",
+        "signature": "exportLinks(state)",
+        "description": "Write the links of a state as a versioned document of plain data, for an application that keeps link definitions apart from the workspace snapshot.",
+        "arguments": "state is a manager state or snapshot. The document holds ids, members, options and the enabled flag, never a callback, a DOM node or a solver.",
+        "returns": "Returns { kind: 'constrain/window-algebra/links', version, links }. connection.import reads it back.",
+        "example": "localStorage.links = JSON.stringify(exportLinks(wm.getState()));"
+      },
+      {
+        "name": "checkLinkDocument",
+        "signature": "checkLinkDocument(document)",
+        "description": "Validate a links document without touching a manager.",
+        "arguments": "Accepts any value. It never throws and never changes its input.",
+        "returns": "Returns { ok: true, links } or a rejection: malformed (category invalid), unsupported-version (older than any readable version) or future-version (never partly read).",
+        "example": "const read = checkLinkDocument(JSON.parse(localStorage.links));\nif (!read.ok) console.warn(read.reason, read.message);"
+      },
+      {
+        "name": "describeRejection",
+        "signature": "describeRejection(event, command?)",
+        "description": "Turn a command/rejected event that the links caused into what a host shows: the window, the links involved and what blocks the placement. Use it in createWindowManager({ onRejected }).",
+        "arguments": "event is the manager's rejection (reason policy-violation with detail.reason link-infeasible). Any other event yields a rejection with empty links and blockedBy.",
+        "returns": "Returns { window, command, reason, links, blockedBy, message, event }. blockedBy lists link-gap, link-size, link-align, native-limit, pinned and stage items.",
+        "example": "createWindowManager({ policies, onRejected: (event, command) => toast(describeRejection(event, command).message) });"
+      },
+      {
+        "name": "LINK_VERSION",
+        "signature": "LINK_VERSION",
+        "description": "The version of the link data this release reads and writes.",
+        "arguments": "A constant. Data from an older version is refused as unsupported-version; data from a newer one as future-version.",
+        "returns": "Returns the number 1.",
+        "example": "if (document.version > LINK_VERSION) console.warn('saved by a newer release');"
+      },
+      {
+        "name": "POLICY_NAME",
+        "signature": "POLICY_NAME",
+        "description": "The name of the link preference. Naming it in a command's bypass skips every link for that command; bypass: true does the same.",
+        "arguments": "A constant. Skip one link with link:<id> in the same list.",
+        "returns": "Returns 'constrain/links'.",
+        "example": "wm.dispatch({ type: 'window/move', id: 'earth', x: 40, bypass: [POLICY_NAME] });"
+      },
+      {
+        "name": "INTEGRITY_NAME",
+        "signature": "INTEGRITY_NAME",
+        "description": "The name of the link requirement, which refuses a placement no link can live with. It stands aside exactly when the preference does.",
+        "arguments": "A constant. A requirement is never bypassed through Window Algebra's own bypass, so there is no reason to name this one.",
+        "returns": "Returns 'constrain/links:integrity'.",
+        "example": "wm.policies.map(policy => policy.name); // ['constrain/links', 'constrain/links:integrity']"
+      }
+    ]
+  },
+  {
     "title": "Optional ecmanim adapter",
     "scope": "@johnhenry/constrain/ecmanim",
     "items": [

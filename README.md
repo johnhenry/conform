@@ -301,6 +301,24 @@ const solve = async model => {
 
 Keep the `await` inside the scope so disposal happens after the run completes. Use explicit `dispose()` for runners retained across UI events or when your runtime lacks `using` support. See [solver inputs, playback, and disposal](docs/solver-lab.md).
 
+## Linked floating windows
+
+If you use [Window Algebra](https://github.com/johnhenry/window-algebra) 0.2 or later, `@johnhenry/constrain/window-algebra` links floating windows through its geometry policies: equal widths, aligned tops and a fixed gap, bidirectional, with native size limits respected and impossible placements refused whole. It is optional (Window Algebra is an optional peer dependency, and Node 26 or later is required, as everywhere in this package).
+
+```js
+import { createWindowManager } from '@johnhenry/window-algebra';
+import { floatingWindows } from '@johnhenry/constrain/window-algebra';
+
+const floating = floatingWindows({ stage: { width: 1280, height: 720 } });
+const wm = createWindowManager({ policies: floating.policies, history: true });
+const connection = floating.connect(wm);
+
+connection.add({ id: 'planets', members: ['earth', 'mars'], gap: 24 }); // one undo step, Mars moves into place
+wm.resize('earth', { width: 500 });                                     // Mars becomes 500 wide
+```
+
+Groups, one-gesture bypass, reflow when the desktop resizes, history and saved workspaces are in [the guide](docs/window-algebra.md); the [Windows page](https://johnhenry.github.io/constrain/windows.html) is the live comparison with Earth and Mars.
+
 ## Build the demo
 
 A fresh checkout needs the generated geometry worker assets for the full site build. With stable Rust, rustup, and Cargo installed, run the following after `npm ci`.

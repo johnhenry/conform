@@ -6,14 +6,14 @@ import {chromium,firefox,webkit} from 'playwright';
 const configFile=fileURLToPath(new URL('../tooling/site.config.mjs',import.meta.url));
 const server=process.env.CONSTRAIN_TEST_PRODUCTION?await preview({configFile,preview:{host:'127.0.0.1',port:0,strictPort:false}}):await createServer({configFile,server:{host:'127.0.0.1',port:0,strictPort:false}});if(server.listen)await server.listen();
 const base=`http://127.0.0.1:${server.httpServer.address().port}`;
-const pages=[['/','Start'],['/workspace.html','Workspace'],['/extensions.html','Solver lab'],['/api.html','API']];
+const pages=[['/','Start'],['/workspace.html','Workspace'],['/extensions.html','Solver lab'],['/windows.html','Windows'],['/api.html','API']];
 await mkdir(new URL('../test-results/',import.meta.url),{recursive:true});
 // A page is ready when its whole module graph has run, not when the first element appears.
 // The Workspace entry module renders its cards and then awaits a worker round trip (top-level await) before it assigns
 // globalThis.workflow; Start and Solver lab assign apiDemo and solverLabs the same way. The element appears first, so a test
 // that navigated away on the element left a module worker and module script mid-load, which WebKit reports as the page error
 // "Importing a module script failed". Wait for the page's own final signal, then for the network to go quiet.
-const signals={Start:()=>Boolean(globalThis.apiDemo),'Solver lab':()=>Boolean(globalThis.solverLabs),Workspace:()=>Boolean(globalThis.workflow)};
+const signals={Start:()=>Boolean(globalThis.apiDemo),'Solver lab':()=>Boolean(globalThis.solverLabs),Workspace:()=>Boolean(globalThis.workflow),Windows:()=>Boolean(globalThis.windowDemo)};
 const ready=async(page,label)=>{
  await page.waitForLoadState('load');
  if(signals[label])await page.waitForFunction(signals[label]);
@@ -40,7 +40,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
     assert.ok(await page.locator('pre .hljs-string').count());
    }else{
     const editors=page.locator('.js-editor textarea');
-    assert.equal(await editors.count(),label==='Workspace'?1:5);
+    assert.equal(await editors.count(),label==='Workspace'?1:label==='Windows'?0:5);
     for(const editor of await editors.all()){
      const layer=editor.locator('..').locator('pre');
      assert.equal(await layer.textContent(),await editor.inputValue());
@@ -133,7 +133,7 @@ try{for(const [name,type]of Object.entries({chromium,firefox,webkit})){
   assert.ok(await page.locator('#color-hue').isVisible());
   for(const legacy of ['/editor.html','/studio.html']){await page.goto(base+legacy);await page.waitForURL(base+'/workspace.html');await ready(page,'Workspace');await page.waitForSelector('#canvas [data-id]');assert.equal(await page.locator('#canvas').count(),1);}
   assert.deepEqual(errors,[]);
-  const native=await browser.newPage({javaScriptEnabled:false});await native.goto(base+'/api.html');assert.ok(await native.locator('[data-api-method]').count()>=40);assert.equal(await native.locator('.demo-header nav a').count(),4);await native.locator('.demo-header a[href="./"]').first().click();await native.waitForURL(base+'/');assert.equal(await native.locator('.demo-header [aria-current="page"]').textContent(),'Start');await native.close();
+  const native=await browser.newPage({javaScriptEnabled:false});await native.goto(base+'/api.html');assert.ok(await native.locator('[data-api-method]').count()>=40);assert.equal(await native.locator('.demo-header nav a').count(),pages.length);await native.locator('.demo-header a[href="./"]').first().click();await native.waitForURL(base+'/');assert.equal(await native.locator('.demo-header [aria-current="page"]').textContent(),'Start');await native.close();
   console.log(`${name}: shared theme, navigation, anchors, keyboard skip, mobile and no-JS shell passed`);
  }finally{await browser.close();}
 }}finally{await server.close();}

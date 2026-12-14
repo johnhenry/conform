@@ -19,3 +19,5 @@ Run `npm run build:extensions` then `npm run pack:solvers` to generate private t
 Run `CONSTRAIN_STANDALONE=1 npm run test:package:extensions` to exercise all five problem families from these tarballs in a nested-path consumer.
 
 The geometry build produces `constrain_geometry.js` and `constrain_geometry_bg.wasm` under `dist/geometry/`. The package file list includes only current geometry outputs and metrics. Use `CONSTRAIN_PACKAGE_ONLINE=1` to allow the extension consumer test to use normal registry caching instead of preferring offline installs.
+
+`npm run test:package:windows` installs the tarball into a scratch project, first without Window Algebra (the adapter's own parts and the core must work) and then with it: Node imports, a strict TypeScript consumer and a production bundle in a browser. See [linked floating windows](window-algebra.md#versions) for the supported versions.

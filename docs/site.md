@@ -1,6 +1,6 @@
 # Demo site
 
-The site has four public pages. Start (`/`), Workspace (`/workspace.html`), Solver lab (`/extensions.html`), and API (`/api.html`). `/editor.html` and `/studio.html` redirect to the workspace for existing bookmarks.
+The site has five public pages. Start (`/`), Workspace (`/workspace.html`), Solver lab (`/extensions.html`), Windows (`/windows.html`, the Earth and Mars comparison of linked Window Algebra windows), and API (`/api.html`). `/editor.html` and `/studio.html` redirect to the workspace for existing bookmarks.
 
 `tooling/demo-shell.mjs` renders shared navigation, active-page labels, section links, skip link, and footer into HTML during development and builds. `site/demo.css` owns common colors, typography, focus treatments, and responsive layout. Navigation works without client JavaScript; interactive examples require it.
 
@@ -21,6 +21,7 @@ The local asset [earthrise.jpg](https://github.com/johnhenry/constrain/blob/main
 - `npm run test:demo-shell`: checks shared navigation, anchors, keyboard skip, mobile overflow, and navigation without JavaScript in three browser engines.
 - `npm run test:api`: checks the API and its live examples.
 - `npm run test:editor`: checks the editing workflow and replay.
+- `npm run test:windows`: drives the Windows page with real pointer drags, resizes, undo, the bypass, desktop resizing and narrow screens (`CONSTRAIN_ENGINES=chromium` limits the engines).
 - `npm run test:extensions`: checks specialized algorithms and their previews; requires prepared extension assets.
 
 Set `CONSTRAIN_TEST_PRODUCTION=1` after building to test production output. CI runs both development and production checks. Run `npm run test:browser` for all four current demo suites. After building extensions and the site, `npm run check:branding` checks source files, built assets and the npm package contents. The original MIT attribution and the previous workspace storage key are preserved.
