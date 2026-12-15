@@ -4,6 +4,12 @@ All notable changes to `@johnhenry/constrain`. Each release lists breaking chang
 
 ## Unreleased
 
+## 0.3.0 — one failure category per reason, shared with Window Algebra and ecmanim (2026-12-15)
+
+### Changed
+
+- The optional `@johnhenry/window-algebra` peer range is `^0.3.0 || ^0.4.0` (Window Algebra 0.4.0 aligned its failure categories with the same shared contract).
+
 ### Changed (breaking)
 
 - **One category per reason, and an unlisted reason is `conflict`.** The ecmanim adapter's `duplicate-id` (a repeated measurement or label id) was `invalid` and is now `conflict`, matching the core and Window Algebra's reason of the same name. The default category for a reason that no table lists changed from `invalid` (core) and `failed` (ecmanim and Window Algebra adapters) to `conflict` in all three. Code that branched on `category === 'invalid'` for a repeated id, or on the old defaults, must read `conflict`. The shared reason-to-category rules are in [`docs/shared-contract.json`](docs/shared-contract.json) and are tested against every table; the [shared contract](docs/shared-contract.md) now states that queries return `ok`, `reason`, `category` and `detail` (no `outcome`) and commands add `outcome`, and no longer lists these as differences.
