@@ -2,7 +2,7 @@
 
 Run `npm ci` and `npm run bench:model`. This Node benchmark uses the same core modules as the browser. Each chain has one required equation per adjacent pair. Each edit changes the first variable and verifies the last. Times include the public API, solving, history and a result check. Each case warms up 25 times before 100 fresh constructions and 500 repeated edits.
 
-One local run on Apple M4, macOS arm64, Node 22.12.0, milliseconds per operation. Other processes and garbage collection affect the tail.
+**Historical record.** One local run on Apple M4, macOS arm64, Node 22.12.0, recorded before 0.2.0 and not re-recorded (the supported baseline is Node 26). Read it for the shape of the cost (it grows with chain length), not for absolute numbers; run `npm run bench:model` for figures on your machine. Milliseconds per operation. Other processes and garbage collection affect the tail.
 
 | Variables | Build and add rules p50 / p95 | Repeated edit p50 / p95 |
 | --- | --- | --- |
