@@ -64,7 +64,7 @@ The optional [ecmanim entry](ecmanim.md) uses the same fields and adds reasons o
 | `space-mismatch` | `invalid` | Malformed input | A measurement, its text metrics or its anchor report is in a different coordinate space than the scene, or an anchor's space differs from the problem's and no `anchorTransform` was given |
 | `degenerate-size` | `invalid` | Malformed input | A movable item smaller than 1e-6 units |
 | `nested-targets` | `invalid` | Malformed input | A group and one of its descendants are both movable |
-| `duplicate-id` | `invalid` | Malformed input | Two measurements, or two labels, with one id |
+| `duplicate-id` | `conflict` | Refused | Two measurements, or two labels, with one id |
 | `unsupported-geometry` | `invalid` | Malformed input | An obstacle or exclusion that is not a rectangle |
 | `size-changed` | `invalid` | Malformed input | A rectangle's size differs from its measurement |
 | `stale-measurement` | `missing` | Absent target | `applyPlan` found geometry that changed since it was measured |
@@ -95,7 +95,7 @@ Snapshot failures use the same fields and the same categories:
 | `missing-solver` | `missing` |
 | `restore-failed` | `failed` |
 
-`category` is a closed set shared with Window Algebra and ecmanim ([shared contract](shared-contract.md#results-and-failures)): `invalid` (malformed input, wrong types, bad options), `missing` (an unknown or stale target, rule, path or reference), `conflict` (infeasible, over a limit, domain or policy refusal) and `failed` (could not complete: an internal error, an unavailable dependency, or cancelled by the caller). Every `reason` maps to exactly one.
+`category` is a closed set shared with Window Algebra and ecmanim ([shared contract](shared-contract.md#results-and-failures)): `invalid` (malformed input, wrong types, bad options), `missing` (an unknown or stale target, rule, path or reference), `conflict` (infeasible, over a limit, domain or policy refusal) and `failed` (could not complete: an internal error, an unavailable dependency, or cancelled by the caller). Every `reason` maps to exactly one, and a reason name has the same category in every library (`limit-exceeded` and `duplicate-id` are `conflict` everywhere). A reason that no table lists, such as one an extension supplies, is `conflict`.
 
 Three situations are kept apart. A request the model cannot read is **malformed** (`invalid-input` and its siblings). A request whose required rules cannot hold together is **infeasible** (`infeasible`) and is rejected. A request that is feasible but would pass a limit is not an error: it is **adjusted**, and `edits` shows how far the limit moved it. Code written against `0.1.0` must read `reason` where it read `code`, and `category` where it read the old `reason`; see [the 0.2.0 migration notes](migration/0.2.0.md).
 

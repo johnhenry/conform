@@ -11,7 +11,7 @@ export const CATEGORY=Object.freeze({
  'infeasible':'conflict','limit-exceeded':'conflict','domain':'conflict','duplicate-id':'conflict',
  'unresolved':'failed','restore-failed':'failed'
 });
-export const categoryOf=reason=>CATEGORY[reason]??'invalid';
+export const categoryOf=reason=>CATEGORY[reason]??'conflict';
 
 /** Map a thrown error to one of the documented, stable failure codes. */
 export const codeOf=error=>({conflict:'infeasible',domain:'domain',unresolved:'unresolved'})[error?.code]??error?.problem??'invalid-input';

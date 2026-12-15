@@ -11,11 +11,11 @@ import {resolveAnchor,rectOf,readAnchors} from './ecmanim-anchors.mjs';
 export const EPSILON=1e-6;
 export const MAX_ITEMS=16;
 export const DEFAULT_SPACE=Object.freeze({name:'camera',units:'scene',origin:'center',yAxis:'up'});
-const CATEGORY={'invalid-input':'invalid','space-mismatch':'invalid','degenerate-size':'invalid','nested-targets':'invalid','duplicate-id':'invalid','unsupported-geometry':'invalid','size-changed':'invalid',
+export const CATEGORY={'invalid-input':'invalid','space-mismatch':'invalid','degenerate-size':'invalid','nested-targets':'invalid','duplicate-id':'conflict','unsupported-geometry':'invalid','size-changed':'invalid',
  'unknown-target':'missing','anchor-unavailable':'missing','stale-measurement':'missing','metric-unavailable':'missing','unknown-anchor':'missing','foreign-reference':'missing','unknown-rule':'missing','stale-candidate':'missing','stale-bake':'missing','detached':'missing','unknown-candidate':'missing','no-bake':'missing',
  'infeasible':'conflict','repeated-state':'conflict','no-match':'conflict','inverse-impossible':'conflict','not-approved':'conflict','limit-exceeded':'conflict','budget-exhausted':'conflict','plan-rejected':'conflict','domain':'conflict',
  'apply-failed':'failed','solver-threw':'failed','unresolved':'failed','cancelled':'failed','bake-failed':'failed','malformed':'invalid','unsupported-version':'invalid','future-version':'invalid','unknown-kind':'invalid'};
-export const categoryOf=reason=>CATEGORY[reason]??'failed';
+export const categoryOf=reason=>CATEGORY[reason]??'conflict';
 /** A stable identity for a solver and its options, for ecmanim's cache key: sorted-key JSON with every function
  * replaced by its source text. A function's source does not see values it closed over; pass an explicit `fingerprint` to cover those. */
 export const fingerprintOf=(prefix,options)=>{
