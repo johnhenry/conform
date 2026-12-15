@@ -4,6 +4,12 @@ All notable changes to `@johnhenry/constrain`. Each release lists breaking chang
 
 ## Unreleased
 
+## 0.3.1 — wider optional Rapier range (2026-12-15)
+
+### Changed
+
+- The optional `@dimforge/rapier2d-compat` peer range is `^0.19.0 || ^0.20.0 || ^0.21.0` (was `^0.21.0`). The physics worker uses only Rapier APIs that are the same across those lines, and `tests/rapier-optional.test.mjs` runs it against 0.19.3, 0.20.0 and 0.21.0. Apps that pin an older Rapier, such as ecmanim 0.18 with 0.19, now install Constrain without `--legacy-peer-deps`.
+
 ## 0.3.0 — one failure category per reason, shared with Window Algebra and ecmanim (2026-12-15)
 
 ### Changed
