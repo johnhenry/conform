@@ -113,7 +113,7 @@ test('every ecmanim and window-algebra adapter export is named in its own guide'
  const ecmanim=read('docs/ecmanim.md'),wa=read('docs/window-algebra.md');
  const has=(text,name)=>new RegExp('(?<![A-Za-z0-9_$])'+name.replace(/\$/g,'\\$')+'(?![A-Za-z0-9_$])').test(text);
  // Shrink-only (see KNOWN_UNDOCUMENTED above): document the name, then delete it here.
- const KNOWN_ECMANIM=['easings','measureMotion','readMetrics'],KNOWN_WA=['MAX_COMPONENT'];
+ const KNOWN_ECMANIM=[],KNOWN_WA=[];
  const check=(module,guide,known)=>{
   const names=Object.keys(module);
   assert.deepEqual(names.filter(n=>!has(guide,n)&&!known.includes(n)),[],'exported but not in its guide');
