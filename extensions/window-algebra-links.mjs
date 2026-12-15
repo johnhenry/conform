@@ -26,11 +26,11 @@ export const MAX_ID_LENGTH=96;
 export const MIN_SIZE=1e-3;
 const AXES=['x','y'],ORDERS=['logical','physical'],SIZES=['width','height','both','none'],ALIGNS=['start','center','end'];
 const KEYS=['v','members','axis','order','gap','size','align'];
-const CATEGORY={'invalid-input':'invalid','self-referential-condition':'invalid','malformed':'invalid','unsupported-version':'invalid','future-version':'invalid',
+export const CATEGORY={'invalid-input':'invalid','self-referential-condition':'invalid','malformed':'invalid','unsupported-version':'invalid','future-version':'invalid',
  'unknown-target':'missing','foreign-reference':'missing','unknown-link':'missing','unknown-group':'missing','no-candidate':'missing',
  'duplicate-link':'conflict','nonportable':'conflict','nothing-to-undo':'conflict','infeasible':'conflict','limit-exceeded':'conflict','disposed':'conflict','stage-unavailable':'conflict',
  'restore-failed':'failed','solver-threw':'failed'};
-export const categoryOf=reason=>CATEGORY[reason]??'failed';
+export const categoryOf=reason=>CATEGORY[reason]??'conflict';
 /** A rejected result in the shared contract: `ok`, `outcome`, `reason`, `category`, optional `detail` and `message`. */
 export const failure=(reason,message,detail,extra)=>({ok:false,outcome:'rejected',reason,category:categoryOf(reason),message,...(detail===undefined?{}:{detail}),...extra});
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);

@@ -61,7 +61,7 @@ test('input checks: spaces, degenerate sizes, duplicates, nesting and limits',()
  fails(make([item('a',0,0,1,1,{space:{name:'frame',units:'px',origin:'top-left',yAxis:'down'}})]),'space-mismatch','invalid');
  assert.ok(make([item('a',0,0,1,1,{space:{name:'camera',units:'scene',origin:'center',yAxis:'up'}})])());
  fails(make([item('a',0,0,0,1)]),'degenerate-size','invalid');
- fails(make([item('a',0,0,1,1),item('a',2,0,1,1)]),'duplicate-id','invalid');
+ fails(make([item('a',0,0,1,1),item('a',2,0,1,1)]),'duplicate-id','conflict');
  fails(make([item('g',0,0,3,3,{children:['c']}),item('c',0,0,1,1,{parent:'g'})]),'nested-targets','invalid');
  fails(make(Array.from({length:17},(_,i)=>item('n'+i,i*.5-4,0,.4,.4))),'limit-exceeded','conflict');
  fails(make([item('a',0,0,100,1)]),'infeasible','conflict');

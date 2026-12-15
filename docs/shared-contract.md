@@ -82,12 +82,14 @@ Two result families exist. Both use `ok` as the first thing to branch on.
 
 `applied` means every requested value was accepted, `adjusted` means the request was accepted but at least one value was moved (a rule, limit or policy), `unchanged` means nothing changed. `ok` is `outcome !== 'rejected'`. `edits` lists what was asked and what was accepted per target: `{ path, requested, accepted }` in Constrain, plus `id` and `field` in Window Algebra. A rejection leaves the state as it was.
 
-**Geometry and measurement results** (ecmanim's measurements, projections and placements; Window Algebra's `windowGeometry` and `resolvePlacement`):
+**Query results** (ecmanim's measurements, projections and placements; Window Algebra's `windowGeometry`, `wm.rect` and `resolvePlacement`):
 
 ```ts
 { ok: true,  rect, source?, space? }
-{ ok: false, reason, detail? }
+{ ok: false, reason, category, detail? }
 ```
+
+A query is not a command, so it has no `outcome`. A failure still carries `reason` and `category` like every other failure: unknown targets and geometry that is not there to report (not shown, tiled, unmeasured, no stage) are `missing`. Commands carry `ok`, `outcome`, `reason`, `category` and `detail`; queries carry the same minus `outcome`.
 
 Nothing is guessed. When geometry cannot be known the answer is `ok: false` with a reason, not a made-up rectangle or `null`. A valid but degenerate result (a zero-area point) stays `ok: true`.
 
@@ -113,6 +115,19 @@ Nothing is guessed. When geometry cannot be known the answer is `ok: false` with
 
 Each library keeps its own table of reasons, and each entry lists one category ([Constrain](lifecycle.md#why-a-request-was-limited-or-rejected), [Window Algebra](https://github.com/johnhenry/window-algebra/blob/main/docs/api/errors.md), [ecmanim](https://github.com/johnhenry/ecmanim/blob/main/docs/measurement.md)).
 
+## One category per reason
+
+A reason that appears in more than one library has one category everywhere. The shared ones are in [`shared-contract.json`](https://github.com/johnhenry/constrain/blob/main/docs/shared-contract.json) (`reasons`), and each library tests its own table against it:
+
+| Reason | `category` |
+| --- | --- |
+| `invalid-input`, `malformed`, `unsupported-version`, `future-version` | `invalid` |
+| `unknown-target`, `foreign-reference`, `unknown-rule` | `missing` |
+| `infeasible`, `limit-exceeded`, `duplicate-id`, `domain` | `conflict` |
+| `unresolved`, `restore-failed`, `solver-threw` | `failed` |
+
+`limit-exceeded` and `duplicate-id` are `conflict` (well-formed input that clashes with a limit or with existing state). An unlisted reason is `conflict`: a reason an extension supplies, or one a table has not caught up with, is a refusal, never a silent `invalid` or `failed`.
+
 ## What deliberately differs
 
 The contract fixes the vocabulary, not every behaviour. These differences are intended:
@@ -125,12 +140,9 @@ The contract fixes the vocabulary, not every behaviour. These differences are in
 | Center | `center(rect)` is a point. | `centerX` and `centerY` are separate expressions so rules can use them. | Anchors (`center`, `top-left`, ...) are part of a measurement's stamp. |
 | 3D and projection | None. | None. | Projection, depth, rays, near-plane handling and footprints live only here. |
 | Stamps | A resolved rectangle carries `source` and `space`. | None. | Every measurement carries `{ id, space, anchor, time, frameIndex }`. |
-| Geometry failures carry `category` | A mutation rejection does; a `ResolvedRect` failure (`windowGeometry`) has only `reason` and `detail`. | Always. | Always, and `message` when there is something to say. |
-| `outcome` | On every mutation result. | On every mutation result. | Not on measurements or placements. Text reflow reports its own `outcome` (`authored`, `adjusted`, `hidden` or `rejected`). |
-| Reasons that share a name | `limit-exceeded` is `invalid`; `duplicate-id` is `conflict`. | `limit-exceeded` is `conflict`; `duplicate-id` is `conflict` in the core (a preset instance collision) and `invalid` in the ecmanim adapter (a repeated measurement id). | `duplicate-id` is `invalid`. |
-| A reason missing from the table | Treated as `conflict`. | Core: `invalid`. ecmanim adapter: `failed`. | `failed`. |
+| `outcome` | On every mutation result. | On every mutation result. | Not on measurements or placements (queries). Text reflow reports its own `outcome` (`authored`, `adjusted`, `hidden` or `rejected`) and also carries `category` on a failure. |
 
-When code handles a result from more than one library, branch on `ok`, then on `reason` for behaviour and on `category` for coarse handling. Do not assume that a reason name that appears in two libraries has the same category in both.
+When code handles a result from more than one library, branch on `ok`, then on `reason` for behaviour and on `category` for coarse handling. A reason name that appears in two libraries has the same category in both (below).
 
 ## Glossary
 

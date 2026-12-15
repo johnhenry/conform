@@ -6,7 +6,9 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {constrain,equal,atMost} from '../model/index.mjs';
 import {CATEGORY} from '../model/outcome.mjs';
-import {categoryOf as adapterCategoryOf,toContainerRect,fromContainerRect} from '../extensions/ecmanim-scene.mjs';
+import {categoryOf as adapterCategoryOf,CATEGORY as ECMANIM_CATEGORY,toContainerRect,fromContainerRect} from '../extensions/ecmanim-scene.mjs';
+import {categoryOf as windowCategoryOf,CATEGORY as WINDOW_CATEGORY} from '../extensions/window-algebra-links.mjs';
+import {categoryOf as coreCategoryOf} from '../model/outcome.mjs';
 
 const root=new URL('../',import.meta.url);
 const contract=JSON.parse(readFileSync(new URL('docs/shared-contract.json',root),'utf8'));
@@ -71,4 +73,35 @@ test('every runnable example in docs/shared-contract.md runs against the source'
    for(const args of lines)assert.ok(!args.some(a=>a===false),`example ${i} printed false`);
   }
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('shared reasons map to one category in the core and in every adapter',()=>{
+ const shared=Object.entries(contract.reasons);
+ assert.ok(shared.length>=10);
+ for(const [reason,category] of shared){
+  assert.ok(contract.categories.includes(category),reason);
+  assert.equal(CATEGORY[reason]??category,category,`core ${reason}`);
+  assert.equal(ECMANIM_CATEGORY[reason]??category,category,`ecmanim adapter ${reason}`);
+  assert.equal(WINDOW_CATEGORY[reason]??category,category,`window adapter ${reason}`);
+ }
+ for(const reason of ['limit-exceeded','duplicate-id'])assert.equal(contract.reasons[reason],'conflict');
+ assert.equal(ECMANIM_CATEGORY['duplicate-id'],'conflict');
+ assert.equal(CATEGORY['duplicate-id'],'conflict');
+});
+
+test('a reason that is not listed is a conflict, in the core and in both adapters',()=>{
+ assert.equal(contract.defaultCategory,'conflict');
+ for(const fn of [coreCategoryOf,adapterCategoryOf,windowCategoryOf])assert.equal(fn('some-extension-reason'),'conflict');
+});
+
+test('the page states the aligned rules and no longer lists the fixed differences',()=>{
+ assert.ok(page.includes('An unlisted reason is `conflict`'));
+ assert.ok(!page.includes('`limit-exceeded` is `invalid`'));
+ assert.ok(!page.includes('Geometry failures carry `category`'));
+ assert.ok(!/Core: `invalid`/.test(page));
+});
+
+test('a repeated measurement id is a conflict in the ecmanim adapter',()=>{
+ const reason='duplicate-id';
+ assert.equal(adapterCategoryOf(reason),'conflict');
 });
