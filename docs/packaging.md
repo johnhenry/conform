@@ -1,6 +1,6 @@
-# Local installation
+# Installation and packaging
 
-The package is experimental and published on npm as `@johnhenry/constrain`. It needs **Node.js 26 or later** (`engines.node` is `>=26.0.0` in `package.json` and the lockfile root, and CI, the demo deployment and the publish workflow all run Node 26). Use `npm ci` and `npm run dev` from a checkout. Older Node versions are not tested.
+Install from npm: `npm install @johnhenry/constrain`. It needs **Node.js 26 or later** (`engines.node` is `>=26.0.0` in `package.json` and the lockfile root, and CI, the demo deployment and the publish workflow all run Node 26). Older Node versions are not tested. To work on the library, clone the repository and use `npm ci` and `npm run dev`. The README has a [table of the entry points](../README.md#entry-points).
 
 Benchmark figures in [benchmarks](benchmarks.md) record the runtime they were measured on and are not updated when the baseline moves.
 

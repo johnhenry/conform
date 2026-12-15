@@ -322,7 +322,7 @@ groups.setInputs({ stageWidth: desktop.clientWidth });     // an identical value
 
 ## Reason table
 
-The adapter's own results use Constrain's [shared contract](lifecycle.md#read-the-result) (`ok`, `outcome`, `reason`, `category`, optional `detail`, `message`). A refusal by the manager itself keeps its own reason (`policy-violation`, `invalid-geometry`, ...) and says `detail.source: 'window-algebra'`. Nothing else is added at the top level: everything beyond `ok`, `outcome`, `reason`, `category` and `message` is under `detail`.
+The adapter's own results use the [shared contract](shared-contract.md#results-and-failures) (Constrain's own table is in [lifecycle](lifecycle.md#read-the-result)) (`ok`, `outcome`, `reason`, `category`, optional `detail`, `message`). A refusal by the manager itself keeps its own reason (`policy-violation`, `invalid-geometry`, ...) and says `detail.source: 'window-algebra'`. Nothing else is added at the top level: everything beyond `ok`, `outcome`, `reason`, `category` and `message` is under `detail`.
 
 | `reason` | `category` | Where |
 | --- | --- | --- |
@@ -357,10 +357,10 @@ The adapter's own results use Constrain's [shared contract](lifecycle.md#read-th
   | 4 | 2 / 3 ms | 4 / 5 ms |
   | 6 (the cap) | 3 / 4 ms | 6 / 8 ms |
 
-  That is why a group holds at most 6 windows: the cost grows faster than the count (a 16-window group measured 60 ms per move, 440 ms before the joint solve was shared), and a pointer event has about 16 ms in a frame. Split a bigger set into groups that share no window.
+  That is why a group holds at most 6 windows (the exported constant `MAX_COMPONENT`, the most windows one set of links joined by shared members may hold; a link that would make a bigger one is refused with `limit-exceeded`): the cost grows faster than the count (a 16-window group measured 60 ms per move, 440 ms before the joint solve was shared), and a pointer event has about 16 ms in a frame. Split a bigger set into groups that share no window.
 - Reflow does not make windows follow a stage that is hidden or unresolved; it waits.
 - Draggability (`draggable: false`) is the input adapter's: a pinned member can still be moved along as a companion, as the manager does for any command.
 
 ## API
 
-`floatingWindows`, `createStage`, `readLinks`, `exportLinks`, `checkLinkDocument`, `describeRejection`, `snapCandidates`, `createSnap`, `linkRules`, `traceField`, `affectedBy`, `explainEdit`, `recoveryFor`, `applyRecovery`, `describeLinks`, `linkAnnotations`, `createLinkOverlay`, `checkPredicate`, `evaluatePredicate`, `createGroups`, `LINK_VERSION`, `POLICY_NAME` and `INTEGRITY_NAME` are described, with their signatures, in the [API reference](https://johnhenry.github.io/constrain/api.html). The connection and its members (`add`, `update`, `remove`, `enable`, `disable`, `toggle`, `realign`, `prune`, `reflow`, `dispatch`, `preview`, `onRejected`, `export`, `import`, `restore`, `bypass`, `dispose`) are typed in `extensions/window-algebra.d.mts` and described above.
+`floatingWindows`, `createStage`, `readLinks`, `exportLinks`, `checkLinkDocument`, `describeRejection`, `snapCandidates`, `createSnap`, `linkRules`, `traceField`, `affectedBy`, `explainEdit`, `recoveryFor`, `applyRecovery`, `describeLinks`, `linkAnnotations`, `createLinkOverlay`, `checkPredicate`, `evaluatePredicate`, `createGroups`, `LINK_VERSION`, `MAX_COMPONENT`, `NAMESPACE`, `POLICY_NAME` and `INTEGRITY_NAME` are described, with their signatures, in the [API reference](https://johnhenry.github.io/constrain/api.html). The connection and its members (`add`, `update`, `remove`, `enable`, `disable`, `toggle`, `realign`, `prune`, `reflow`, `dispatch`, `preview`, `onRejected`, `export`, `import`, `restore`, `bypass`, `dispose`) are typed in `extensions/window-algebra.d.mts` and described above.

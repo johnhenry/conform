@@ -12,7 +12,15 @@ Use CSS for ordinary flow, responsive sizing, and one-way color derivation. Cons
 
 ## Get started
 
-The package is published on npm as `@johnhenry/constrain` (`npm install @johnhenry/constrain`). It requires Node.js 26 or later (`engines.node` is `>=26.0.0`). Try the [live demo](https://johnhenry.github.io/constrain/), or clone the repository and install dependencies with Node.js 26+ and npm to run the examples locally.
+```sh
+npm install @johnhenry/constrain
+```
+
+The package is on npm as `@johnhenry/constrain`. It requires Node.js 26 or later (`engines.node` is `>=26.0.0`) and is an ES module. The examples below run as a local `.mjs` file, or in the browser through a bundler. Every entry point in the package `exports` map includes TypeScript declarations; see the [typed examples](docs/typescript.md) and [API signatures](https://johnhenry.github.io/constrain/api.html). The core solver runs in JavaScript with one runtime dependency.
+
+Where things live: the [live demos](https://johnhenry.github.io/constrain/) run on GitHub Pages (the workspace, the solver lab, the API reference and the comparison pages); the written guides are in [`docs/`](docs/README.md) and are published with the rest of the family at [opensource.johnhenry.me/constrain](https://opensource.johnhenry.me/constrain/).
+
+To work on the library itself, clone the repository:
 
 ```sh
 git clone https://github.com/johnhenry/constrain.git
@@ -20,7 +28,29 @@ cd constrain
 npm ci
 ```
 
-The core examples below run in an ES module in the checkout, including a local `.mjs` file. Every entry point in the package `exports` map includes TypeScript declarations. See the [typed examples](docs/typescript.md) and [API signatures](https://johnhenry.github.io/constrain/api.html). The core solver runs in JavaScript. For the full demo or a tarball, see [Build the demo](#build-the-demo).
+For the full demo or a tarball, see [Build the demo](#build-the-demo).
+
+### Entry points
+
+Import only what you use. Optional engines load nothing until you import them.
+
+| Import | What it is | Needs |
+| --- | --- | --- |
+| `@johnhenry/constrain` (same as `/model`) | The property model: layouts, scalar models, palettes, rules, history, snapshots | Nothing |
+| `@johnhenry/constrain/nonlinear` | The opt-in nonlinear scalar solver (`nonlinear()`) | Nothing |
+| `@johnhenry/constrain/recipes` | Alignment, spacing, containment, aspect ratio and spanning rules | Nothing |
+| `@johnhenry/constrain/core` | A pure reducer over plain-JSON state and commands | Nothing |
+| `@johnhenry/constrain/recording` | Record and replay edit logs | Nothing |
+| `@johnhenry/constrain/commands` | Command descriptions and presets for generated controls | Nothing |
+| `@johnhenry/constrain/sync` | One writer and read-only followers over a channel or port | A transport you provide (MessagePort, BroadcastChannel, ...) |
+| `@johnhenry/constrain/ecmanim` | [Measured 2D compositions](#measured-2d-compositions): placement, labels, repairs, motion, baking | Nothing at runtime; ecmanim produces the measurements |
+| `@johnhenry/constrain/window-algebra` | [Linked floating windows](#linked-floating-windows) | `@johnhenry/window-algebra` 0.3 or later, an optional peer |
+| `@johnhenry/constrain/extensions` | `createRunner` for your own worker | A browser or bundler that supports module workers |
+| `@johnhenry/constrain/extensions/geometry` | Packing, quadratic and distance solvers in Rust/WASM | Module workers; the WASM files ship in the package |
+| `@johnhenry/constrain/extensions/diagram` | Graph layout and routing | `elkjs` (optional peer) and module workers |
+| `@johnhenry/constrain/extensions/physics` | Rapier simulation | `@dimforge/rapier2d-compat` (optional peer) and module workers |
+
+The [packaging notes](docs/packaging.md) say what each optional engine needs and how to pack the standalone solvers.
 
 ## Start with numeric values
 
@@ -272,7 +302,7 @@ const result = palette.edit(brand, { hue: 70, chroma: .06 });
 if (result.ok) console.log(palette.css(accent)); // OKLCH with a 250° hue
 ```
 
-Lightness and alpha range from 0 to 1. Chroma is nonnegative. Hue stays unwrapped until CSS serialization. By default an out-of-sRGB candidate returns a `domain` failure and leaves the whole patch unapplied. The solver does not search for a different in-gamut solution or guarantee readable contrast. [Color policies and limitations](docs/colors.md)
+Lightness and alpha range from 0 to 1. Chroma is nonnegative. Hue stays unwrapped until CSS serialization. By default an out-of-sRGB candidate is rejected with reason `domain` (category `conflict`) and leaves the whole patch unapplied. The solver does not search for a different in-gamut solution or guarantee readable contrast. [Color policies and limitations](docs/colors.md)
 
 ## Specialized solvers
 
@@ -318,6 +348,27 @@ wm.resize('earth', { width: 500 });                                     // Mars 
 ```
 
 Groups, one-gesture bypass, reflow when the desktop resizes, history and saved workspaces are in [the guide](docs/window-algebra.md); the [Windows page](https://johnhenry.github.io/constrain/windows.html) is the live comparison with Earth and Mars. Persistent snapping (`createSnap`), the overlay and inspector (`createLinkOverlay`, `explainEdit`), automatic groups and conditional activation (`createGroups`) are in the same guide, and the [Compare page](https://johnhenry.github.io/constrain/compare.html) puts an editor, a live preview and a console on a desktop with and without relationships. Compatibility with Window Algebra is checked by `npm run compat` ([how](docs/compatibility.md)).
+
+## Measured 2D compositions
+
+[ecmanim](https://github.com/johnhenry/ecmanim) measures text and bounds in a scene; `@johnhenry/constrain/ecmanim` places what it measured. The adapter converts ecmanim's centered, Y-up rectangles to a layout and back, pins every measured size, solves, and returns a plan before anything moves. It reads measurements structurally and never imports ecmanim, which is optional.
+
+```js
+// runnable
+import { createScene, applyPlan } from '@johnhenry/constrain/ecmanim';
+import { above } from '@johnhenry/constrain/recipes';
+
+const frame = { x: -7.111, y: -4, width: 14.222, height: 8 }; // Y up, centered, as ecmanim measures
+const scene = createScene({ frame, items: [
+  { id: 'Title#1', rect: { x: -3, y: -3.5, width: 6, height: 1 } },
+  { id: 'Chart#2', rect: { x: -3, y: 0, width: 6, height: 3 } },
+] });
+scene.add(above(scene.ref('Chart#2'), scene.ref('Title#1'), { gap: 0.25 })); // the chart sits above the title
+const world = new Map(Object.entries(scene.measured)); // stands in for the live scene
+console.log(applyPlan(scene.plan(), { measure: id => world.get(id), write: (id, rect) => world.set(id, rect) }).ok);
+```
+
+The [guide](docs/ecmanim.md) covers anchors, collision-free placement, crowded labels with leader lines, reversible repairs, variants across aspect ratios, bindings for animation, stable label motion and baked placements. The rules the three libraries share (rectangles, coordinate spaces, failures) are in the [shared contract](docs/shared-contract.md).
 
 ## Build the demo
 

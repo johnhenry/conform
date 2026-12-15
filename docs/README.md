@@ -1,6 +1,6 @@
 # Learn Constrain
 
-Start with the [two-way temperature converter](../README.md#let-either-field-lead). The package is experimental. Follow [local installation](packaging.md) to run the examples from a checkout.
+Install with `npm install @johnhenry/constrain` (Node.js 26 or later; see [installation and packaging](packaging.md)), then start with the [two-way temperature converter](../README.md#let-either-field-lead). The README has a [table of the entry points](../README.md#entry-points).
 
 ## Build an editable model
 
@@ -29,6 +29,13 @@ For typed projects, follow the [TypeScript guide](typescript.md) for inference, 
 
 ## Reference and maintenance
 
-[Decision 0001: shared geometry utilities](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0001-shared-geometry-utilities.md) · [Decision 0002: shared history](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0002-shared-history.md) · [Method reference](https://johnhenry.github.io/constrain/api.html) · [TypeScript declarations](../model/index.d.mts) · [Decision 0004: incremental solving for linked gestures](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0004-incremental-solving-for-linked-gestures.md) · [Compatibility matrix](compatibility.md) · [Benchmarks](benchmarks.md) · [Demo site](site.md) · [Migrating to 0.2.0](migration/0.2.0.md)
+[Shared contract](shared-contract.md) (rectangles, spaces and failures shared with Window Algebra and ecmanim) · [Method reference](https://johnhenry.github.io/constrain/api.html) · [TypeScript declarations](../model/index.d.mts) · [Compatibility matrix](compatibility.md) · [Benchmarks](benchmarks.md) · [Demo site](site.md) · [Migrating to 0.2.0](migration/0.2.0.md)
 
 After building the geometry assets and installing Playwright Chromium, run `npm run test:guides` to execute the JavaScript examples from the four solver guides.
+
+### Decisions
+
+1. [0001: shared geometry utilities](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0001-shared-geometry-utilities.md)
+2. [0002: shared history](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0002-shared-history.md)
+3. [0003: time-dependent parameters](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0003-time-dependent-parameters.md)
+4. [0004: incremental solving for linked gestures](https://github.com/johnhenry/constrain/blob/main/docs/decisions/0004-incremental-solving-for-linked-gestures.md)

@@ -6,12 +6,12 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const root=new URL('../',import.meta.url);
-const guide=readFileSync(new URL('docs/ecmanim.md',root),'utf8');
-const blocks=[...guide.matchAll(/```js\n\/\/ runnable\n([\s\S]*?)```/g)].map(m=>m[1]);
+// The guide and the README's "Measured 2D compositions" example both run.
+const blocks=['docs/ecmanim.md','README.md'].flatMap(file=>[...readFileSync(new URL(file,root),'utf8').matchAll(/```js\n\/\/ runnable\n([\s\S]*?)```/g)].map(m=>m[1]));
 const map={'@johnhenry/constrain/ecmanim':'extensions/ecmanim.mjs','@johnhenry/constrain/recipes':'model/recipes.mjs','@johnhenry/constrain':'model/index.mjs'};
 
-test('every runnable example in docs/ecmanim.md runs against the source',async()=>{
- assert.ok(blocks.length>=4,'the guide keeps its runnable examples');
+test('every runnable example in docs/ecmanim.md and the README runs against the source',async()=>{
+ assert.ok(blocks.length>=5,'the guide keeps its runnable examples');
  const dir=mkdtempSync(join(tmpdir(),'constrain-docs-'));
  try{
   for(const [i,code] of blocks.entries()){

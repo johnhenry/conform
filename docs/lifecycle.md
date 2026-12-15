@@ -43,7 +43,7 @@ if (answer.ok) {
 
 `edits` lists each edit target with the number you asked for and the number the solver accepted. `path` is the variable (`photo.width`, `duration`, `container.width`) or a derived edge (`photo.right`, `photo.centerX`); it is `null` when no owned path names the expression, such as a nonlinear expression. The array is empty for operations that are not edits, and a transaction concatenates the edits of its steps in order. `values` is always the accepted state, including after a rejection.
 
-Every failure, from a mutation or from a snapshot function, has the same fields: `reason` is the stable machine code, `detail` is optional structured data (absent unless a failure has some), and `message` is human text. There is no `code` field. `category` is the coarse class every failure falls in (`invalid`, `missing`, `conflict` or `failed`, below). Messages can change between releases; reasons do not. This is the contract shared with Window Algebra and ecmanim ([ecmanim#200](https://github.com/johnhenry/ecmanim/issues/200)).
+Every failure, from a mutation or from a snapshot function, has the same fields: `reason` is the stable machine code, `detail` is optional structured data (absent unless a failure has some), and `message` is human text. There is no `code` field. `category` is the coarse class every failure falls in (`invalid`, `missing`, `conflict` or `failed`, below). Messages can change between releases; reasons do not. This is the contract shared with Window Algebra and ecmanim, defined once in the [shared contract](shared-contract.md#results-and-failures).
 
 | `reason` | `category` | Class | Typical cause |
 | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ Snapshot failures use the same fields and the same categories:
 | `missing-solver` | `missing` |
 | `restore-failed` | `failed` |
 
-`category` is a closed set shared with Window Algebra and ecmanim: `invalid` (malformed input, wrong types, bad options), `missing` (an unknown or stale target, rule, path or reference), `conflict` (infeasible, over a limit, domain or policy refusal) and `failed` (could not complete: an internal error, an unavailable dependency, or cancelled by the caller). Every `reason` maps to exactly one.
+`category` is a closed set shared with Window Algebra and ecmanim ([shared contract](shared-contract.md#results-and-failures)): `invalid` (malformed input, wrong types, bad options), `missing` (an unknown or stale target, rule, path or reference), `conflict` (infeasible, over a limit, domain or policy refusal) and `failed` (could not complete: an internal error, an unavailable dependency, or cancelled by the caller). Every `reason` maps to exactly one.
 
 Three situations are kept apart. A request the model cannot read is **malformed** (`invalid-input` and its siblings). A request whose required rules cannot hold together is **infeasible** (`infeasible`) and is rejected. A request that is feasible but would pass a limit is not an error: it is **adjusted**, and `edits` shows how far the limit moved it. Code written against `0.1.0` must read `reason` where it read `code`, and `category` where it read the old `reason`; see [the 0.2.0 migration notes](migration/0.2.0.md).
 
