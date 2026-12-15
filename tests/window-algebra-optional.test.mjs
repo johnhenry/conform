@@ -9,9 +9,9 @@ const root=new URL('../',import.meta.url);
 const manifest=JSON.parse(readFileSync(new URL('package.json',root),'utf8'));
 
 test('Window Algebra is an optional peer and a dev dependency, never a dependency',()=>{
- assert.match(manifest.peerDependencies['@johnhenry/window-algebra'],/^\^0\.3\.0$/);
+ assert.match(manifest.peerDependencies['@johnhenry/window-algebra'],/^\^0\.3\.0 \|\| \^0\.4\.0$/);
  assert.deepEqual(manifest.peerDependenciesMeta['@johnhenry/window-algebra'],{optional:true});
- assert.match(manifest.devDependencies['@johnhenry/window-algebra'],/^\^0\.3\.0$/);
+ assert.match(manifest.devDependencies['@johnhenry/window-algebra'],/^\^0\.4\.0$/);
  assert.equal(manifest.dependencies['@johnhenry/window-algebra'],undefined);
  assert.deepEqual(manifest.exports['./window-algebra'],{types:'./extensions/window-algebra.d.mts',import:'./extensions/window-algebra.mjs'});
 });

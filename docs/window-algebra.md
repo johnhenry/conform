@@ -24,7 +24,7 @@ The [Windows page](https://johnhenry.github.io/constrain/windows.html) is this, 
 
 | | Supported |
 | --- | --- |
-| `@johnhenry/window-algebra` | `^0.3.0`, an optional peer dependency (and a dev dependency for the tests). The policy pipeline, edit sessions and `restoreState` first shipped in 0.2.0, the extension-data slot, `ctx.proposal` and `checkAll` the links need in 0.3.0. A state saved by 0.2.0 with this adapter (links as carrier rules) is still read and converted; see [Persistence](#persistence-and-history). |
+| `@johnhenry/window-algebra` | `^0.3.0 || ^0.4.0`, an optional peer dependency (and a dev dependency for the tests). The policy pipeline, edit sessions and `restoreState` first shipped in 0.2.0, the extension-data slot, `ctx.proposal` and `checkAll` the links need in 0.3.0. A state saved by 0.2.0 with this adapter (links as carrier rules) is still read and converted; see [Persistence](#persistence-and-history). |
 | Node.js | 26 or later, the baseline for the whole package (`engines.node`, [#13](https://github.com/johnhenry/constrain/issues/13)). The adapter uses no newer feature than the core. |
 | Browsers | Whatever Window Algebra supports; the adapter itself touches the DOM only in `stage.observe` and `bypass.attach`, which take the element or event target you give them. |
 
