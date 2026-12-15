@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the changelog citation test needs every cited commit
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
